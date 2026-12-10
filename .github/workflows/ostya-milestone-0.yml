@@ -60,7 +60,7 @@ jobs:
   stack:
     needs: [sdk-checks, ui-checks]
     if: github.repository == 'tommycharade/Ostya-hunter'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 55
     permissions:
       contents: read
@@ -115,7 +115,7 @@ jobs:
             tag="${remote}:sha-${GITHUB_SHA}"
             docker tag "ostya-hunter-${component}:local" "$tag"
             docker push "$tag"
-            digest=$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')
+            digest=$(docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' | jq -er '.digest')
             docker pull "${remote}@${digest}"
             images+=("${remote}@${digest}")
           done
