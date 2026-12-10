@@ -14,6 +14,7 @@ from api.celery_utils import decode_celery_field
 from api.db_router import MainRouter
 from api.exceptions import ConflictException
 from api.models import (
+    ArchitectureSnapshot,
     AttackPathsScan,
     Finding,
     Integration,
@@ -138,6 +139,15 @@ class RLSSerializer(BaseModelSerializerV1):
         tenant_id = self.context.get("tenant_id")
         validated_data["tenant_id"] = tenant_id
         return super().create(validated_data)
+
+
+class ArchitectureSnapshotSerializer(RLSSerializer):
+    scan = serializers.ResourceRelatedField(read_only=True)
+
+    class Meta:
+        model = ArchitectureSnapshot
+        fields = ["id", "scan", "inserted_at", "digest", "payload"]
+        read_only_fields = fields
 
 
 class ScopedProviderFieldMixin:

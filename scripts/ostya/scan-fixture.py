@@ -1,9 +1,12 @@
 """Run scan persistence in the worker image with synthetic collector output."""
 
+import json
 import os
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from architecture_evidence.storage import publish_snapshot
 from django.contrib.auth import get_user_model
 from tasks.jobs.connection import check_provider_connection
 from tasks.jobs.scan import perform_prowler_scan
@@ -75,5 +78,10 @@ with rls_transaction(tenant_id):
     scan.refresh_from_db()
     assert scan.state == StateChoices.COMPLETED and scan.progress == 100
     assert Finding.objects.filter(scan=scan, uid=finding.uid).exists()
+
+sample = Path("architecture_evidence/sample-v1.json")
+payload = json.loads(sample.read_text())
+payload["source"].update(scanId=str(scan.id), connectionId=str(provider.id))
+publish_snapshot(tenant_id, str(scan.id), payload)
 
 print(f"OSTYA_SMOKE_SCAN_ID={scan.id}")

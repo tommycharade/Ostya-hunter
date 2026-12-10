@@ -4,6 +4,7 @@ import {
   CalendarClock,
   Download,
   Eye,
+  Network,
   Pencil,
   ShieldCheck,
   TriangleAlert,
@@ -222,6 +223,13 @@ export function ScanJobsRowActions({
               onSelect={openFindings}
               disabled={!isCompleted || !hasCompletedAt}
             />
+            {scan.providerInfo?.provider === "aws" && (
+              <ActionDropdownItem
+                icon={<Network />}
+                label="View Architecture Evidence"
+                onSelect={() => router.push(`/scans/${scan.id}/architecture`)}
+              />
+            )}
             {!isPartial && (
               <ActionDropdownItem
                 icon={<ShieldCheck />}

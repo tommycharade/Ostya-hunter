@@ -59,3 +59,25 @@ test("the narrow launch dialog keeps its actions visible and restores keyboard f
   await expect(dialog).toBeHidden();
   await expect(launch).toBeFocused();
 });
+
+test("an AWS scan opens its saved architecture evidence", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signInToScans(page);
+  const scan = page
+    .getByRole("row")
+    .filter({ hasText: "Ostya milestone 0 fixture scan" });
+  await scan.getByRole("button", { name: "Open actions menu" }).click();
+  await page
+    .getByRole("menuitem", { name: "View Architecture Evidence" })
+    .click();
+  await expect(page).toHaveURL(/\/scans\/[^/]+\/architecture$/);
+  await expect(
+    page.getByText("queue/dead-letter", { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByText("queue/redrive", { exact: false })).toBeVisible();
+  await expect(page.getByText("Access denied", { exact: true })).toBeVisible();
+  await page.getByText("Snapshot information", { exact: true }).click();
+  await page.getByRole("link", { name: /^[a-f0-9-]{36}$/ }).click();
+  await expect(page).toHaveURL(/\?version=[a-f0-9-]{36}$/);
+  await expect(page.getByText("queue/redrive", { exact: false })).toBeVisible();
+});

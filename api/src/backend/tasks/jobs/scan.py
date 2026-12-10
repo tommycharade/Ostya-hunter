@@ -46,6 +46,8 @@ from api.models import (
 from api.models import StatusChoices as FindingStatus
 from api.utils import initialize_prowler_provider, return_prowler_provider
 from api.v1.serializers import ScanTaskSerializer
+from architecture_evidence.aws_network import capture_aws_network
+from architecture_evidence.storage import publish_snapshot
 from celery.utils.log import get_task_logger
 from config.django.base import DJANGO_FINDINGS_BATCH_SIZE
 from config.env import env
@@ -68,6 +70,7 @@ from django.utils import timezone as django_timezone
 from prowler.lib.check.models import CheckMetadata
 from prowler.lib.outputs.finding import Finding as ProwlerFinding
 from prowler.lib.scan.scan import Scan as ProwlerScan
+from prowler.providers.aws.aws_provider import AwsProvider
 from tasks.jobs.queries import (
     COMPLIANCE_UPSERT_PROVIDER_SCORE_SQL,
     COMPLIANCE_UPSERT_TENANT_SUMMARY_SQL,
@@ -1657,6 +1660,30 @@ def perform_prowler_scan(
         logger.error(
             f"Error storing resource groups for scan {scan_id}: {rg_exception}"
         )
+
+    if isinstance(prowler_provider, AwsProvider):
+        try:
+            explicit_checks = checks_to_execute or []
+            payload = capture_aws_network(
+                prowler_provider.session.current_session,
+                scan_instance.pk,
+                provider_id,
+                prowler_provider.identity.account,
+                prowler_provider.generate_regional_clients("ec2").keys(),
+                checks=explicit_checks,
+                resource_scoped=bool(prowler_provider.audit_resources)
+                or bool(
+                    explicit_checks
+                    and "ec2" not in prowler_scan.service_checks_to_execute
+                ),
+            )
+            publish_snapshot(tenant_id, scan_id, payload)
+        except Exception as error:
+            logger.warning(
+                "Architecture evidence could not be captured for scan %s (%s)",
+                scan_id,
+                type(error).__name__,
+            )
 
     serializer = ScanTaskSerializer(instance=scan_instance)
     return serializer.data

@@ -820,6 +820,33 @@ class Scan(RowLevelSecurityProtectedModel):
         return True
 
 
+class ArchitectureSnapshot(RowLevelSecurityProtectedModel):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    inserted_at = models.DateTimeField(auto_now_add=True)
+    digest = models.CharField(max_length=64)
+    payload = models.JSONField()
+    scan = models.ForeignKey(
+        Scan, on_delete=models.CASCADE, related_name="architecture_snapshots"
+    )
+
+    class Meta(RowLevelSecurityProtectedModel.Meta):
+        db_table = "architecture_snapshots"
+        constraints = [
+            RowLevelSecurityConstraint(
+                "tenant_id",
+                name="rls_architecture_snapshots",
+                statements=["SELECT", "INSERT", "DELETE"],
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "scan", "digest"],
+                name="architecture_snapshot_version",
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "architecture-snapshots"
+
+
 class AttackPathsScan(RowLevelSecurityProtectedModel):
     class SinkBackendChoices(models.TextChoices):
         NEO4J = "neo4j", "Neo4j"

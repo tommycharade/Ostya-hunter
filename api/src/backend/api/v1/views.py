@@ -166,6 +166,7 @@ from api.v1.mixins import (
     TaskManagementMixin,
 )
 from api.v1.serializers import (
+    ArchitectureSnapshotSerializer,
     AttackPathsCartographySchemaSerializer,
     AttackPathsCustomQueryRunRequestSerializer,
     AttackPathsQueryResultSerializer,
@@ -260,6 +261,7 @@ from api.v1.serializers import (
     UserSerializer,
     UserUpdateSerializer,
 )
+from architecture_evidence.contract import content_digest
 from botocore.exceptions import ClientError, NoCredentialsError, ParamValidationError
 from celery.result import AsyncResult
 from config.custom_logging import BackendLogger
@@ -2305,6 +2307,8 @@ class ScanViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             return ScanUpdateSerializer
 
         action_defaults = {
+            "architecture_evidence": ArchitectureSnapshotSerializer,
+            "architecture_evidence_version": ArchitectureSnapshotSerializer,
             "create": ScanCreateSerializer,
             "report": ScanReportSerializer,
             "compliance": ScanComplianceReportSerializer,
@@ -2319,6 +2323,38 @@ class ScanViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
                 return action_defaults[self.action]
 
         return super().get_serializer_class()
+
+    @extend_schema(responses=ArchitectureSnapshotSerializer)
+    @action(detail=True, methods=["get"], url_path="architecture-evidence")
+    def architecture_evidence(self, request, pk=None):
+        return self._read_architecture_evidence()
+
+    @extend_schema(responses=ArchitectureSnapshotSerializer)
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path=r"architecture-evidence/(?P<version>[a-f0-9-]{36})",
+    )
+    def architecture_evidence_version(self, request, pk=None, version=None):
+        try:
+            version = uuid.UUID(version)
+        except ValueError:
+            raise NotFound(
+                "Architecture evidence is unavailable for this scan."
+            ) from None
+        return self._read_architecture_evidence(version)
+
+    def _read_architecture_evidence(self, version=None):
+        scan = self.get_object()
+        if not scan.provider.connected:
+            raise NotFound("Architecture evidence is unavailable for this scan.")
+        evidence = scan.architecture_snapshots.filter(tenant_id=self.request.tenant_id)
+        if version:
+            evidence = evidence.filter(pk=version)
+        snapshot = evidence.order_by("-inserted_at", "-id").first()
+        if snapshot is None or content_digest(snapshot.payload) != snapshot.digest:
+            raise NotFound("Architecture evidence is unavailable for this scan.")
+        return Response(self.get_serializer(snapshot).data)
 
     def partial_update(self, request, *args, **kwargs):
         instance = self.get_object()

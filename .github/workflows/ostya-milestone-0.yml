@@ -24,6 +24,7 @@ jobs:
           python-version: '3.12.16'
           install-dependencies: 'false'
       - run: uv run --locked pytest -q tests/lib/outputs/html/html_test.py
+      - run: scripts/ostya/sync-architecture-contract --check
 
   ui-checks:
     if: github.repository == 'tommycharade/Ostya-hunter'
@@ -44,6 +45,7 @@ jobs:
           pnpm exec vitest run --project unit components/auth/oss
           components/layout/app-sidebar components/scans alerts/confirm
           alerts/unsubscribe lib/external-urls.test.ts lib/invitations/accept-link.test.ts
+          lib/architecture actions/architecture
 
   stack:
     needs: [sdk-checks, ui-checks]

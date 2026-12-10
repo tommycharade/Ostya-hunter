@@ -35,12 +35,14 @@ done
 # Use Django's normal endpoints to sign in and configure a synthetic provider.
 python3 - <<'PY'
 import json
+import os
 import subprocess
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-base = "http://127.0.0.1:8080/api/v1"
+base = os.environ.get("OSTYA_SMOKE_API_URL", "http://127.0.0.1:8080/api/v1")
+ui = os.environ.get("OSTYA_SMOKE_UI_URL", "http://127.0.0.1:3000")
 media_type = "application/vnd.api+json"
 headers = {"Content-Type": media_type, "Accept": media_type}
 
@@ -102,9 +104,13 @@ findings = api_data(f"findings?{findings_params}")
 if not findings or findings[0]["attributes"]["check_id"] != "s3_bucket_public_access":
     raise SystemExit("The fixture S3 finding is missing from the API")
 
-with urlopen("http://127.0.0.1:3000/sign-in", timeout=15) as response:
+architecture = api_data(f"scans/{scan_id}/architecture-evidence")
+if architecture["attributes"]["payload"]["source"]["scanId"] != scan_id:
+    raise SystemExit("Architecture evidence is not linked to the fixture scan")
+
+with urlopen(f"{ui}/sign-in", timeout=15) as response:
     html = response.read().decode()
     if "<title>Ostya</title>" not in html or "/ostya.svg" not in html:
         raise SystemExit("Ostya sign-in brand is missing")
-print("Fixture provider setup, scan, finding records and Ostya sign-in verified.")
+print("Fixture provider setup, scan, findings, architecture evidence and Ostya sign-in verified.")
 PY

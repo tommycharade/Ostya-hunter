@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+source=api/src/backend/architecture_evidence
+consumer=ui/lib/architecture
+
+for file in evidence-v1.schema.json sample-v1.json; do
+    if [[ "${1:-}" == --check ]]; then
+        python3 - "$source/$file" "$consumer/$file" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+source, consumer = (Path(path) for path in sys.argv[1:])
+if json.loads(source.read_text()) != json.loads(consumer.read_text()):
+    raise SystemExit(f"Out-of-date Architecture evidence contract at {consumer}")
+PY
+    else
+        cp "$source/$file" "$consumer/$file"
+    fi
+done

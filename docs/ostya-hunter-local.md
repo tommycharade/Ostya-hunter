@@ -57,6 +57,14 @@ Sign in using the synthetic fixture account in the [upstream test guide](develop
 
 Architect design and architecture SVG export are tracked in the [Ostya backlog](ostya-hunter-user-stories.md). The existing cloud-service icons, compliance marks and references remain attributed to their publishers.
 
+## Inspect saved architecture evidence
+
+Open **Scans**, then choose **View Architecture Evidence** for a completed AWS scan. The network view shows VPCs, subnets and their recorded placement in the regions covered by the scan. Collection coverage lists each read and its outcome. Open **Snapshot information** to pin a link to the displayed version and see its content hash.
+
+The API builds evidence from the scan's authenticated AWS session. The snapshot uses the same tenant and provider visibility as the scan. Its versioned content is immutable, and collection errors leave scan findings and reports available. Scoped scans that only permit specific resources record skipped account-level network reads.
+
+The [source schema](../api/src/backend/architecture_evidence/evidence-v1.schema.json) and synthetic examples live in the API package. After a schema change, run `scripts/ostya/sync-architecture-contract` to copy the contract to the UI. The manual verification workflow checks that both copies agree.
+
 ## Release and roll back
 
 Use the local build and fixture smoke for routine development. Run the **Ostya foundation** workflow manually when a hosted build, UI check and isolated stack smoke are useful. To publish a verified commit, run the workflow from the default branch with its publish input selected. It tags the tested API, UI and MCP images using the fork commit and writes a release manifest containing the commit, upstream revision and registry digests. Publishing uses the repository owner's GitHub Container Registry packages.
