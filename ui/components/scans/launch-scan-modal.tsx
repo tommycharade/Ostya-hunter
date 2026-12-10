@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -430,6 +431,7 @@ export function LaunchScanModal({
   capability,
   isScanLimitReached = false,
 }: LaunchScanModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
   const resolvedCapability = capability ?? getScanScheduleCapability(isCloud());
 
   return (
@@ -439,6 +441,12 @@ export function LaunchScanModal({
       title="Launch A Scan"
       size="xl"
       className="gap-8"
+      scrollable
+      ref={dialogRef}
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        dialogRef.current?.focus();
+      }}
     >
       <LaunchScanForm
         providers={providers}

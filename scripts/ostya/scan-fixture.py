@@ -1,13 +1,16 @@
 """Run scan persistence in the worker image with synthetic collector output."""
 
+import os
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
+from tasks.jobs.connection import check_provider_connection
+from tasks.jobs.scan import perform_prowler_scan
+
 from api.db_utils import rls_transaction
 from api.models import Finding, Provider, Scan, StateChoices
-from django.contrib.auth import get_user_model
 from prowler.lib.check.models import Severity
-from tasks.jobs.scan import perform_prowler_scan
 
 # Sign-in selects the bundled end-to-end user's tenant. Place the scan there
 # so the API and browser see the finding under the user's actual permissions.
@@ -16,12 +19,17 @@ tenant_id = str(user.memberships.using("admin").get().tenant_id)
 check_id = "s3_bucket_public_access"
 title = "Ostya fixture checks the example bucket"
 with rls_transaction(tenant_id):
-    provider, _ = Provider.objects.get_or_create(
+    provider = Provider.objects.get(
+        pk=os.environ["OSTYA_SMOKE_PROVIDER_ID"],
         tenant_id=tenant_id,
         provider=Provider.ProviderChoices.AWS,
-        uid="000000000000",
-        defaults={"alias": "Ostya fixture AWS account"},
     )
+    with patch(
+        "tasks.jobs.connection.prowler_provider_connection_test",
+        return_value=SimpleNamespace(is_connected=True, error=None),
+    ):
+        connection = check_provider_connection(str(provider.id))
+    assert connection["connected"]
     scan = Scan.objects.create(
         tenant_id=tenant_id,
         provider=provider,

@@ -48,7 +48,7 @@ describe("wizard stepper", () => {
     await expect
       .element(
         screen.getByText(
-          "Prowler discovers the organization; pick what to connect.",
+          "Ostya discovers the organization. Pick what to connect.",
         ),
       )
       .not.toBeVisible();
@@ -65,7 +65,7 @@ describe("wizard stepper", () => {
     await expect
       .element(
         screen.getByText(
-          "Name the organization and deploy the access Prowler uses in every account.",
+          "Name the organization and deploy the access Ostya uses in every account.",
         ),
       )
       .toBeVisible();

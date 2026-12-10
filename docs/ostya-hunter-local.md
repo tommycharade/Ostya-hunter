@@ -28,7 +28,7 @@ Stop or rebuild the stack without deleting data. The default database and graph 
 
 ## Verify a fixture scan
 
-Use an isolated project while the normal stack is stopped so its loopback ports are free. The smoke script refuses a database that already has users. It loads the synthetic upstream fixture records, runs the scan persistence path in the actual worker image with controlled collector output, and checks the authenticated API and Ostya sign-in.
+Use an isolated project while the normal stack is stopped so its loopback ports are free. The smoke script refuses a database that already has users. It loads the synthetic upstream fixture records, signs in through the API and configures a synthetic AWS provider and role. It runs the connection and scan jobs in the worker image with cloud calls replaced by fixture responses, then checks the saved finding and Ostya sign-in.
 
 ```sh
 export COMPOSE_PROJECT_NAME=ostya-hunter-smoke
@@ -50,13 +50,16 @@ Sign in using the synthetic fixture account in the [upstream test guide](develop
 | Support and local operator docs | The Ostya-hunter repository and the installed API reference. Provider manuals and Prowler Hub remain upstream references. |
 | AWS onboarding | File downloads point to the fork's role templates. The optional AWS quick-create link uses the upstream public S3 template. Review the template and enter the account and trust parameters for your deployment. |
 | Invitations and alerts | Local invitations are shareable links on the current Ostya origin. Alert UI confirmations use the installed origin. An operator should only enable outbound delivery where the selected integration and sender are configured. |
-| Models, OAuth, telemetry and analytics | Configure your own keys, callback origins and endpoints when enabling an integration. Leave cloud edition and optional analytics features disabled for the default self-hosted install. The legacy environment variable names remain available for the inherited API contract. |
+| Analytics | `UI_GOOGLE_TAG_MANAGER_ENABLED` and `UI_GOOGLE_TAG_MANAGER_ID` control Google Tag Manager. `UI_POSTHOG_ENABLED`, `UI_POSTHOG_KEY` and `UI_POSTHOG_HOST` point to the operator's PostHog project. The default local install leaves these integrations off. |
+| Error reporting | `DJANGO_SENTRY_DSN` configures backend error reporting. `UI_SENTRY_ENABLED` and `UI_SENTRY_DSN` configure the corresponding UI integration. The local defaults leave both destinations unset. |
+| Models and OAuth | The operator configures Lighthouse model credentials and any compatible API endpoint. `PROWLER_MCP_SERVER_URL` defaults to the fork-built MCP service. Configure OAuth callback URLs for the installed origin. The cloud edition is opt-in. |
+| Downloaded HTML reports | The report header and wordmark use Ostya. The interactive report loads shared libraries for Bootstrap, DataTables and Font Awesome from their existing CDNs. Links to check documentation point to Prowler Hub. |
 
 Architect design and architecture SVG export are tracked in the [Ostya backlog](ostya-hunter-user-stories.md). The existing cloud-service icons, compliance marks and references remain attributed to their publishers.
 
 ## Release and roll back
 
-The **Ostya foundation** workflow builds the source fork, checks the UI and runs the isolated stack smoke. To publish a verified commit, run the workflow from the default branch with its publish input selected. It tags the tested API, UI and MCP images using the fork commit and writes a release manifest containing the commit, upstream revision and registry digests. Publishing uses the repository owner's GitHub Container Registry packages.
+Use the local build and fixture smoke for routine development. Run the **Ostya foundation** workflow manually when a hosted build, UI check and isolated stack smoke are useful. To publish a verified commit, run the workflow from the default branch with its publish input selected. It tags the tested API, UI and MCP images using the fork commit and writes a release manifest containing the commit, upstream revision and registry digests. Publishing uses the repository owner's GitHub Container Registry packages.
 
 Download the `ostya-release.json` artifact and set the image references from it.
 
@@ -72,7 +75,7 @@ Before promotion, keep a backup of PostgreSQL, graph data, report storage and th
 
 ## Maintain the upstream fork
 
-The pinned base is recorded in [ostya-upstream.json](../ostya-upstream.json). Keep the upstream reference separate from the current fork commit.
+The pinned release base is `revision` in [ostya-upstream.json](../ostya-upstream.json). `sourceReviewRevision` records the upstream commit used for the original source review. Keep the review pin and the current fork commit separate from the release base when applying updates.
 
 ```sh
 git remote add upstream https://github.com/prowler-cloud/prowler.git

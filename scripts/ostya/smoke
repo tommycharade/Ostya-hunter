@@ -14,12 +14,12 @@ from django.contrib.auth import get_user_model
 if get_user_model().objects.using("admin").exists():
     raise SystemExit("Fixture smoke needs a fresh database")
 '
-scripts/ostya/stack exec -T api sh -ec '
+scripts/ostya/stack exec -T api sh -e <<'SH'
     uv run --no-sync python manage.py migrate --check --database admin
     for fixture in api/fixtures/dev/*.json; do
         uv run --no-sync python manage.py loaddata "$fixture" --database admin
     done
-'
+SH
 # Check the images and the Python import site independently of the API payload.
 api_id=$(scripts/ostya/stack images -q api)
 for service in worker worker-beat; do
@@ -32,47 +32,73 @@ assert prowler.lib.scan.scan.__file__.startswith("/home/prowler/ostya-sdk/"), pr
 '
 done
 
-scan_output="$(scripts/ostya/stack exec -T worker uv run --no-sync python manage.py shell < scripts/ostya/scan-fixture.py)"
-export OSTYA_SMOKE_SCAN_ID
-OSTYA_SMOKE_SCAN_ID="$(sed -n 's/^OSTYA_SMOKE_SCAN_ID=//p' <<< "$scan_output")"
-test -n "$OSTYA_SMOKE_SCAN_ID"
-
-# Use Django's real sign-in endpoint and verify tenant-scoped persisted records.
+# Use Django's normal endpoints to sign in and configure a synthetic provider.
 python3 - <<'PY'
 import json
-import os
+import subprocess
+from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 base = "http://127.0.0.1:8080/api/v1"
-payload = json.dumps({"data": {"type": "tokens", "attributes": {
-    "email": "e2e@prowler.com",
-    "password": "Thisisapassword123@",
-}}}).encode()
 media_type = "application/vnd.api+json"
-req = Request(f"{base}/tokens", data=payload, headers={
-    "Content-Type": media_type,
-    "Accept": media_type,
-})
-with urlopen(req, timeout=15) as response:
-    access_token = json.load(response)["data"]["attributes"]["access"]
-scan_id = os.environ["OSTYA_SMOKE_SCAN_ID"]
-findings_params = urlencode({"filter[scan]": scan_id, "page[size]": "1"})
-headers = {"Authorization": f"Bearer {access_token}", "Accept": media_type}
+headers = {"Content-Type": media_type, "Accept": media_type}
 
-def get_data(endpoint):
-    req = Request(f"{base}/{endpoint}", headers=headers)
+def api_data(endpoint, data=None):
+    payload = json.dumps({"data": data}).encode() if data is not None else None
+    req = Request(f"{base}/{endpoint}", data=payload, headers=headers)
     with urlopen(req, timeout=15) as response:
         return json.load(response)["data"]
 
-scan = get_data(f"scans/{scan_id}")
+tokens = api_data("tokens", {"type": "tokens", "attributes": {
+    "email": "e2e@prowler.com", "password": "Thisisapassword123@",
+}})
+headers["Authorization"] = f"Bearer {tokens['attributes']['access']}"
+provider_id = api_data("providers", {"type": "providers", "attributes": {
+    "provider": "aws", "uid": "000000000000", "alias": "Ostya fixture AWS account",
+}})["id"]
+secret_id = api_data("providers/secrets", {
+    "type": "provider-secrets",
+    "attributes": {
+        "name": "Ostya fixture credentials",
+        "secret_type": "role",
+        "secret": {
+            "role_arn": "arn:aws:iam::000000000000:role/OstyaFixture",
+            "external_id": "ostya-foundation-fixture",
+        },
+    },
+    "relationships": {"provider": {"data": {"type": "providers", "id": provider_id}}},
+})["id"]
+provider = api_data(f"providers/{provider_id}")
+if provider["relationships"]["secret"]["data"]["id"] != secret_id:
+    raise SystemExit("The fixture role credentials were not linked to the provider")
+
+# The worker runs the connection and scan jobs with only cloud access mocked.
+scan_output = subprocess.run(
+    ["scripts/ostya/stack", "exec", "-T", "-e", f"OSTYA_SMOKE_PROVIDER_ID={provider_id}",
+     "worker", "uv", "run", "--no-sync", "python", "manage.py", "shell"],
+    input=Path("scripts/ostya/scan-fixture.py").read_text(),
+    text=True,
+    stdout=subprocess.PIPE,
+    check=True,
+).stdout
+scan_id = next(
+    (line.split("=", 1)[1] for line in scan_output.splitlines()
+     if line.startswith("OSTYA_SMOKE_SCAN_ID=")),
+    "",
+)
+if not scan_id:
+    raise SystemExit("The worker did not return a fixture scan ID")
+scan = api_data(f"scans/{scan_id}")
 if scan["attributes"]["state"] != "completed":
     raise SystemExit("Fixture scan is not completed in the API")
-provider_id = scan["relationships"]["provider"]["data"]["id"]
-provider = get_data(f"providers/{provider_id}")
+if scan["relationships"]["provider"]["data"]["id"] != provider_id:
+    raise SystemExit("Fixture scan is linked to an unexpected provider")
+provider = api_data(f"providers/{provider_id}")
 if provider["attributes"]["connection"]["connected"] is not True:
     raise SystemExit("The fixture scan's provider was not marked connected")
-findings = get_data(f"findings?{findings_params}")
+findings_params = urlencode({"filter[scan]": scan_id, "page[size]": "1"})
+findings = api_data(f"findings?{findings_params}")
 if not findings or findings[0]["attributes"]["check_id"] != "s3_bucket_public_access":
     raise SystemExit("The fixture S3 finding is missing from the API")
 
@@ -80,5 +106,5 @@ with urlopen("http://127.0.0.1:3000/sign-in", timeout=15) as response:
     html = response.read().decode()
     if "<title>Ostya</title>" not in html or "/ostya.svg" not in html:
         raise SystemExit("Ostya sign-in brand is missing")
-print("Fixture-backed provider, scan, and finding records and Ostya sign-in verified.")
+print("Fixture provider setup, scan, finding records and Ostya sign-in verified.")
 PY

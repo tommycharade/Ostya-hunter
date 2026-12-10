@@ -1,21 +1,6 @@
 name: Ostya foundation
 
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/ostya-milestone-0.yml'
-      - '.github/actions/setup-python-uv/**'
-      - 'api/**'
-      - 'dashboard/**'
-      - 'docker-compose*.yml'
-      - 'mcp_server/**'
-      - 'ostya-upstream.json'
-      - 'prowler/**'
-      - 'pyproject.toml'
-      - 'scripts/ostya/**'
-      - 'tests/lib/outputs/html/**'
-      - 'ui/**'
-      - 'uv.lock'
   workflow_dispatch:
     inputs:
       publish:
@@ -55,7 +40,10 @@ jobs:
           node-version-file: ui/.nvmrc
       - run: corepack enable && corepack install && pnpm install --frozen-lockfile
       - run: pnpm run typecheck && pnpm run lint:check
-      - run: pnpm exec vitest run --project unit components/auth/oss components/layout/app-sidebar components/scans
+      - run: >-
+          pnpm exec vitest run --project unit components/auth/oss
+          components/layout/app-sidebar components/scans alerts/confirm
+          alerts/unsubscribe lib/external-urls.test.ts lib/invitations/accept-link.test.ts
 
   stack:
     needs: [sdk-checks, ui-checks]
