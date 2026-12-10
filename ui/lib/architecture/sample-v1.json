@@ -108,6 +108,9 @@
       "target": "queue-dlq",
       "kind": "failure",
       "qualifier": "queue/redrive",
+      "settings": {
+        "maxReceiveCount": 5
+      },
       "evidence": ["queue-evidence"]
     }
   ],

@@ -2,6 +2,7 @@ import { ArrowDownRight, Network } from "lucide-react";
 import Link from "next/link";
 
 import { getScanArchitectureEvidence } from "@/actions/architecture/evidence";
+import { RelationshipDetails } from "@/components/architecture/relationship-details";
 import { Button, Card, CardContent, CardHeader } from "@/components/shadcn";
 import { ContentLayout } from "@/components/shadcn/content-layout";
 
@@ -15,6 +16,15 @@ const stateLabels = {
 } as const;
 
 const previewLimit = 100;
+
+const gapLabels = {
+  "unresolved-target": "Target could not be resolved",
+  "conflicting-evidence": "Collected sources disagree",
+  "unsupported-configuration": "Configuration is outside current coverage",
+  "dynamic-target": "The destination is determined at runtime",
+  "coverage-limit": "Collection reached its limit",
+  "upstream-unverified": "Publisher is unknown",
+} as const;
 
 export default async function ScanArchitecturePage({
   params,
@@ -51,6 +61,7 @@ export default async function ScanArchitecturePage({
   const resources = new Map(
     evidence.resources.map((resource) => [resource.id, resource]),
   );
+  const reads = new Map(evidence.coverage.map((read) => [read.id, read]));
   const incomplete =
     evidence.gaps.length > 0 ||
     evidence.coverage.length === 0 ||
@@ -93,12 +104,10 @@ export default async function ScanArchitecturePage({
                       <p className="font-medium break-all">
                         {resources.get(edge.source)?.nativeId}
                       </p>
-                      <p className="text-text-neutral-secondary break-all">
-                        {edge.qualifier === "vpc-membership"
-                          ? "Placed in"
-                          : edge.qualifier}{" "}
-                        {resources.get(edge.target)?.nativeId}
-                      </p>
+                      <RelationshipDetails
+                        edge={edge}
+                        target={resources.get(edge.target)?.nativeId}
+                      />
                     </div>
                   </li>
                 ))}
@@ -152,14 +161,34 @@ export default async function ScanArchitecturePage({
                   </div>
                 ))}
               </dl>
-              {evidence.gaps.length > 0 && (
+            </CardContent>
+          </Card>
+        </div>
+        {evidence.gaps.length > 0 && (
+          <Card variant="base" padding="lg">
+            <CardHeader>Evidence gaps</CardHeader>
+            <CardContent>
+              <ul className="divide-border-neutral-secondary divide-y">
+                {evidence.gaps.slice(0, previewLimit).map((gap, index) => (
+                  <li key={`${gap.readId}-${index}`} className="py-2 text-sm">
+                    <p className="font-medium">{gapLabels[gap.reason]}</p>
+                    <p className="text-text-neutral-secondary break-all">
+                      {(gap.source && resources.get(gap.source)?.nativeId) ??
+                        reads.get(gap.readId)?.operation}
+                      {gap.target ? ` → ${gap.target}` : ""}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+              {evidence.gaps.length > previewLimit && (
                 <p className="text-text-neutral-secondary mt-3 text-sm">
-                  {evidence.gaps.length} evidence gaps recorded.
+                  Showing the first {previewLimit} of {evidence.gaps.length}{" "}
+                  evidence gaps.
                 </p>
               )}
             </CardContent>
           </Card>
-        </div>
+        )}
         <details className="border-border-neutral-secondary rounded-lg border px-4 py-3">
           <summary className="cursor-pointer font-medium">
             Snapshot information

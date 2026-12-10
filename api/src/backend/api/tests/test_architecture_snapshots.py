@@ -1,13 +1,14 @@
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from uuid import uuid4
 
 import pytest
 from api.db_utils import rls_transaction
 from api.models import ProviderGroupMembership, RoleProviderGroupRelationship
 from architecture_evidence.contract import EvidenceContractError
-from architecture_evidence.storage import publish_snapshot
+from architecture_evidence.storage import publish_cartography_network, publish_snapshot
 from django.urls import reverse
 from tasks.jobs.scan import perform_prowler_scan
 
@@ -86,6 +87,69 @@ def test_completed_scan_retains_the_original_aws_service_scope(scans_fixture):
 
     assert capture.call_args.kwargs["resource_scoped"] is False
     assert capture.call_args.kwargs["checks"] == [check]
+
+
+def test_cartography_publishes_new_version_for_exact_scan(scans_fixture):
+    scan, other, _ = scans_fixture
+    payload = payload_for(scan)
+    region = payload["source"]["regions"][0]
+    payload["source"]["mode"] = "full"
+    payload["source"]["services"].append("ec2")
+    initial = publish_snapshot(scan.tenant_id, scan.pk, payload)
+    graph_id = uuid4()
+    staged = Mock()
+    staged.run.return_value = [
+        Mock(
+            data=lambda: {
+                "kind": "vpc",
+                "native_id": "vpc-staged",
+                "region": region,
+                "parent": None,
+                "zone": None,
+            }
+        )
+    ]
+
+    assert (
+        publish_cartography_network(
+            scan.tenant_id,
+            scan.pk,
+            other.provider_id,
+            graph_id,
+            staged,
+            failed=False,
+        )
+        is None
+    )
+    staged.run.assert_not_called()
+
+    revised = publish_cartography_network(
+        scan.tenant_id,
+        scan.pk,
+        scan.provider_id,
+        graph_id,
+        staged,
+        failed=False,
+    )
+    assert revised.pk != initial.pk
+    assert any(
+        resource["nativeId"] == "vpc-staged"
+        for resource in revised.payload["resources"]
+    )
+    with rls_transaction(scan.tenant_id):
+        initial.refresh_from_db()
+    assert initial.payload == payload
+    assert (
+        publish_cartography_network(
+            scan.tenant_id,
+            scan.pk,
+            scan.provider_id,
+            graph_id,
+            staged,
+            failed=False,
+        ).pk
+        == revised.pk
+    )
 
 
 def test_read_is_bound_to_the_current_provider_access(

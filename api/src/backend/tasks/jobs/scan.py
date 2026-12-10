@@ -46,6 +46,7 @@ from api.models import (
 from api.models import StatusChoices as FindingStatus
 from api.utils import initialize_prowler_provider, return_prowler_provider
 from api.v1.serializers import ScanTaskSerializer
+from architecture_evidence.aws_event_routes import capture_event_routes
 from architecture_evidence.aws_network import capture_aws_network
 from architecture_evidence.storage import publish_snapshot
 from celery.utils.log import get_task_logger
@@ -1670,9 +1671,10 @@ def perform_prowler_scan(
 
     if isinstance(prowler_provider, AwsProvider):
         try:
+            aws_session = prowler_provider.session.current_session
             explicit_checks = checks_to_execute or []
             payload = capture_aws_network(
-                prowler_provider.session.current_session,
+                aws_session,
                 scan_instance.pk,
                 provider_id,
                 prowler_provider.identity.account,
@@ -1680,6 +1682,15 @@ def perform_prowler_scan(
                 checks=explicit_checks,
                 resource_scoped=aws_resource_scoped,
             )
+            if not explicit_checks and not aws_resource_scoped:
+                try:
+                    payload = capture_event_routes(aws_session, payload)
+                except Exception as error:
+                    logger.warning(
+                        "Event route evidence could not be captured for scan %s (%s)",
+                        scan_id,
+                        type(error).__name__,
+                    )
             publish_snapshot(tenant_id, scan_id, payload)
         except Exception as error:
             logger.warning(

@@ -1,13 +1,20 @@
 """Publish a version only if its source still resolves in the tenant."""
 
+from datetime import UTC, datetime
+
 from api.db_utils import rls_transaction
 from api.models import ArchitectureSnapshot, Scan, StateChoices
+from architecture_evidence.cartography_network import (
+    merge_graph_placement,
+    read_staged_network,
+)
 from architecture_evidence.contract import (
     EvidenceContractError,
     canonical_bytes,
     content_digest,
     validate_snapshot,
 )
+from neo4j.exceptions import DriverError, Neo4jError
 
 _MAX_PAYLOAD_BYTES = 4 * 1024 * 1024
 
@@ -22,6 +29,7 @@ def publish_snapshot(tenant_id, scan_id, payload):
     with rls_transaction(tenant_id):
         scan = (
             Scan.objects.select_related("provider")
+            .select_for_update(of=("self",))
             .filter(pk=scan_id, tenant_id=tenant_id, state=StateChoices.COMPLETED)
             .first()
         )
@@ -46,3 +54,65 @@ def publish_snapshot(tenant_id, scan_id, payload):
             defaults={"payload": payload},
         )
         return snapshot
+
+
+def _latest_for_graph(tenant_id, scan_id, provider_id):
+    prior = (
+        ArchitectureSnapshot.objects.filter(
+            tenant_id=tenant_id,
+            scan_id=scan_id,
+            scan__provider_id=provider_id,
+        )
+        .order_by("-inserted_at", "-id")
+        .first()
+    )
+    if prior is None or prior.payload["source"]["mode"] != "full":
+        return None
+    if content_digest(prior.payload) != prior.digest:
+        raise EvidenceContractError(
+            "Stored Architecture evidence digest does not match"
+        )
+    return prior
+
+
+def publish_cartography_network(
+    tenant_id, scan_id, provider_id, graph_id, session, *, failed
+):
+    with rls_transaction(tenant_id):
+        prior = _latest_for_graph(tenant_id, scan_id, provider_id)
+    if prior is None:
+        return None
+
+    source = prior.payload["source"]
+    try:
+        rows = (
+            []
+            if failed
+            else read_staged_network(session, source["accountId"], source["regions"])
+        )
+    except (DriverError, Neo4jError):
+        failed = True
+        rows = []
+    observed_at = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    with rls_transaction(tenant_id):
+        scan = (
+            Scan.objects.select_for_update()
+            .filter(
+                pk=scan_id,
+                tenant_id=tenant_id,
+                provider_id=provider_id,
+                state=StateChoices.COMPLETED,
+            )
+            .first()
+        )
+        if scan is None:
+            return None
+        latest = _latest_for_graph(tenant_id, scan_id, provider_id)
+        if latest is None or latest.payload["source"] != source:
+            return None
+        updated = merge_graph_placement(
+            latest.payload, str(graph_id), rows, observed_at, failed=failed
+        )
+        if updated is latest.payload:
+            return latest
+        return publish_snapshot(tenant_id, scan_id, updated)

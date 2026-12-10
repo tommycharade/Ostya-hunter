@@ -53,6 +53,13 @@ export interface ArchitectureEvidenceV1 {
       | "configuration"
       | "observed";
     qualifier: string;
+    settings?: {
+      state?: "enabled" | "disabled" | "other";
+      maxReceiveCount?: number;
+      maxAttempts?: number;
+      sourceQualifier?: string;
+      targetQualifier?: string;
+    };
     evidence: string[];
   }>;
   gaps: Array<{
@@ -62,7 +69,8 @@ export interface ArchitectureEvidenceV1 {
       | "conflicting-evidence"
       | "unsupported-configuration"
       | "dynamic-target"
-      | "coverage-limit";
+      | "coverage-limit"
+      | "upstream-unverified";
     source?: string;
     target?: string;
   }>;

@@ -63,6 +63,15 @@ Open **Scans**, then choose **View Architecture Evidence** for a completed AWS s
 
 The API builds evidence from the scan's authenticated AWS session. The snapshot uses the same tenant and provider visibility as the scan. Its versioned content is immutable, and collection errors leave scan findings and reports available. Scoped scans that only permit specific resources record skipped account-level network reads.
 
+| Source | Evidence available |
+| --- | --- |
+| EC2 and optional Cartography staging graph | VPC and subnet placement. Cartography contributes only same-scan, same-account placement, with disagreements shown as evidence gaps. |
+| EventBridge | Rule targets, enabled state, retry limits and configured delivery failures. Publisher identity remains an evidence gap. |
+| SQS and Lambda | Queue redrive thresholds, event source mapping state and Lambda's separate asynchronous failure destinations. |
+| Step Functions | Workflow start, transitions, choices and catches, plus literal Lambda, SQS and nested workflow integrations when their targets resolve. Dynamic targets and unsupported state types appear as gaps. |
+
+Event route collection runs on full AWS scans. It caps listing sizes and requests, records partial coverage and excludes workflow inputs, rule patterns and event payloads. The evidence describes deployed configuration.
+
 The [source schema](../api/src/backend/architecture_evidence/evidence-v1.schema.json) and synthetic examples live in the API package. After a schema change, run `scripts/ostya/sync-architecture-contract` to copy the contract to the UI. The manual verification workflow checks that both copies agree.
 
 ## Release and roll back

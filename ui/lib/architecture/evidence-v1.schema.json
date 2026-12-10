@@ -368,6 +368,32 @@
         "qualifier": {
           "$ref": "#/$defs/nativeId"
         },
+        "settings": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "enum": ["enabled", "disabled", "other"]
+            },
+            "maxReceiveCount": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 99999999
+            },
+            "maxAttempts": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 99999999
+            },
+            "sourceQualifier": {
+              "$ref": "#/$defs/key"
+            },
+            "targetQualifier": {
+              "$ref": "#/$defs/key"
+            }
+          },
+          "minProperties": 1,
+          "additionalProperties": false
+        },
         "evidence": {
           "$ref": "#/$defs/evidenceRefs"
         }
@@ -388,7 +414,8 @@
             "conflicting-evidence",
             "unsupported-configuration",
             "dynamic-target",
-            "coverage-limit"
+            "coverage-limit",
+            "upstream-unverified"
           ]
         },
         "source": {

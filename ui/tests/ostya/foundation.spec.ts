@@ -75,6 +75,9 @@ test("an AWS scan opens its saved architecture evidence", async ({ page }) => {
     page.getByText("queue/dead-letter", { exact: false }),
   ).toBeVisible();
   await expect(page.getByText("queue/redrive", { exact: false })).toBeVisible();
+  await expect(
+    page.getByText("Redrive threshold 5", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText("Access denied", { exact: true })).toBeVisible();
   await page.getByText("Snapshot information", { exact: true }).click();
   await page.getByRole("link", { name: /^[a-f0-9-]{36}$/ }).click();

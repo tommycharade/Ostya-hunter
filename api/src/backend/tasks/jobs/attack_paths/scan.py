@@ -62,6 +62,7 @@ from api.db_utils import rls_transaction
 from api.models import Provider as ProwlerAPIProvider
 from api.models import StateChoices
 from api.utils import initialize_prowler_provider
+from architecture_evidence.storage import publish_cartography_network
 from cartography.config import Config as CartographyConfig
 from cartography.intel import analysis as cartography_analysis
 from cartography.intel import ontology as cartography_ontology
@@ -266,6 +267,25 @@ def run(tenant_id: str, scan_id: str, task_id: str) -> dict[str, Any]:
                 f"(findings={findings_loaded}, labeled_nodes={labeled_nodes})"
             )
             db_utils.update_attack_paths_scan_progress(attack_paths_scan, 97)
+
+            if prowler_api_provider.provider == ProwlerAPIProvider.ProviderChoices.AWS:
+                try:
+                    publish_cartography_network(
+                        tenant_id,
+                        scan_id,
+                        prowler_api_provider.id,
+                        attack_paths_scan.id,
+                        tmp_neo4j_session,
+                        failed=bool(
+                            {"ec2:vpc", "ec2:subnet"} & ingestion_exceptions.keys()
+                        ),
+                    )
+                except Exception as error:
+                    logger.warning(
+                        "Could not save Cartography architecture evidence for scan %s (%s)",
+                        scan_id,
+                        type(error).__name__,
+                    )
 
         logger.info(
             f"Clearing Neo4j cache for staging database {tmp_cartography_config.neo4j_database}"
