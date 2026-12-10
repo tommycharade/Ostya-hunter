@@ -1,3 +1,4 @@
+# Modified for Ostya-hunter. See NOTICE.
 FROM python:3.12.16-slim-trixie@sha256:8523d6abeb48ceae0b7240d30c5808fc26cb79c1a635bacdf19cf3baecfbec07 AS build
 
 LABEL maintainer="https://github.com/prowler-cloud/api"
@@ -192,6 +193,13 @@ WORKDIR /home/prowler/backend
 FROM build AS dev
 
 ENTRYPOINT ["../docker-entrypoint.sh", "dev"]
+
+# Ostya API, worker, and scheduler use the SDK source from the same checkout.
+FROM build AS ostya
+COPY --from=ostya_sdk --chown=prowler:prowler prowler /home/prowler/ostya-sdk/prowler
+COPY --from=ostya_sdk --chown=prowler:prowler dashboard /home/prowler/ostya-sdk/dashboard
+ENV PYTHONPATH="/home/prowler/ostya-sdk"
+ENTRYPOINT ["../docker-entrypoint.sh", "prod"]
 
 # Production image
 FROM build

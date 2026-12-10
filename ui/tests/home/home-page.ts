@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 import { Page, Locator, expect } from "@playwright/test";
 import { BasePage } from "../base-page";
 
@@ -41,7 +42,7 @@ export class HomePage extends BasePage {
     this.overviewSection = page.locator('[data-testid="overview-section"]');
 
     // UI elements - the sidebar logo is the home link's accessible content.
-    this.logo = page.getByRole("link", { name: "Prowler home" });
+    this.logo = page.getByRole("link", { name: "Ostya home" });
   }
 
   // Navigation methods

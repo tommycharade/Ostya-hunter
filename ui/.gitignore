@@ -1,3 +1,4 @@
+# Modified for Ostya-hunter. See NOTICE.
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
 # dependencies
@@ -11,7 +12,7 @@ __screenshots__/
 .vitest-attachments/
 
 # next.js
-/.next/
+/.next
 /out/
 
 # production

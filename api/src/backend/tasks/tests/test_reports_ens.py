@@ -1,3 +1,4 @@
+# Modified for Ostya-hunter. See NOTICE.
 import io
 from unittest.mock import Mock, patch
 
@@ -1067,7 +1068,7 @@ class TestENSFooter:
         left, right = ens_generator.get_footer_text(1)
 
         assert "Página" in left
-        assert "Prowler" in right
+        assert "Ostya" in right
 
     def test_footer_includes_page_number(self, ens_generator):
         """Test that footer includes page number."""

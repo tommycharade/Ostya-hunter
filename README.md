@@ -1,3 +1,9 @@
+# Ostya-hunter
+
+Ostya is a branded fork of the open-source Prowler Local Server. Use the [local setup guide](docs/ostya-hunter-local.md) to build and run the fork. The [implementation plan](docs/ostya-hunter-implementation-plan.md) and [issue backlog](docs/ostya-hunter-user-stories.md) track the Architect integration.
+
+## Upstream Prowler documentation
+
 <p align="center">
   <img align="center" alt="Prowler logo" src="https://github.com/prowler-cloud/prowler/blob/master/docs/img/prowler-logo-black.png#gh-light-mode-only" width="50%" height="50%">
   <img align="center" alt="Prowler logo" src="https://github.com/prowler-cloud/prowler/blob/master/docs/img/prowler-logo-white.png#gh-dark-mode-only" width="50%" height="50%">

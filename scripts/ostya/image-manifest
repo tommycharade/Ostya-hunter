@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+if [[ $# != 4 ]]; then
+  printf 'Usage: %s OUTPUT.json API_IMAGE UI_IMAGE MCP_IMAGE\n' "$0" >&2
+  exit 2
+fi
+
+python3 - "$@" <<'PY'
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+output, *refs = sys.argv[1:]
+revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+upstream = json.loads(Path("ostya-upstream.json").read_text())["revision"]
+images = {}
+for name, ref in zip(("api", "ui", "mcp"), refs, strict=True):
+    if not re.fullmatch(r"[^\s@]+@sha256:[a-f0-9]{64}", ref):
+        raise SystemExit(f"{name} image must be pinned by registry digest")
+    labels = json.loads(
+        subprocess.check_output(
+            ["docker", "image", "inspect", "--format", "{{json .Config.Labels}}", ref],
+            text=True,
+        )
+    )
+    if labels.get("org.opencontainers.image.revision") != revision:
+        raise SystemExit(f"{name} image revision does not match HEAD")
+    if labels.get("io.ostya.upstream.revision") != upstream:
+        raise SystemExit(f"{name} image upstream baseline does not match ostya-upstream.json")
+    images[name] = ref
+
+Path(output).write_text(json.dumps({
+    "format": 1,
+    "revision": revision,
+    "upstreamRevision": upstream,
+    "images": images,
+}, indent=2) + "\n")
+PY

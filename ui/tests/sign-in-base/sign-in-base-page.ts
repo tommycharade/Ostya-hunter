@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 import { expect, Locator, Page } from "@playwright/test";
 
 import { BasePage } from "../base-page";
@@ -69,7 +70,7 @@ export class SignInPage extends BasePage {
 
     // UI elements - ProwlerBrand exposes the deployed brand variant as an image.
     this.logo = page.getByRole("img", {
-      name: /^Prowler (Cloud|Local Server)$/,
+      name: "Ostya",
     });
     // Use text matching with exact=true to avoid matching other elements
     this.pageTitle = page.getByText("Welcome back", { exact: true });

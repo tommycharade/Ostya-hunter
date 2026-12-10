@@ -1,3 +1,4 @@
+# Modified for Ostya-hunter. See NOTICE.
 import fnmatch
 import glob
 import json
@@ -470,7 +471,7 @@ class SchemaView(SpectacularAPIView):
     serializer_class = None
 
     def get(self, request, *args, **kwargs):
-        spectacular_settings.TITLE = "Prowler API"
+        spectacular_settings.TITLE = "Ostya API"
         spectacular_settings.VERSION = RELEASE_ID
         spectacular_settings.DESCRIPTION = (
             "Prowler API specification.\n\nThis file is auto-generated."

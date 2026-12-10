@@ -1,0 +1,131 @@
+name: Ostya foundation
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/ostya-milestone-0.yml'
+      - '.github/actions/setup-python-uv/**'
+      - 'api/**'
+      - 'dashboard/**'
+      - 'docker-compose*.yml'
+      - 'mcp_server/**'
+      - 'ostya-upstream.json'
+      - 'prowler/**'
+      - 'pyproject.toml'
+      - 'scripts/ostya/**'
+      - 'tests/lib/outputs/html/**'
+      - 'ui/**'
+      - 'uv.lock'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the tested images from the default branch to GHCR
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  sdk-checks:
+    if: github.repository == 'tommycharade/Ostya-hunter'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-python-uv
+        with:
+          python-version: '3.12.16'
+          install-dependencies: 'false'
+      - run: uv run --locked pytest -q tests/lib/outputs/html/html_test.py
+
+  ui-checks:
+    if: github.repository == 'tommycharade/Ostya-hunter'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: ui/.nvmrc
+      - run: corepack enable && corepack install && pnpm install --frozen-lockfile
+      - run: pnpm run typecheck && pnpm run lint:check
+      - run: pnpm exec vitest run --project unit components/auth/oss components/layout/app-sidebar components/scans
+
+  stack:
+    needs: [sdk-checks, ui-checks]
+    if: github.repository == 'tommycharade/Ostya-hunter'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      packages: write
+    env:
+      COMPOSE_PROJECT_NAME: ostya-hunter-ci
+      OSTYA_RUNTIME_ENV_FILE: ${{ runner.temp }}/ostya-runtime.env
+      OSTYA_DATA_DIR: ${{ runner.temp }}/ostya-data
+      OSTYA_VERSION: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver: docker
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: ui/.nvmrc
+      - name: Install the browser used by the stack smoke
+        working-directory: ui
+        run: |
+          corepack enable && corepack install && pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+      - run: |
+          scripts/ostya/stack init
+          scripts/ostya/stack build
+          scripts/ostya/stack up
+          scripts/ostya/smoke
+      - name: Verify the fixture in the branded UI
+        working-directory: ui
+        run: pnpm exec playwright test --config=playwright.ostya.config.ts
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_name == github.event.repository.default_branch
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish tested image digests
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_name == github.event.repository.default_branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          images=()
+          for component in api ui mcp; do
+            remote="ghcr.io/${GITHUB_REPOSITORY,,}-${component}"
+            tag="${remote}:sha-${GITHUB_SHA}"
+            docker tag "ostya-hunter-${component}:local" "$tag"
+            docker push "$tag"
+            digest=$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')
+            docker pull "${remote}@${digest}"
+            images+=("${remote}@${digest}")
+          done
+          scripts/ostya/image-manifest ostya-release.json "${images[@]}"
+          cat ostya-release.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain release manifest
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_name == github.event.repository.default_branch
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ostya-release-${{ github.sha }}
+          path: ostya-release.json
+          if-no-files-found: error
+      - name: Show service logs on failure
+        if: failure()
+        run: scripts/ostya/stack logs --tail=80 api ui worker worker-beat
+      - name: Stop smoke stack
+        if: always()
+        run: scripts/ostya/stack down --volumes

@@ -1,0 +1,20 @@
+# Release images are identified by their registry manifest digests.
+services:
+  api:
+    image: ${OSTYA_RELEASE_API_IMAGE:?Load the Ostya release image manifest}
+    build: !reset null
+    pull_policy: missing
+  worker:
+    image: ${OSTYA_RELEASE_API_IMAGE:?Load the Ostya release image manifest}
+    pull_policy: missing
+  worker-beat:
+    image: ${OSTYA_RELEASE_API_IMAGE:?Load the Ostya release image manifest}
+    pull_policy: missing
+  ui:
+    image: ${OSTYA_RELEASE_UI_IMAGE:?Load the Ostya release image manifest}
+    build: !reset null
+    pull_policy: missing
+  mcp-server:
+    image: ${OSTYA_RELEASE_MCP_IMAGE:?Load the Ostya release image manifest}
+    build: !reset null
+    pull_policy: missing

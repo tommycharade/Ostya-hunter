@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+# This is a fixture verification. The caller must provide a fresh local stack.
+: "${OSTYA_DATA_DIR:?Set an isolated data directory for the smoke stack}"
+: "${OSTYA_RUNTIME_ENV_FILE:?Set a dedicated runtime environment file for the smoke stack}"
+: "${COMPOSE_PROJECT_NAME:?Set a dedicated Compose project name for the smoke stack}"
+
+# Use the upstream synthetic development records from the same forked image.
+# Refuse to apply test fixtures to any database that already has user data.
+scripts/ostya/stack exec -T api uv run --no-sync python manage.py shell -c '
+from django.contrib.auth import get_user_model
+if get_user_model().objects.using("admin").exists():
+    raise SystemExit("Fixture smoke needs a fresh database")
+'
+scripts/ostya/stack exec -T api sh -ec '
+    uv run --no-sync python manage.py migrate --check --database admin
+    for fixture in api/fixtures/dev/*.json; do
+        uv run --no-sync python manage.py loaddata "$fixture" --database admin
+    done
+'
+# Check the images and the Python import site independently of the API payload.
+api_id=$(scripts/ostya/stack images -q api)
+for service in worker worker-beat; do
+    test "$(scripts/ostya/stack images -q "$service")" = "$api_id"
+done
+for service in api worker worker-beat; do
+    scripts/ostya/stack exec -T "$service" uv run --no-sync python -c '
+import prowler.lib.scan.scan
+assert prowler.lib.scan.scan.__file__.startswith("/home/prowler/ostya-sdk/"), prowler.lib.scan.scan.__file__
+'
+done
+
+scan_output="$(scripts/ostya/stack exec -T worker uv run --no-sync python manage.py shell < scripts/ostya/scan-fixture.py)"
+export OSTYA_SMOKE_SCAN_ID
+OSTYA_SMOKE_SCAN_ID="$(sed -n 's/^OSTYA_SMOKE_SCAN_ID=//p' <<< "$scan_output")"
+test -n "$OSTYA_SMOKE_SCAN_ID"
+
+# Use Django's real sign-in endpoint and verify tenant-scoped persisted records.
+python3 - <<'PY'
+import json
+import os
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+base = "http://127.0.0.1:8080/api/v1"
+payload = json.dumps({"data": {"type": "tokens", "attributes": {
+    "email": "e2e@prowler.com",
+    "password": "Thisisapassword123@",
+}}}).encode()
+media_type = "application/vnd.api+json"
+req = Request(f"{base}/tokens", data=payload, headers={
+    "Content-Type": media_type,
+    "Accept": media_type,
+})
+with urlopen(req, timeout=15) as response:
+    access_token = json.load(response)["data"]["attributes"]["access"]
+scan_id = os.environ["OSTYA_SMOKE_SCAN_ID"]
+findings_params = urlencode({"filter[scan]": scan_id, "page[size]": "1"})
+headers = {"Authorization": f"Bearer {access_token}", "Accept": media_type}
+
+def get_data(endpoint):
+    req = Request(f"{base}/{endpoint}", headers=headers)
+    with urlopen(req, timeout=15) as response:
+        return json.load(response)["data"]
+
+scan = get_data(f"scans/{scan_id}")
+if scan["attributes"]["state"] != "completed":
+    raise SystemExit("Fixture scan is not completed in the API")
+provider_id = scan["relationships"]["provider"]["data"]["id"]
+provider = get_data(f"providers/{provider_id}")
+if provider["attributes"]["connection"]["connected"] is not True:
+    raise SystemExit("The fixture scan's provider was not marked connected")
+findings = get_data(f"findings?{findings_params}")
+if not findings or findings[0]["attributes"]["check_id"] != "s3_bucket_public_access":
+    raise SystemExit("The fixture S3 finding is missing from the API")
+
+with urlopen("http://127.0.0.1:3000/sign-in", timeout=15) as response:
+    html = response.read().decode()
+    if "<title>Ostya</title>" not in html or "/ostya.svg" not in html:
+        raise SystemExit("Ostya sign-in brand is missing")
+print("Fixture-backed provider, scan, and finding records and Ostya sign-in verified.")
+PY

@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+export OSTYA_REVISION="${OSTYA_REVISION:-$(git rev-parse HEAD)}"
+export OSTYA_UPSTREAM_REVISION
+OSTYA_UPSTREAM_REVISION="$(python3 -c 'import json; print(json.load(open("ostya-upstream.json"))["revision"])')"
+export OSTYA_RUNTIME_ENV_FILE="${OSTYA_RUNTIME_ENV_FILE:-.env.ostya.local}"
+
+compose=(docker compose --env-file .env)
+if [[ -f "$OSTYA_RUNTIME_ENV_FILE" ]]; then
+  compose+=(--env-file "$OSTYA_RUNTIME_ENV_FILE")
+fi
+
+case "${1:-}" in
+  init)
+    # Keep the same credentials on restarts. Restrict permissions before writing.
+    if [[ -e "$OSTYA_RUNTIME_ENV_FILE" ]]; then
+      printf 'Local overrides already exist at %s\n' "$OSTYA_RUNTIME_ENV_FILE"
+      exit 0
+    fi
+    umask 077
+    set -o noclobber
+    {
+      printf 'AUTH_SECRET=%s\n' "$(openssl rand -hex 32)"
+      printf 'SECRET_KEY=%s\n' "$(openssl rand -hex 32)"
+      printf 'DJANGO_SECRETS_ENCRYPTION_KEY=%s\n' "$(openssl rand -base64 32)"
+      printf 'POSTGRES_ADMIN_PASSWORD=%s\n' "$(openssl rand -hex 24)"
+      printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 24)"
+      printf 'NEO4J_PASSWORD=%s\n' "$(openssl rand -hex 24)"
+      printf 'DJANGO_UI_BASE_URL=http://localhost:3000\n'
+      printf 'DJANGO_WORKERS=2\nDJANGO_CELERY_WORKER_CONCURRENCY=2\n'
+      printf 'NEO4J_SERVER_MEMORY_PAGECACHE_SIZE=256M\nNEO4J_SERVER_MEMORY_HEAP_INITIAL__SIZE=256M\nNEO4J_SERVER_MEMORY_HEAP_MAX__SIZE=768M\n'
+    } > "$OSTYA_RUNTIME_ENV_FILE"
+    printf 'Created %s\n' "$OSTYA_RUNTIME_ENV_FILE"
+    ;;
+  build)
+    shift
+    exec "${compose[@]}" build "$@" api ui mcp-server
+    ;;
+  up)
+    shift
+    exec "${compose[@]}" up --detach --wait --no-build "$@"
+    ;;
+  release)
+    shift
+    exec "${compose[@]}" -f docker-compose.yml -f docker-compose.ostya-release.yml "$@"
+    ;;
+  *)
+    exec "${compose[@]}" "$@"
+    ;;
+esac

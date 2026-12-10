@@ -1,18 +1,19 @@
+// Modified for Ostya-hunter. See NOTICE.
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { AuthLayout } from "./auth-layout";
 
 describe("AuthLayout", () => {
-  it("renders the Prowler brand directly above the form card", () => {
+  it("renders the Ostya brand directly above the form card", () => {
     render(
       <AuthLayout title="Sign in">
         <p>form content</p>
       </AuthLayout>,
     );
 
-    const brand = screen.getByRole("img", { name: /prowler/i });
-    const title = screen.getByText("Sign in");
+    const brand = screen.getByRole("img", { name: /^ostya$/i });
+    const title = screen.getByRole("heading", { name: "Sign in", level: 1 });
 
     expect(
       brand.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING,

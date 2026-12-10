@@ -1,3 +1,4 @@
+# Modified for Ostya-hunter. See NOTICE.
 import os
 from collections import defaultdict
 
@@ -76,18 +77,18 @@ class NIS2ReportGenerator(BaseComplianceReportGenerator):
         elements = []
 
         # Create logos side by side
-        prowler_logo_path = os.path.join(
-            os.path.dirname(__file__), "../../assets/img/prowler_logo.png"
+        ostya_logo_path = os.path.join(
+            os.path.dirname(__file__), "../../assets/img/ostya_logo.png"
         )
         nis2_logo_path = os.path.join(
             os.path.dirname(__file__), "../../assets/img/nis2_logo.png"
         )
 
-        prowler_logo = Image(prowler_logo_path, width=3.5 * inch, height=0.7 * inch)
+        ostya_logo = Image(ostya_logo_path, width=3.5 * inch, height=0.7 * inch)
         nis2_logo = Image(nis2_logo_path, width=2.3 * inch, height=1.5 * inch)
 
         logos_table = Table(
-            [[prowler_logo, nis2_logo]], colWidths=[4 * inch, 2.5 * inch]
+            [[ostya_logo, nis2_logo]], colWidths=[4 * inch, 2.5 * inch]
         )
         logos_table.setStyle(
             TableStyle(

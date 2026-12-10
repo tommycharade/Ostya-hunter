@@ -1,3 +1,4 @@
+# Modified for Ostya-hunter. See NOTICE.
 # Include any files or directories that you don't want to be copied to your
 # container here (e.g., local build artifacts, temporary files, etc.).
 #
@@ -15,3 +16,5 @@ README.md
 .git
 .pre-commit-config.yaml
 scripts/setup-git-hooks.js
+
+.env*

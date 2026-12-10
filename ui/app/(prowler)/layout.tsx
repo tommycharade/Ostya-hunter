@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 import "@/styles/globals.css";
 
 import * as Sentry from "@sentry/nextjs";
@@ -16,7 +17,7 @@ import { Toaster } from "@/components/shadcn/toast";
 import { TaskPollingWatcher } from "@/components/shared/task-polling-watcher";
 import { GlobalSidePanel } from "@/components/side-panel";
 import { FeedbackSurvey } from "@/components/survey/feedback-survey";
-import { fontMono, fontSans } from "@/config/fonts";
+import { fontSans } from "@/config/fonts";
 import { siteConfig } from "@/config/site";
 import { REGISTRY_ACCESS } from "@/lib/registry/access";
 import { evaluateRegistryAccess } from "@/lib/registry/access.server";
@@ -31,9 +32,10 @@ export const metadata: Metadata = {
     default: siteConfig.name,
     template: `%s - ${siteConfig.name}`,
   },
+  applicationName: siteConfig.name,
   description: siteConfig.description,
   icons: {
-    icon: "/favicon.ico",
+    icon: siteConfig.icon,
   },
   other: {
     ...Sentry.getTraceData(),
@@ -88,10 +90,9 @@ export default async function RootLayout({
         className={cn(
           "bg-bg-neutral-primary min-h-screen font-sans antialiased",
           fontSans.variable,
-          fontMono.variable,
         )}
       >
-        <Providers themeProps={{ attribute: "class", defaultTheme: "dark" }}>
+        <Providers themeProps={{ attribute: "class", defaultTheme: "light" }}>
           {/* Suspense contains the useSearchParams() CSR bailout so statically
               prerendered pages don't fail the build (matches the auth layout). */}
           <Suspense>

@@ -1,0 +1,84 @@
+# Run Ostya locally
+
+Ostya-hunter builds the Ostya application from the open-source Prowler Local Server fork. The default Compose manifest builds the UI, API and MCP server from this checkout. The API, worker and scheduler share the same API image. Its scanner imports come from this checkout and its Python dependencies use the API lockfile.
+
+## Start a clean checkout
+
+Use Docker with Compose and BuildKit, Git, Python 3 and OpenSSL. Allow space for the source checkout, image layers and build cache. The full container build is heavier than running the UI alone.
+
+```sh
+git clone https://github.com/tommycharade/Ostya-hunter.git
+cd Ostya-hunter
+scripts/ostya/stack init
+scripts/ostya/stack build
+scripts/ostya/stack up
+```
+
+Open [Ostya](http://localhost:3000/sign-in). Register a local user, then connect an account with your authorised scanner credentials. The default database and model settings are intended for loopback development. The API documentation is available at [localhost:8080](http://localhost:8080/api/v1/docs).
+
+`stack init` generates per-install development secrets in `.env.ostya.local` and leaves an existing file intact. Keep it with the local data. Replacing its secrets can invalidate stored credentials and sessions. The bundled `.env` remains the base configuration. Override `AUTH_URL` and `DJANGO_UI_BASE_URL` together if the UI address changes. Set `UI_API_DOCS_URL` to the browser-accessible API reference when deploying to a different origin. Compose binds published ports to loopback.
+
+```sh
+scripts/ostya/stack ps
+scripts/ostya/stack logs --tail=80 api worker worker-beat ui
+scripts/ostya/stack down
+```
+
+Stop or rebuild the stack without deleting data. The default database and graph data live under `_data`. Use an explicitly different `OSTYA_DATA_DIR` and project name for a fixture stack.
+
+## Verify a fixture scan
+
+Use an isolated project while the normal stack is stopped so its loopback ports are free. The smoke script refuses a database that already has users. It loads the synthetic upstream fixture records, runs the scan persistence path in the actual worker image with controlled collector output, and checks the authenticated API and Ostya sign-in.
+
+```sh
+export COMPOSE_PROJECT_NAME=ostya-hunter-smoke
+export OSTYA_DATA_DIR="$(mktemp -d)"
+export OSTYA_RUNTIME_ENV_FILE="$OSTYA_DATA_DIR/runtime.env"
+scripts/ostya/stack init
+scripts/ostya/stack build
+scripts/ostya/stack up
+scripts/ostya/smoke
+```
+
+Sign in using the synthetic fixture account in the [upstream test guide](developer-guide/end2end-testing.mdx). Verify that the Milestone 0 fixture scan appears under **Scans** and its synthetic S3 finding appears under **Findings**. To automate the browser check, run `pnpm exec playwright test --config=playwright.ostya.config.ts` from `ui` after installing the UI dependencies and the Playwright Chromium browser. The fixture substitutes for cloud connectivity. Use your own approved provider connection to verify actual access. Stop the isolated stack with `scripts/ostya/stack down --volumes` when finished.
+
+## Customer-facing identity and integrations
+
+| Surface | Ownership |
+| --- | --- |
+| App, authentication, scan and findings shell, API reference, HTML scan reports and compliance PDF covers | Ostya branding in the app and report templates. Machine-readable scan formats and check IDs retain their existing contracts. |
+| Support and local operator docs | The Ostya-hunter repository and the installed API reference. Provider manuals and Prowler Hub remain upstream references. |
+| AWS onboarding | File downloads point to the fork's role templates. The optional AWS quick-create link uses the upstream public S3 template. Review the template and enter the account and trust parameters for your deployment. |
+| Invitations and alerts | Local invitations are shareable links on the current Ostya origin. Alert UI confirmations use the installed origin. An operator should only enable outbound delivery where the selected integration and sender are configured. |
+| Models, OAuth, telemetry and analytics | Configure your own keys, callback origins and endpoints when enabling an integration. Leave cloud edition and optional analytics features disabled for the default self-hosted install. The legacy environment variable names remain available for the inherited API contract. |
+
+Architect design and architecture SVG export are tracked in the [Ostya backlog](ostya-hunter-user-stories.md). The existing cloud-service icons, compliance marks and references remain attributed to their publishers.
+
+## Release and roll back
+
+The **Ostya foundation** workflow builds the source fork, checks the UI and runs the isolated stack smoke. To publish a verified commit, run the workflow from the default branch with its publish input selected. It tags the tested API, UI and MCP images using the fork commit and writes a release manifest containing the commit, upstream revision and registry digests. Publishing uses the repository owner's GitHub Container Registry packages.
+
+Download the `ostya-release.json` artifact and set the image references from it.
+
+```sh
+export OSTYA_RELEASE_API_IMAGE="$(jq -r .images.api ostya-release.json)"
+export OSTYA_RELEASE_UI_IMAGE="$(jq -r .images.ui ostya-release.json)"
+export OSTYA_RELEASE_MCP_IMAGE="$(jq -r .images.mcp ostya-release.json)"
+scripts/ostya/stack release config --images
+scripts/ostya/stack release up -d --wait --no-build
+```
+
+Before promotion, keep a backup of PostgreSQL, graph data, report storage and the matching runtime secret material. Check the release's Django migrations and compatibility with the previously deployed API and worker. For an image rollback, load the earlier tested manifest and recreate the services as one set. If a migration makes the previous app incompatible, use the database rollback or restore procedure reviewed for that release.
+
+## Maintain the upstream fork
+
+The pinned base is recorded in [ostya-upstream.json](../ostya-upstream.json). Keep the upstream reference separate from the current fork commit.
+
+```sh
+git remote add upstream https://github.com/prowler-cloud/prowler.git
+git fetch upstream master
+git switch -c maintenance/pull-upstream
+git merge --no-ff upstream/master
+```
+
+Update the baseline to the upstream commit actually integrated. Review API and SDK dependency compatibility together, since the worker imports fork source over the API's locked dependencies. Check licenses and assets, CI runner and action pins, API migrations, scanner check IDs, provider fixtures and Cartography schema compatibility. Verify app and worker image provenance, the fixture scan and the report and UI branding before merging. Keep the previous manifest for rollback.

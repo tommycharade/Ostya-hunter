@@ -1,0 +1,15 @@
+Ostya-hunter
+Copyright notices and attribution
+
+Ostya-hunter is derived from Prowler, https://github.com/prowler-cloud/prowler,
+under Apache License 2.0. See LICENSE for the license text. The current
+upstream revision is recorded in ostya-upstream.json.
+
+Ostya-hunter includes modifications to the Local Server user interface,
+configuration, scan report presentation and packaging. Upstream check
+identifiers, API formats and third-party notices are retained. Existing
+provider and framework artwork identifies the respective publishers.
+
+The bundled Plus Jakarta Sans font is distributed under the SIL Open Font
+License. See ui/config/fonts/OFL-Plus-Jakarta-Sans.txt. The Ostya symbol and
+interface styling are based on the authorised Ostya Architect project.

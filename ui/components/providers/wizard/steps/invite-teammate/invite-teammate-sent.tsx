@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 "use client";
 
 import { CircleCheck } from "lucide-react";
@@ -52,7 +53,7 @@ export function InviteTeammateSent({
           <p className="text-text-neutral-secondary text-sm">
             {isCloud()
               ? "We have emailed them the invitation. You can also share this link with them:"
-              : "Prowler does not send emails. Share this link with them:"}
+              : "Share this invitation link with your teammate."}
           </p>
         </div>
       </div>

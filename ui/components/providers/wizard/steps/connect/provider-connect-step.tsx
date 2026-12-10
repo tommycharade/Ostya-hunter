@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 "use client";
 
 import { UserPlus } from "lucide-react";
@@ -151,7 +152,7 @@ export function ProviderConnectStep({
         >
           <p className="text-text-neutral-secondary text-sm">
             {locked
-              ? "Choose how Prowler should connect from now on."
+              ? "Choose how Ostya should connect from now on."
               : "Choose how to connect it."}
           </p>
           <div className="grid gap-3 lg:grid-cols-2">

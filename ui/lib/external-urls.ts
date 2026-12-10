@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 import type { IntegrationType } from "../types/integrations";
 import {
   PROVIDER_WIZARD_STEP,
@@ -338,9 +339,9 @@ export const getAWSCredentialsTemplateLinks = (
   if (integrationType === undefined || integrationType === "aws_security_hub") {
     links = {
       cloudformation:
-        "https://github.com/prowler-cloud/prowler/blob/master/permissions/templates/cloudformation/prowler-scan-role.yml",
+        "https://github.com/tommycharade/Ostya-hunter/blob/master/permissions/templates/cloudformation/prowler-scan-role.yml",
       terraform:
-        "https://github.com/prowler-cloud/prowler/tree/master/permissions/templates/terraform",
+        "https://github.com/tommycharade/Ostya-hunter/tree/master/permissions/templates/terraform",
     };
   }
 

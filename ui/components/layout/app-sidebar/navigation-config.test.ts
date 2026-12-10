@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 import { Radar } from "lucide-react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -77,7 +78,7 @@ describe("getNavigationConfig", () => {
     expect(sections[4]?.items.map((item) => item.label)).toEqual([
       "Documentation",
       "API Reference",
-      "Community Support",
+      "Support",
       "Prowler Hub",
     ]);
   });
@@ -237,7 +238,7 @@ describe("getNavigationConfig", () => {
     expect(sections[3]?.items.map((item) => item.label)).toEqual([
       "Documentation",
       "API Reference",
-      "Support Desk",
+      "Support",
       "Prowler Hub",
     ]);
   });

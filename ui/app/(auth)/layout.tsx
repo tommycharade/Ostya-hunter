@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 import "@/styles/globals.css";
 
 import { GoogleTagManager } from "@next/third-parties/google";
@@ -7,7 +8,7 @@ import { ReactNode, Suspense } from "react";
 
 import { RuntimePublicConfig } from "@/components/runtime-config/runtime-public-config";
 import { NavigationProgress, Toaster } from "@/components/shadcn";
-import { fontMono, fontSans } from "@/config/fonts";
+import { fontSans } from "@/config/fonts";
 import { siteConfig } from "@/config/site";
 import { cn } from "@/lib";
 import { readGatedEnv } from "@/lib/integrations";
@@ -19,9 +20,10 @@ export const metadata: Metadata = {
     default: siteConfig.name,
     template: `%s - ${siteConfig.name}`,
   },
+  applicationName: siteConfig.name,
   description: siteConfig.description,
   icons: {
-    icon: "/favicon.ico",
+    icon: siteConfig.icon,
   },
 };
 
@@ -58,10 +60,9 @@ export default async function AuthLayout({
         className={cn(
           "bg-bg-neutral-primary min-h-screen font-sans antialiased",
           fontSans.variable,
-          fontMono.variable,
         )}
       >
-        <Providers themeProps={{ attribute: "class", defaultTheme: "dark" }}>
+        <Providers themeProps={{ attribute: "class", defaultTheme: "light" }}>
           <Suspense>
             <NavigationProgress />
           </Suspense>
