@@ -1,5 +1,6 @@
-// Modified for Ostya-hunter. See NOTICE.
 "use client";
+
+// Modified for Ostya-hunter. See NOTICE.
 
 import { Mail, TriangleAlert } from "lucide-react";
 import Link from "next/link";

@@ -1,11 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { TEST_CREDENTIALS } from "../helpers";
 
-test("a persisted fixture finding is visible from its completed scan", async ({
-  page,
-}) => {
-  test.setTimeout(90_000);
+async function signInToScans(page: Page) {
   const { email, password } = TEST_CREDENTIALS.VALID;
   await page.goto("/sign-in?callbackUrl=%2Fscans");
   await expect(page).toHaveTitle("Ostya");
@@ -14,6 +11,13 @@ test("a persisted fixture finding is visible from its completed scan", async ({
   await page.getByLabel(/^Password\b/).fill(password);
   await page.getByRole("button", { name: "Log in" }).click();
   await expect(page).toHaveURL(/\/scans(?:\?|$)/);
+}
+
+test("a persisted fixture finding is visible from its completed scan", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await signInToScans(page);
   const scan = page.getByRole("row").filter({
     hasText: "Ostya milestone 0 fixture scan",
   });
@@ -27,4 +31,31 @@ test("a persisted fixture finding is visible from its completed scan", async ({
       { exact: true },
     ),
   ).toBeVisible({ timeout: 60_000 });
+});
+
+test("the narrow launch dialog keeps its actions visible and restores keyboard focus", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await signInToScans(page);
+  const launch = page
+    .getByRole("group", { name: "Scan tabs" })
+    .getByRole("button", { name: "Launch Scan", exact: true });
+  await expect(launch).toBeEnabled();
+  await launch.press("Enter");
+
+  const dialog = page.getByRole("dialog", { name: "Launch A Scan" });
+  await expect(dialog).toBeFocused();
+  for (const name of ["Cancel", "Launch Scan"]) {
+    await expect(
+      dialog.getByRole("button", { name, exact: true }),
+    ).toBeInViewport({
+      ratio: 1,
+    });
+  }
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(launch).toBeFocused();
 });

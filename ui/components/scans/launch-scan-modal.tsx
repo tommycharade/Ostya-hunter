@@ -400,6 +400,7 @@ function LaunchScanForm({
         ))}
 
       <FormButtons
+        className="max-sm:flex-col max-sm:[&>button]:w-full"
         onCancel={onClose}
         submitText={
           isSubmitting
