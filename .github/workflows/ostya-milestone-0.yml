@@ -67,10 +67,15 @@ jobs:
       packages: write
     env:
       COMPOSE_PROJECT_NAME: ostya-hunter-ci
-      OSTYA_RUNTIME_ENV_FILE: ${{ runner.temp }}/ostya-runtime.env
-      OSTYA_DATA_DIR: ${{ runner.temp }}/ostya-data
       OSTYA_VERSION: ${{ github.sha }}
     steps:
+      - name: Configure the isolated smoke stack
+        shell: bash
+        run: |
+          {
+            printf 'OSTYA_RUNTIME_ENV_FILE=%s/ostya-runtime.env\n' "$RUNNER_TEMP"
+            printf 'OSTYA_DATA_DIR=%s/ostya-data\n' "$RUNNER_TEMP"
+          } >> "$GITHUB_ENV"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
