@@ -72,7 +72,7 @@ export default async function ScanArchitecturePage({
           </Button>
         </div>
         <Card variant="base" padding="lg">
-          <CardHeader>Network placement</CardHeader>
+          <CardHeader>Recorded relationships</CardHeader>
           <CardContent>
             {evidence.relationships.length === 0 ? (
               <p className="text-text-neutral-secondary">

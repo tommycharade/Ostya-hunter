@@ -28,6 +28,7 @@ done
 for service in api worker worker-beat; do
     scripts/ostya/stack exec -T "$service" uv run --no-sync python -c '
 import prowler.lib.scan.scan
+import prowler.lib.threats.models
 assert prowler.lib.scan.scan.__file__.startswith("/home/prowler/ostya-sdk/"), prowler.lib.scan.scan.__file__
 '
 done

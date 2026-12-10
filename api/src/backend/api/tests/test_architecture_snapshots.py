@@ -1,5 +1,7 @@
 import json
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 from api.db_utils import rls_transaction
@@ -7,6 +9,7 @@ from api.models import ProviderGroupMembership, RoleProviderGroupRelationship
 from architecture_evidence.contract import EvidenceContractError
 from architecture_evidence.storage import publish_snapshot
 from django.urls import reverse
+from tasks.jobs.scan import perform_prowler_scan
 
 pytestmark = pytest.mark.django_db
 
@@ -42,6 +45,47 @@ def test_publish_retains_versions_and_checks_scope(scans_fixture):
     with rls_transaction(str(scan.tenant_id)):
         initial.refresh_from_db()
     assert initial.payload["relationships"][0]["qualifier"] == "queue/dead-letter"
+
+
+def test_completed_scan_retains_the_original_aws_service_scope(scans_fixture):
+    scan, _, _ = scans_fixture
+    check = "ec2_ebs_default_encryption"
+    services = {"ec2": {check}}
+
+    class ActiveProvider:
+        audit_resources = []
+        session = SimpleNamespace(current_session=object())
+        identity = SimpleNamespace(account=scan.provider.uid)
+
+        def generate_regional_clients(self, service):
+            return {"eu-west-2": object()}
+
+    def consume_scan():
+        services.clear()
+        return iter([])
+
+    with (
+        patch("tasks.jobs.scan.AwsProvider", ActiveProvider),
+        patch(
+            "tasks.jobs.scan.initialize_prowler_provider", return_value=ActiveProvider()
+        ),
+        patch(
+            "tasks.jobs.scan.ProwlerScan",
+            return_value=SimpleNamespace(
+                service_checks_to_execute=services,
+                scan=consume_scan,
+            ),
+        ),
+        patch(
+            "tasks.jobs.scan.capture_aws_network", return_value=payload_for(scan)
+        ) as capture,
+    ):
+        perform_prowler_scan(
+            str(scan.tenant_id), str(scan.id), str(scan.provider_id), [check]
+        )
+
+    assert capture.call_args.kwargs["resource_scoped"] is False
+    assert capture.call_args.kwargs["checks"] == [check]
 
 
 def test_read_is_bound_to_the_current_provider_access(

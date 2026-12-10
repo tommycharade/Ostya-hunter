@@ -1499,6 +1499,13 @@ def perform_prowler_scan(
             raise exc
 
         prowler_scan = ProwlerScan(provider=prowler_provider, checks=checks_to_execute)
+        aws_resource_scoped = isinstance(prowler_provider, AwsProvider) and (
+            bool(prowler_provider.audit_resources)
+            or bool(
+                checks_to_execute
+                and "ec2" not in prowler_scan.service_checks_to_execute
+            )
+        )
 
         resource_cache = {}
         tag_cache = {}
@@ -1671,11 +1678,7 @@ def perform_prowler_scan(
                 prowler_provider.identity.account,
                 prowler_provider.generate_regional_clients("ec2").keys(),
                 checks=explicit_checks,
-                resource_scoped=bool(prowler_provider.audit_resources)
-                or bool(
-                    explicit_checks
-                    and "ec2" not in prowler_scan.service_checks_to_execute
-                ),
+                resource_scoped=aws_resource_scoped,
             )
             publish_snapshot(tenant_id, scan_id, payload)
         except Exception as error:

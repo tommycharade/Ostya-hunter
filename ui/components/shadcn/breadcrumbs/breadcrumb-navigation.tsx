@@ -85,6 +85,13 @@ export function BreadcrumbNavigation({
 
     pathSegments.forEach((segment, index) => {
       currentPath += `/${segment}`;
+      // The scan ID scopes its evidence route and has no page of its own.
+      if (
+        index === 1 &&
+        pathSegments[0] === "scans" &&
+        pathSegments[2] === "architecture"
+      )
+        return;
       const isLast = index === pathSegments.length - 1;
       let displayName = segment.charAt(0).toUpperCase() + segment.slice(1);
 

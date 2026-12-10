@@ -21,7 +21,7 @@ dev = [
 ]
 
 [project]
-authors = [{name = "Prowler Engineering", email = "engineering@prowler.com"}]
+authors = [{ name = "Prowler Engineering", email = "engineering@prowler.com" }]
 dependencies = [
   "celery (==5.6.2)",
   "dj-rest-auth[with_social,jwt] (==7.0.1)",
@@ -46,6 +46,10 @@ dependencies = [
   "uvloop==0.22.1",
   "lxml==6.1.0",
   "prowler @ git+https://github.com/prowler-cloud/prowler.git@master",
+  # The Ostya image overlays the fork SDK on this locked environment.
+  "azure-mgmt-cognitiveservices==14.1.0",
+  "huaweicloudsdksmn==3.1.204",
+  "regex==2026.5.9",
   "psycopg2-binary==2.9.9",
   "pytest-celery[redis] (==1.3.0)",
   "sentry-sdk[django] (==2.56.0)",
