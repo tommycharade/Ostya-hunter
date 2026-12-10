@@ -78,9 +78,7 @@ class ENSReportGenerator(BaseComplianceReportGenerator):
         ostya_logo = Image(ostya_logo_path, width=3.5 * inch, height=0.7 * inch)
         ens_logo = Image(ens_logo_path, width=1.5 * inch, height=2 * inch)
 
-        logos_table = Table(
-            [[ostya_logo, ens_logo]], colWidths=[4 * inch, 2.5 * inch]
-        )
+        logos_table = Table([[ostya_logo, ens_logo]], colWidths=[4 * inch, 2.5 * inch])
         logos_table.setStyle(
             TableStyle(
                 [

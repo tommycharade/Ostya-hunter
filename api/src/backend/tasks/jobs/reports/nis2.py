@@ -87,9 +87,7 @@ class NIS2ReportGenerator(BaseComplianceReportGenerator):
         ostya_logo = Image(ostya_logo_path, width=3.5 * inch, height=0.7 * inch)
         nis2_logo = Image(nis2_logo_path, width=2.3 * inch, height=1.5 * inch)
 
-        logos_table = Table(
-            [[ostya_logo, nis2_logo]], colWidths=[4 * inch, 2.5 * inch]
-        )
+        logos_table = Table([[ostya_logo, nis2_logo]], colWidths=[4 * inch, 2.5 * inch])
         logos_table.setStyle(
             TableStyle(
                 [
