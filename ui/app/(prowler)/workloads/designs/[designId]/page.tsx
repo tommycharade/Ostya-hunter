@@ -7,6 +7,7 @@ import {
   getDesignRevision,
   getEditableDesign,
 } from "@/actions/architecture/designs";
+import { getScanArchitectureEvidence } from "@/actions/architecture/evidence";
 import { listArchitectureProfiles } from "@/actions/architecture/profiles";
 import { DesignChatForm } from "@/components/architecture/design-chat-form";
 import { EditDesignForm } from "@/components/architecture/edit-design-form";
@@ -14,8 +15,11 @@ import { EvidenceCanvas } from "@/components/architecture/evidence-canvas";
 import { Button, Card, CardContent, CardHeader } from "@/components/shadcn";
 import { ContentLayout } from "@/components/shadcn/content-layout";
 import { buildCanvasLayout } from "@/lib/architecture/canvas-layout";
-import type { DeployedView } from "@/lib/architecture/deployed-planner";
-import { resourceLabel } from "@/lib/architecture/workloads";
+import {
+  evidenceSourceLabels,
+  evidenceView,
+  resourceLabel,
+} from "@/lib/architecture/workloads";
 
 export default async function EditableArchitecturePage({
   params,
@@ -53,29 +57,28 @@ export default async function EditableArchitecturePage({
 
   const source = design.attributes;
   const { name, goal, graph, messages } = selected.payload;
-  const [profiles, run] = await Promise.all([
+  const [profiles, run, snapshot] = await Promise.all([
     listArchitectureProfiles(graph.cloud),
     typeof query.run === "string" ? readDesignRun(design.id, query.run) : null,
+    getScanArchitectureEvidence(
+      source.source_scan_id,
+      source.source_snapshot_id,
+    ).catch(() => null),
   ]);
   const nodes = graph.resources.map(({ source }) => source);
-  const view: DeployedView = {
-    title: name,
-    direction: "LR",
+  const view = evidenceView({
+    label: name,
     resources: nodes,
-    relationships: graph.relationships.map(({ source }) => ({
-      evidence: source,
-      caption: source.qualifier,
-      journey: source.kind,
-      primary:
-        source.kind === "request" ||
-        source.kind === "event" ||
-        source.kind === "failure",
-    })),
-  };
+    relationships: graph.relationships.map(({ source }) => source),
+  });
   const layout = buildCanvasLayout(
     view,
     new Map(nodes.map((node) => [node.id, node])),
   );
+  const sourceLabels =
+    snapshot?.digest === source.source_digest
+      ? evidenceSourceLabels(snapshot.evidence, view)
+      : {};
   const readOnly = selected.id !== current.id;
   return (
     <ContentLayout title="Editable design" icon={<Network />}>
@@ -110,7 +113,7 @@ export default async function EditableArchitecturePage({
               scan={source.source_scan_id}
               version={selected.id}
               account={graph.accountId}
-              sourceLabels={{}}
+              sourceLabels={sourceLabels}
               assessments={[]}
               assessmentCoverage={undefined}
               proposed={[...graph.resources, ...graph.relationships]

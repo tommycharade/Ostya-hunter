@@ -81,11 +81,9 @@ describe("deployed-evidence Architect planner", () => {
     });
     expect(
       evidenceView({
-        id: "fixture",
         label: "Fixture",
         resources,
         relationships: [edge],
-        partial: false,
       }).relationships[0],
     ).toMatchObject({ evidence: edge, primary: false });
 
@@ -131,11 +129,9 @@ describe("deployed-evidence Architect planner", () => {
       settings: { weight: 0 },
     };
     const view = evidenceView({
-      id: "test",
       label: "Test",
       resources,
       relationships: [standby],
-      partial: false,
     });
     expect(view.relationships[0].caption).toBe("Zero-weight target group");
     expect(view.relationships[0].evidence.qualifier).toBe(standby.qualifier);

@@ -56,11 +56,9 @@ describe("deployed configuration canvas", () => {
     ];
     const result = buildCanvasLayout(
       evidenceView({
-        id: "http",
         label: "HTTP request paths",
         resources: snapshot.resources,
         relationships,
-        partial: false,
       }),
       new Map(snapshot.resources.map((node) => [node.id, node])),
     );

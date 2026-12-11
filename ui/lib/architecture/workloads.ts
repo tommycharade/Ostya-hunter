@@ -260,7 +260,9 @@ function relationshipCaption(edge: Relationship) {
   return qualifier;
 }
 
-export function evidenceView(selection: WorkloadSelection): DeployedView {
+export function evidenceView(
+  selection: Pick<WorkloadSelection, "label" | "resources" | "relationships">,
+): DeployedView {
   return {
     title: selection.label,
     direction: "LR",
@@ -272,4 +274,23 @@ export function evidenceView(selection: WorkloadSelection): DeployedView {
       primary: isJourney(edge) && allowsConfiguredPath(edge),
     })),
   };
+}
+
+export function evidenceSourceLabels(
+  snapshot: ArchitectureEvidenceV1,
+  view: DeployedView,
+) {
+  const reads = new Map(snapshot.coverage.map((read) => [read.id, read]));
+  const relevant = new Set([
+    ...view.resources.flatMap((resource) => resource.evidence),
+    ...view.relationships.flatMap(({ evidence }) => evidence.evidence),
+  ]);
+  return Object.fromEntries(
+    snapshot.evidence.flatMap(({ id, readId }) => {
+      const read = reads.get(readId);
+      return relevant.has(id) && read
+        ? [[id, `${read.operation} · ${read.region} · ${read.source}`]]
+        : [];
+    }),
+  );
 }

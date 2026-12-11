@@ -396,6 +396,11 @@ export function EvidenceCanvas({
             <h3 className="font-semibold break-words">
               {inspectedEdge.caption}
             </h3>
+            {proposals.has(inspectedEdge.evidence.id) && (
+              <p className="text-text-neutral-secondary">
+                Proposed relationship
+              </p>
+            )}
             <p className="break-all">
               From {endpoint(inspectedEdge.evidence.source)}
             </p>

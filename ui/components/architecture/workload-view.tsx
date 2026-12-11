@@ -12,6 +12,7 @@ import {
 import type { ArchitectureEvidenceV1 } from "@/lib/architecture/evidence";
 import {
   compileSelection,
+  evidenceSourceLabels,
   evidenceView,
   resourceLabel,
   suggestScanWorkloads,
@@ -94,19 +95,7 @@ export function WorkloadView({
     }
   }
   const layout = view ? buildCanvasLayout(view, resources) : null;
-  const reads = new Map(snapshot.coverage.map((read) => [read.id, read]));
-  const relevant = new Set([
-    ...(view?.resources.flatMap((resource) => resource.evidence) ?? []),
-    ...(view?.relationships.flatMap(({ evidence }) => evidence.evidence) ?? []),
-  ]);
-  const sourceLabels = Object.fromEntries(
-    snapshot.evidence.flatMap(({ id, readId }) => {
-      const read = reads.get(readId);
-      return relevant.has(id) && read
-        ? [[id, `${read.operation} · ${read.region} · ${read.source}`]]
-        : [];
-    }),
-  );
+  const sourceLabels = view ? evidenceSourceLabels(snapshot, view) : {};
   const pages = Math.ceil(resources.size / selectorLimit);
   const currentPage = /^\d{1,3}$/.test(page)
     ? Math.min(pages, Math.max(1, Number(page)))
