@@ -66,7 +66,7 @@ import { serviceIcons } from "@/lib/cloud-icons";
 import type { Project, Revision } from "@/lib/demo";
 import { cn } from "@/lib/utils";
 import { useSaved } from "@/lib/storage";
-import { defaultDiagramDisplay, diagramDisplayStorageKey, diagramDisplayVariants, diagramViewScales, migrateDiagramDisplay, mostReadableDiagram, renderDiagramCandidates, validDiagramDisplay, withDiagramSpacing } from "@/lib/diagram-display";
+import { defaultDiagramDisplay, resolveDiagramEngine, diagramDisplayStorageKey, diagramDisplayVariants, diagramViewScales, migrateDiagramDisplay, mostReadableDiagram, renderDiagramCandidates, validDiagramDisplay, withDiagramSpacing } from "@/lib/diagram-display";
 import { withCanvasTheme } from "@/lib/diagram-theme";
 import { diagramEngineSource } from "@/lib/diagram-display";
 import type { DiagramDisplay } from "@/lib/diagram-display";
@@ -135,9 +135,10 @@ export function ArchitectureCanvas({
   onCostAssumptions,
   onAskTechnical,
   onResolveCost,accountSecurity,onSecuritySettings,onSecuritySelection,onResolveSecurity,securityContextRequest=0,
-  registerLayoutComposer,onLayoutChat,onAskLayout,embeddedSource,
+  registerLayoutComposer,onLayoutChat,onAskLayout,embeddedSource,renderEmbeddedReview,
 }: {
   embeddedSource?:CanvasSource;
+  renderEmbeddedReview?: (tab: "security" | "soc2" | "technical", onDiagram: (subject?: string, edgeIndex?: number) => void) => ReactNode;
   registerLayoutComposer?:(value:LayoutComposer|null)=>void;
   onLayoutChat?:(value:LayoutChatStatus|null)=>void;
   onAskLayout?:(selection?:string)=>void;
@@ -163,9 +164,10 @@ export function ArchitectureCanvas({
   onAskService: (context: ServiceContext, action: "explain" | "change") => void;
   architecturalProfile: import("../../shared/architectural-profiles").ArchitecturalProfile | null;
 }) {
-  const showTechnicalReview = !embeddedSource && project.provider === "AWS" && project.kind !== "agent";
+  const showSecurity = !embeddedSource || !!renderEmbeddedReview;
+  const showTechnicalReview = showSecurity && project.provider === "AWS" && project.kind !== "agent";
   const [savedTab,setSecurityTab]=useState(()=>{try{return sessionStorage.getItem('ostya.architecture-tab.'+project.id)||'diagram'}catch{return 'diagram'}});
-  const availableTabs = ["diagram", ...(embeddedSource ? [] : ["security"]), ...(showTechnicalReview ? ["soc2", "technical"] : []), ...(enterpriseView ? ["enterprise"] : [])];
+  const availableTabs = ["diagram", ...(showSecurity ? ["security"] : []), ...(showTechnicalReview ? ["soc2", "technical"] : []), ...(enterpriseView ? ["enterprise"] : [])];
   const securityTab = availableTabs.includes(savedTab) ? savedTab : "diagram";
   useEffect(()=>{if(!securityContextRequest)return;setSecurityTab('security');try{sessionStorage.setItem('ostya.architecture-tab.'+project.id,'security')}catch{/* Optional preference. */}requestAnimationFrame(()=>{const details=document.querySelector<HTMLDetailsElement>('.security-policy');if(details){details.open=true;details.scrollIntoView({block:'start'})}})},[securityContextRequest,project.id]);
   useEffect(()=>{if(enterpriseContextRequest){const frame=requestAnimationFrame(()=>setSecurityTab("enterprise"));return()=>cancelAnimationFrame(frame)}},[enterpriseContextRequest]);
@@ -183,6 +185,7 @@ export function ArchitectureCanvas({
     },
     validDiagramDisplay,
   );
+  const displayEngine = resolveDiagramEngine(display);
   const [zoom, setZoom] = useState<number | "readable" | "overview">(() => {
     const usesFlowLayout = Boolean(revision.architecture.design?.awsTopology?.presentation);
     return usesFlowLayout && window.matchMedia("(max-width: 640px)").matches ? "readable" : display.view;
@@ -269,9 +272,9 @@ export function ArchitectureCanvas({
   const candidate=reported?.projectId===project.id&&reported?.revisionId===revision.id?reported.image:null;
   const receiveArtwork=useCallback((image:RenderedDiagram)=>setRendered({projectId:project.id,revisionId:revision.id,image}),[project.id,revision.id]);
   const renderVariant = (variant: LayoutVariant) => renderDiagram(canvasSources(project, revision.architecture,
-    display.layout, display.spacing, display.engine, variant)[0]);
+    display.layout, display.spacing, displayEngine, variant)[0]);
   const renderAutomatic=async()=>{
-    const sources = canvasSources(project, revision.architecture, display.layout, display.spacing, display.engine);
+    const sources = canvasSources(project, revision.architecture, display.layout, display.spacing, displayEngine);
     const diagrams=await renderDiagramCandidates(sources,renderDiagram);
     const automatic=mostReadableDiagram(diagrams,viewport);
     if(!automatic)throw new Error("The automatic diagram could not be rendered.");
@@ -310,10 +313,10 @@ export function ArchitectureCanvas({
   } | null>(null);
   const narrowCanvas = viewport.width > 0 && viewport.width < 600;
   const sources = useMemo(
-    () => pinnedSource ? [pinnedSource] : canvasSources(project, revision.architecture, display.layout, display.spacing, display.engine, layoutVariant),
-    [pinnedSource, layoutVariant, project, revision.architecture, display.layout, display.spacing, display.engine],
+    () => pinnedSource ? [pinnedSource] : canvasSources(project, revision.architecture, display.layout, display.spacing, displayEngine, layoutVariant),
+    [pinnedSource, layoutVariant, project, revision.architecture, display.layout, display.spacing, displayEngine],
   );
-  const engine = (layoutVariant ? layoutVariant.engine : display.engine) ?? "ostya";
+  const engine = layoutVariant ? layoutVariant.engine ?? "ostya" : displayEngine;
   const source = rendered && sources.includes(rendered.source) ? rendered.source : null;
   useEffect(() => {
     const element = scrollElement;
@@ -673,7 +676,7 @@ export function ArchitectureCanvas({
     zoomAnchor.current = null;
     if (change.engine && layoutVariant) layout.setAutomatic(true);
     const next = { ...display, ...change };
-    if (candidate && !canvasSources(project, revision.architecture, next.layout, next.spacing, next.engine).includes(candidate.source)) setRendered(null);
+    if (candidate && !canvasSources(project, revision.architecture, next.layout, next.spacing, resolveDiagramEngine(next)).includes(candidate.source)) setRendered(null);
     setDisplay((current) => ({ ...current, ...change }));
     setZoom(display.view);
   };
@@ -716,6 +719,15 @@ export function ArchitectureCanvas({
     : enterpriseReferences;
   const enterpriseTab = useRef<HTMLButtonElement>(null);
   const diagramTab = useRef<HTMLButtonElement>(null);
+  const openReviewOnDiagram = (subject?: string, edgeIndex?: number) => {
+    changeTab("diagram");
+    requestAnimationFrame(() => {
+      diagramTab.current?.focus({ preventScroll: true });
+      if (!subject || !services.some(service => service.id === subject)) return;
+      selectService(subject);
+      if (edgeIndex !== undefined) setSecurityEdge({ revisionId: revision.id, index: edgeIndex });
+    });
+  };
   const canvas = (
     <section
       className={cn("architecture-panel compact-architecture", expanded && "expanded-canvas")}
@@ -743,7 +755,7 @@ export function ArchitectureCanvas({
         <div className="canvas-heading-tools">
           <TabsList aria-label="Architecture view">
             <TabsTrigger ref={diagramTab} value="diagram">Diagram</TabsTrigger>
-            {!embeddedSource && <TabsTrigger value="security">Security</TabsTrigger>}
+            {showSecurity && <TabsTrigger value="security">Security</TabsTrigger>}
             {showTechnicalReview && <TabsTrigger value="soc2" translate="no">SOC 2</TabsTrigger>}
             {showTechnicalReview && <TabsTrigger value="technical">Technical review</TabsTrigger>}
             {enterpriseView && <TabsTrigger ref={enterpriseTab} value="enterprise">Shared capabilities</TabsTrigger>}
@@ -806,7 +818,7 @@ export function ArchitectureCanvas({
       )}
       <TabsContent value="enterprise" className="ent-canvas-tab">{enterpriseView}</TabsContent>
       {showTechnicalReview && <TabsContent value="soc2" data-soc2-panel>
-        <Soc2Review key={`${project.id}-${revision.id}`} project={project} revision={revision}
+        {renderEmbeddedReview ? renderEmbeddedReview("soc2", openReviewOnDiagram) : <Soc2Review key={`${project.id}-${revision.id}`} project={project} revision={revision}
           onDiscuss={historical || pending ? undefined : onAskTechnical}
           onDiagram={({ nodeId, edgeIndex }) => {
             changeTab("diagram");
@@ -816,10 +828,10 @@ export function ArchitectureCanvas({
               selectService(nodeId);
               if (edgeIndex !== undefined) setSecurityEdge({ revisionId: revision.id, index: edgeIndex });
             });
-          }} />
+          }} />}
       </TabsContent>}
       {showTechnicalReview && <TabsContent value="technical" className="ent-canvas-tab">
-        <AwsTechnicalReview key={`${project.id}-${revision.id}`} project={project} revision={revision}
+        {renderEmbeddedReview ? renderEmbeddedReview("technical", openReviewOnDiagram) : <AwsTechnicalReview key={`${project.id}-${revision.id}`} project={project} revision={revision}
           historical={historical} pending={pending} onLatest={onLatest} onAsk={onAskTechnical}
           onDiagram={finding => {
             changeTab("diagram");
@@ -830,7 +842,10 @@ export function ArchitectureCanvas({
               selectService(target);
               if (finding.edgeIndex !== undefined) setSecurityEdge({ revisionId: revision.id, index: finding.edgeIndex });
             });
-          }} />
+          }} />}
+      </TabsContent>}
+      {renderEmbeddedReview && <TabsContent value="security" data-security-panel>
+        {renderEmbeddedReview("security", openReviewOnDiagram)}
       </TabsContent>}
       {!embeddedSource && <TabsContent value="security" data-security-panel>{enterpriseReviewRequired&&<p className="ent-notice" role="note">Shared architecture context needs review. Saved Security findings retain their frozen evidence. <Button variant="link" size="sm" onClick={()=>changeTab("enterprise")}>Review shared capabilities</Button></p>}<DesignSecurity key={project.id+'-'+revision.id} project={project} revision={revision} settings={accountSecurity} profile={architecturalProfile} historical={historical} pending={pending} onSelection={onSecuritySelection} onSettings={onSecuritySettings} onResolve={onResolveSecurity} onDiagram={subject=>{changeTab('diagram');const target=subject.startsWith('edge:')?subject.split(':')[3]:subject;requestAnimationFrame(()=>{if(services.some(s=>s.id===target)){selectService(target);if(subject.startsWith("edge:")){setSecurityEdge({revisionId:revision.id,index:Number(subject.split(":")[1])});toast.info("Viewing interaction "+(Number(subject.split(":")[1])+1)+": "+(revision.architecture.design?.graph.edges[Number(subject.split(":")[1])]?.label||"Connection"));}}});}}/></TabsContent>}
       <TabsContent value="diagram" forceMount hidden={securityTab!=='diagram'}>

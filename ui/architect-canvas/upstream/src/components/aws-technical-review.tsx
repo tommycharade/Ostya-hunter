@@ -30,14 +30,15 @@ async function reviewRequest<T>(path: string, signal: AbortSignal, body?: unknow
   return result;
 }
 
-export function AwsTechnicalReview({ project, revision, historical, pending, onLatest, onDiagram, onAsk }: {
+export function AwsTechnicalReview({ project, revision, historical, pending, onLatest, onDiagram, onAsk, savedReview }: {
   project: Project;
   revision: Revision;
   historical: boolean;
   pending: boolean;
   onLatest: () => void;
   onDiagram: (finding: TechnicalFinding) => void;
-  onAsk: (text: string) => void;
+  onAsk?: (text: string) => void;
+  savedReview?: TechnicalReviewView;
 }) {
   const [view, setView] = useState<TechnicalReviewView>();
   const [completedLoad, setCompletedLoad] = useState("");
@@ -49,7 +50,7 @@ export function AwsTechnicalReview({ project, revision, historical, pending, onL
   const request = useRef<AbortController | null>(null);
   const design = revision.architecture.design;
   const path = `/api/projects/${project.id}/aws-technical-review`;
-  const body = design ? JSON.stringify(cloudMode ? { revisionId: revision.id } : { snapshot: snapshotForProject(project, revision) }) : "";
+  const body = design && !savedReview ? JSON.stringify(cloudMode ? { revisionId: revision.id } : { snapshot: snapshotForProject(project, revision) }) : "";
   const loadKey = `${selected ?? "current"}:${retry}:${body}`;
   const loading = !!body && completedLoad !== loadKey;
 
@@ -72,7 +73,7 @@ export function AwsTechnicalReview({ project, revision, historical, pending, onL
     <EmptyDescription>Save a design through architecture chat to see its compatibility checks here.</EmptyDescription>
   </EmptyHeader></Empty>;
 
-  const active = !loading && view?.report.revisionId === revision.id ? view : undefined;
+  const active = savedReview ?? (!loading && view?.report.revisionId === revision.id ? view : undefined);
   const report = active?.report;
   const isCurrent = active && report?.catalogueSha256 === active.currentCatalogueSha256;
   const names = new Map(design.graph.nodes.map(node => [node.id, node.label]));
@@ -156,10 +157,10 @@ export function AwsTechnicalReview({ project, revision, historical, pending, onL
             <Button type="button" variant="outline" size="sm" onClick={() => onDiagram(finding)}>
               <Route data-icon="inline-start" aria-hidden="true" /> Show on diagram
             </Button>
-            {isCurrent && finding.rule && <Button type="button" variant="ghost" size="sm" disabled={!!busy} onClick={() => void refresh(finding)}>
+            {!savedReview && isCurrent && finding.rule && <Button type="button" variant="ghost" size="sm" disabled={!!busy} onClick={() => void refresh(finding)}>
               Check for AWS updates
             </Button>}
-            {!historical && isCurrent && !underReview && (finding.status === "missing" || finding.status === "incompatible") &&
+            {onAsk && !historical && isCurrent && !underReview && (finding.status === "missing" || finding.status === "incompatible") &&
               <Button type="button" variant="outline" size="sm" disabled={pending}
                 onClick={() => onAsk(`Review the AWS technical finding “${finding.title}” for ${subject(finding)} in revision ${revision.number}. ${finding.detail} Explain the requirement and propose a focused fix. Preserve unrelated services, connections, and decisions.`)}>
                 Ask architect

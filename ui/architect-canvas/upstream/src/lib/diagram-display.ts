@@ -9,11 +9,16 @@ export type DiagramDisplay = {
   theme?: "light" | "dark";
 };
 
-export const defaultDiagramDisplay: DiagramDisplay = {
+export const defaultDiagramDisplay = {
   layout: "automatic",
   spacing: "automatic",
   view: "overview",
-};
+  engine: "elk",
+} as const satisfies DiagramDisplay;
+
+export function resolveDiagramEngine(display: Pick<DiagramDisplay, "engine">) {
+  return display.engine ?? defaultDiagramDisplay.engine;
+}
 
 export const diagramDisplayStorageKey = "ostya.diagram-display.v2";
 
@@ -23,6 +28,7 @@ export function migrateDiagramDisplay(legacy: unknown): DiagramDisplay {
   return {
     ...defaultDiagramDisplay,
     view: validDiagramDisplay(legacy) ? legacy.view : defaultDiagramDisplay.view,
+    engine: validDiagramDisplay(legacy) ? resolveDiagramEngine(legacy) : defaultDiagramDisplay.engine,
   };
 }
 
@@ -108,7 +114,7 @@ export async function renderDiagramCandidates<T>(
   sources: readonly string[],
   render: (source: string) => Promise<T>,
 ): Promise<T[]> {
-  const results = await Promise.allSettled([...new Set(sources)].map(render));
+  const results = await Promise.allSettled(Array.from(new Set(sources)).map(render));
   const diagrams = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
   if (!diagrams.length) throw new Error("No diagram layout could be rendered.");
   return diagrams;

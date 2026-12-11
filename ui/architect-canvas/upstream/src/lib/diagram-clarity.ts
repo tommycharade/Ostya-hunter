@@ -83,7 +83,7 @@ function pathsCross(a: ConnectionPath, b: ConnectionPath) {
 }
 
 export function firstCrossingPair(paths: readonly ConnectionPath[]) {
-  for (const [index, path] of paths.entries()) {
+  for (const [index, path] of Array.from(paths.entries())) {
     const crossing = paths.slice(index + 1).find(peer => pathsCross(path, peer));
     if (crossing) return [path.id, crossing.id];
   }

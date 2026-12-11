@@ -106,9 +106,9 @@ async function loadReview(project: Project, revision: Revision, signal: AbortSig
 
 type ReviewResult = { key: string; report: Soc2Report } | { key: string; error: string };
 
-type Soc2ReviewProps = ReviewActions & { project: Project; revision: Revision };
+type Soc2ReviewProps = ReviewActions & { project: Project; revision: Revision; savedReport?: Soc2Report };
 
-export function Soc2Review({ project, revision, ...actions }: Soc2ReviewProps) {
+export function Soc2Review({ project, revision, savedReport, ...actions }: Soc2ReviewProps) {
   const [result, setResult] = useState<ReviewResult>();
   const [attempt, setAttempt] = useState(0);
   const titleId = useId();
@@ -119,13 +119,13 @@ export function Soc2Review({ project, revision, ...actions }: Soc2ReviewProps) {
   useEffect(() => { latest.current = { project, revision }; }, [project, revision]);
   const key = JSON.stringify([owner, project.id, revision.id, attempt]);
   const selected = result?.key === key ? result : undefined;
-  const report = selected && "report" in selected ? selected.report : undefined;
+  const report = savedReport ?? (selected && "report" in selected ? selected.report : undefined);
   const error = selected && "error" in selected ? selected.error : "";
   const available = !!design && !design.agent;
   const loading = available && !report && !error;
 
   useEffect(() => {
-    if (!available) return;
+    if (!available || savedReport) return;
     const controller = new AbortController();
     const current = () => !controller.signal.aborted && (!cloudMode || currentIdentity()?.owner === owner);
     const { project, revision } = latest.current;
@@ -136,7 +136,7 @@ export function Soc2Review({ project, revision, ...actions }: Soc2ReviewProps) {
         ? error.message : "The review could not run. Try again." });
     });
     return () => controller.abort();
-  }, [available, key, owner]);
+  }, [available, key, owner, savedReport]);
 
   return (
     <section className="soc2-review" aria-labelledby={titleId} aria-busy={loading}>
