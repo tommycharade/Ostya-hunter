@@ -71,7 +71,7 @@ The API builds evidence from the scan's authenticated AWS session. The snapshot 
 | Step Functions | Workflow start, transitions, choices and catches, plus literal Lambda, SQS and nested workflow integrations when their targets resolve. Dynamic targets and unsupported state types appear as gaps. |
 | API Gateway | Deployed REST and HTTP stages with supported Lambda proxy integrations. Route IDs include stage, method and path. Unresolved and dynamic targets remain visible as evidence gaps. |
 | CloudFront | Ordered path behaviours and their configured API Gateway origins. Literal viewer routes are joined only when the deployed stage and any origin path agree. Custom domains, origin groups and URI rewriting need further evidence. |
-| ELBv2 | Listener forwarding, distinct target groups, registered targets that resolve to inventoried resources, and ACM listener certificates. Unresolved targets stay visible separately. |
+| ELBv2 | Listener forwarding, distinct target groups, registered targets that resolve to inventoried resources, and ACM listener certificates. Zero-weight targets remain inspectable as configuration outside normal weighted selection. Unresolved targets stay visible separately. |
 | Supporting AWS configuration | Same-account Lambda execution roles, owner-verified Lambda and ELB security groups, and configured CloudFront aliases and ELB hostnames. DNS records and the permissions granted by a role require their own evidence. |
 | AWS Resource Groups Tagging API | Explicit application-tag and CloudFormation-stack membership of supported, already inventoried resources. The snapshot keeps only hashed group identities. |
 | Azure Resource Manager | Resource groups, supported regional inventory, VNet and subnet placement, App Service and Functions VNet integration, Private Endpoint targets, and simple Application Gateway rules with an unambiguous App Service backend. See the [pilot coverage map](ostya-hunter-pilot.md#azure-scope). |
@@ -92,7 +92,7 @@ Deleting a scan removes its snapshots, generation jobs and runtime samples. Edit
 
 ## Release and roll back
 
-Use the local build and fixture smoke for routine development. Run the **Ostya foundation** workflow manually when a hosted build, UI check and isolated stack smoke are useful. To publish a verified commit, run the workflow from the default branch with its publish input selected. It tags the tested API, UI and MCP images using the fork commit and writes a release manifest containing the commit, upstream revision and registry digests. Publishing uses the repository owner's GitHub Container Registry packages.
+Use the local build and fixture smoke for routine development. Run the **Ostya foundation** workflow manually to build the images, run the Architecture API suite against PostgreSQL, and verify the branded fixture in the browser. To publish a verified commit, run the workflow from the default branch with its publish input selected. It tags the tested API, UI and MCP images using the fork commit and writes a release manifest containing the commit, upstream revision and registry digests. Publishing uses the repository owner's GitHub Container Registry packages.
 
 Download the `ostya-release.json` artifact and set the image references from it.
 

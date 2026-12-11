@@ -1,4 +1,5 @@
 import type { DeployedView } from "./deployed-planner";
+import { allowsConfiguredPath } from "./evidence";
 
 type Link = DeployedView["relationships"][number];
 export interface ConfigurationSequence {
@@ -6,13 +7,6 @@ export interface ConfigurationSequence {
   title: string;
   branches: { label: string; steps: Link[] }[];
   gap?: string;
-}
-
-function enabled(link: Link) {
-  return (
-    link.evidence.settings?.state !== "disabled" &&
-    link.evidence.settings?.state !== "other"
-  );
 }
 
 function groupOutbound(links: Link[]) {
@@ -26,7 +20,9 @@ function groupOutbound(links: Link[]) {
 }
 
 export function buildConfigurationSequences(view: DeployedView) {
-  const all = view.relationships.filter(enabled);
+  const all = view.relationships.filter(({ evidence }) =>
+    allowsConfiguredPath(evidence),
+  );
   const resources = new Map(view.resources.map((node) => [node.id, node]));
   const outbound = groupOutbound(all);
   const used = new Set<string>();

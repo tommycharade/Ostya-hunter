@@ -224,6 +224,7 @@ def _matches_plan(plan, snapshot, selection):
         for alias, edge in expected.items()
         if edge["kind"] in ("request", "event")
         and edge.get("settings", {}).get("state") not in ("disabled", "other")
+        and edge.get("settings", {}).get("weight") != 0
     }
     connections, primary = plan["connections"], plan["primary"]
     return (

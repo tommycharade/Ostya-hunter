@@ -1,5 +1,5 @@
 import { deployedPageLimits, type DeployedView } from "./deployed-planner";
-import type { ArchitectureEvidenceV1 } from "./evidence";
+import { allowsConfiguredPath, type ArchitectureEvidenceV1 } from "./evidence";
 
 type Resource = ArchitectureEvidenceV1["resources"][number];
 type Relationship = ArchitectureEvidenceV1["relationships"][number];
@@ -25,6 +25,11 @@ export function resourceLabel(resource: Resource) {
   if (resource.nativeId.startsWith("workflow-state-")) {
     return `Workflow ${resource.kind}`;
   }
+  if (resource.service === "elbv2") {
+    const parts = resource.nativeId.split("/");
+    if (resource.kind === "load-balancer" && parts[2]) return parts[2];
+    if (resource.kind === "target-group" && parts[1]) return parts[1];
+  }
   return resource.nativeId.split(/[:/]/).pop() || resource.kind;
 }
 
@@ -44,12 +49,7 @@ function indexEdges(relationships: Relationship[]) {
   const outbound = new Map<string, Relationship[]>();
   const incoming = new Set<string>();
   for (const edge of relationships) {
-    if (
-      !isJourney(edge) ||
-      edge.settings?.state === "disabled" ||
-      edge.settings?.state === "other"
-    )
-      continue;
+    if (!isJourney(edge) || !allowsConfiguredPath(edge)) continue;
     incoming.add(edge.target);
     const related = outbound.get(edge.source) ?? [];
     related.push(edge);
@@ -90,12 +90,16 @@ function includeSupportingResources(
   const participants = new Set(ids);
   let partial = false;
   for (const edge of snapshot.relationships) {
+    const isSupportingConfiguration =
+      edge.kind === "configuration" &&
+      (supportingLinks.has(edge.qualifier) ||
+        edge.qualifier.startsWith("private-link/"));
+    const isZeroWeightTarget =
+      edge.kind === "request" && edge.settings?.weight === 0;
     if (
-      edge.kind !== "configuration" ||
+      (!isSupportingConfiguration && !isZeroWeightTarget) ||
       !participants.has(edge.source) ||
-      ids.has(edge.target) ||
-      (!supportingLinks.has(edge.qualifier) &&
-        !edge.qualifier.startsWith("private-link/"))
+      ids.has(edge.target)
     )
       continue;
     if (ids.size === deployedPageLimits.resources) {
@@ -131,10 +135,7 @@ export function suggestScanWorkloads(
     const membersById = members.map((node) => node.id).sort();
     const ids = new Set(membersById.slice(0, deployedPageLimits.resources));
     const neighbours = snapshot.relationships.filter(
-      (edge) =>
-        isJourney(edge) &&
-        edge.settings?.state !== "disabled" &&
-        edge.settings?.state !== "other",
+      (edge) => isJourney(edge) && allowsConfiguredPath(edge),
     );
     let omitted = membersById.length > ids.size;
     for (const edge of neighbours) {
@@ -234,6 +235,18 @@ export function suggestScanWorkloads(
   return results;
 }
 
+function relationshipCaption(edge: Relationship) {
+  const { qualifier } = edge;
+  if (qualifier.startsWith("gateway-rule/")) return "Forward to backend";
+  if (qualifier.startsWith("listener/")) {
+    return edge.settings?.weight === 0
+      ? "Zero-weight target group"
+      : "Forward to target group";
+  }
+  if (qualifier.startsWith("registration")) return "Registered target";
+  return qualifier;
+}
+
 export function evidenceView(selection: WorkloadSelection): DeployedView {
   return {
     title: selection.label,
@@ -241,11 +254,9 @@ export function evidenceView(selection: WorkloadSelection): DeployedView {
     resources: selection.resources,
     relationships: selection.relationships.map((edge) => ({
       evidence: edge,
-      caption: edge.qualifier.startsWith("gateway-rule/")
-        ? "Forward to backend"
-        : edge.qualifier,
+      caption: relationshipCaption(edge),
       journey: edge.kind,
-      primary: isJourney(edge) && edge.settings?.state !== "disabled",
+      primary: isJourney(edge) && allowsConfiguredPath(edge),
     })),
   };
 }

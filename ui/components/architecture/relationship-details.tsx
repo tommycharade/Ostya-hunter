@@ -105,7 +105,10 @@ export function RelationshipDetails({
           {settings.protocol && <li>{settings.protocol}</li>}
           {settings.port !== undefined && <li>Port {settings.port}</li>}
           {settings.weight !== undefined && (
-            <li>Target weight {settings.weight}</li>
+            <li>
+              Target weight {settings.weight}
+              {settings.weight === 0 && " · outside normal weighted selection"}
+            </li>
           )}
         </ul>
       )}

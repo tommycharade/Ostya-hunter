@@ -169,6 +169,17 @@ function nativeScopeMatches(
   return true;
 }
 
+export function allowsConfiguredPath(
+  edge: ArchitectureEvidenceV1["relationships"][number],
+) {
+  const settings = edge.settings;
+  return (
+    settings?.state !== "disabled" &&
+    settings?.state !== "other" &&
+    settings?.weight !== 0
+  );
+}
+
 export function parseArchitectureEvidence(
   input: unknown,
 ): ArchitectureEvidenceV1 {

@@ -5,6 +5,7 @@ import pytest
 from architecture_evidence.aws_network import capture_aws_network
 from architecture_evidence.aws_request_routes import capture_request_routes
 from architecture_evidence.contract import content_digest, resource_id
+from architecture_evidence.generation import _matches_plan
 
 ACCOUNT = "123456789012"
 REGION = "eu-west-2"
@@ -238,6 +239,67 @@ def test_capture_reads_exported_stages_and_preserves_viewer_routes():
         for edge in links
     )
     assert any(gap["reason"] == "unresolved-target" for gap in snapshot["gaps"])
+
+
+@pytest.mark.parametrize("sticky", [False, True])
+def test_zero_weight_target_is_retained_without_a_primary_route(monkeypatch, sticky):
+    listeners = LoadBalancing.describe_listeners
+    other = f"arn:aws:elasticloadbalancing:{REGION}:{ACCOUNT}:targetgroup/active/def"
+
+    def weighted(self, **kwargs):
+        result = listeners(self, **kwargs)
+        result["Listeners"][0]["DefaultActions"] = [
+            {
+                "Type": "forward",
+                "ForwardConfig": {
+                    "TargetGroups": [
+                        {"TargetGroupArn": GROUP, "Weight": 0},
+                        {"TargetGroupArn": other, "Weight": 100},
+                    ],
+                    "TargetGroupStickinessConfig": {"Enabled": sticky},
+                },
+            }
+        ]
+        return result
+
+    def registered(self, *, TargetGroupArn):
+        assert TargetGroupArn in {GROUP, other}
+        return {"TargetHealthDescriptions": [{"Target": {"Id": FUNCTION}}]}
+
+    monkeypatch.setattr(LoadBalancing, "describe_listeners", weighted)
+    monkeypatch.setattr(LoadBalancing, "describe_target_health", registered)
+    snapshot = capture_request_routes(FixtureSession(), network())
+    edges = sorted(
+        (
+            edge
+            for edge in snapshot["relationships"]
+            if edge["qualifier"].startswith("listener/")
+        ),
+        key=lambda edge: edge["id"],
+    )
+    weights = {
+        f"e{index}": edge["settings"]["weight"]
+        for index, edge in enumerate(edges, start=1)
+    }
+    assert len(edges) == 2 and set(weights.values()) == {0, 100}
+    resource_ids = {edges[0]["source"], *(edge["target"] for edge in edges)}
+    selection = {
+        "resourceIds": sorted(resource_ids),
+        "relationshipIds": [edge["id"] for edge in edges],
+    }
+    plan = {
+        "title": "Weighted forwarding",
+        "direction": "LR",
+        "nodes": ["n1", "n2", "n3"],
+        "connections": [
+            {"id": alias, "caption": "Configured target", "journey": "Request"}
+            for alias in weights
+        ],
+        "primary": [alias for alias, weight in weights.items() if weight == 100],
+    }
+    assert _matches_plan(plan, snapshot, selection)
+    plan["primary"] = list(weights)
+    assert not _matches_plan(plan, snapshot, selection)
 
 
 @pytest.mark.parametrize(
