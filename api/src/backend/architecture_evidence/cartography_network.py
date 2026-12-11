@@ -16,7 +16,9 @@ from architecture_evidence.contract import (
 _GRAPH_LIMIT = 4000
 
 # Both endpoints must be owned by the selected AWS account in this exact
-# scan's staging database. Do not traverse or copy any reachability edges.
+# scan's staging database. Cartography can load subnets before their VPCs, so
+# an explicit subnet vpc_id can corroborate placement even without an edge.
+# Return both candidates on disagreement so the merger can flag the conflict.
 _NETWORK_QUERY = """
 CALL () {
   MATCH (:AWSAccount {id: $account})-[:RESOURCE]->(v:AWSVpc)
@@ -26,10 +28,17 @@ CALL () {
   UNION
   MATCH (owner:AWSAccount {id: $account})-[:RESOURCE]->(s:EC2Subnet)
   WHERE s.region IN $regions
-  OPTIONAL MATCH (s)-[:MEMBER_OF_AWS_VPC]->(v:AWSVpc)<-[:RESOURCE]-(owner)
-  WHERE v.region = s.region
+  OPTIONAL MATCH (s)-[:MEMBER_OF_AWS_VPC]->(linked:AWSVpc)<-[:RESOURCE]-(owner)
+  WHERE linked.region = s.region
+  OPTIONAL MATCH (declared:AWSVpc {id: s.vpc_id})<-[:RESOURCE]-(owner)
+  WHERE declared.region = s.region
+  UNWIND CASE
+    WHEN linked IS NOT NULL AND declared IS NOT NULL AND linked.id <> declared.id
+    THEN [linked.id, declared.id]
+    ELSE [coalesce(linked.id, declared.id)]
+  END AS parent
   RETURN s.region AS region, 'subnet' AS kind, s.id AS native_id,
-         v.id AS parent, s.availability_zone AS zone
+         parent, s.availability_zone AS zone
 }
 RETURN region, kind, native_id, parent, zone
 ORDER BY region, kind, native_id, parent
