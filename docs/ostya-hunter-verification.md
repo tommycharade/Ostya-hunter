@@ -47,3 +47,35 @@ The same Prowler evidence capture functions used by the scan worker saved the li
 The Azure check replayed synthetic ARM responses through the installed Azure SDK. It reopened two revisions in the native canvas at desktop and mobile widths, with the named resource groups, exact source link, and denial recorded in the partial-coverage snapshot. Live Azure acceptance for OH-024 and OH-025 is pending an authorised subscription.
 
 The EC2 candidate `8b6ab11e7` passed all 4,372 UI unit tests. Its privately pinned images passed a fresh install, rollback to `4e343dbc4` and roll-forward. Each stage passed readiness and migration checks and retained the same AWS fixture scan, finding and evidence digest, plus the two synthetic Azure snapshots, findings and design revisions. The rehearsal stack was removed afterward.
+
+## Published AWS pilot retest, 11 December 2026
+
+The EC2 retest started an isolated installation from the published [Ostya-hunter 0.1.0 release](https://github.com/tommycharade/Ostya-hunter/releases/tag/ostya-v0.1.0). The release manifest identified source revision `8b6ab11e7926026db1e8e3e7445c975af30c4476` and pinned these image digests.
+
+| Image | SHA-256 digest |
+| --- | --- |
+| API and worker | `f846994ea408d6f665acf698872a4b9a2bd581e62c9a4d967b4c625cd744fba4` |
+| UI and native canvas | `14b4689e669fc683fc633ca71a73be20efc215023196687b6be68bb17a077d39` |
+| MCP server | `0778d3c256810e1c1300ef3b937dbaf51cce331cb2e4b0a856bb4d6084698e7c` |
+
+| Story | Published release result |
+| --- | --- |
+| [OH-005](https://github.com/tommycharade/Ostya-hunter/issues/5) | Passed. Twelve API and browser paths included a live finding, the completed hosted view, a historical revision, report downloads and a live design stream. Owner and scoped reader could read them. A reader could not perform six writes. An unrelated provider scope and another tenant could not access the paths. Revocation closed the existing stream and reconnect restored the exact snapshot digest. |
+| [OH-012](https://github.com/tommycharade/Ostya-hunter/issues/12) | Passed. The approved workload selection kept the parallel audit queue in scope and retained both EventBridge targets. The saved selection contained seven workload resources and five relationships. Unrelated regional network inventory and execution roles were outside that explicit selection. |
+| [OH-013](https://github.com/tommycharade/Ostya-hunter/issues/13) | Passed. GPT-6 Luna generated a saved view from the live synthetic scan. A second request was cancelled before the genuine successful Bedrock response reached the worker. The job stayed cancelled after reconnect. The first result and its snapshot digest were preserved. |
+| [OH-014](https://github.com/tommycharade/Ostya-hunter/issues/14) | Synthetic model checks passed. The Northern Virginia Bedrock project and `openai.gpt-6-luna` both reported effective `default` retention. The model reported `aws_review`, `default` and `provider_data_share` as available modes. The owner kept production approval pending. Production projections stay outside this route pending approval. |
+| [OH-019](https://github.com/tommycharade/Ostya-hunter/issues/19) | Passed. On the same images, the hosted design run added one proposed SQS review queue to a saved synthetic pilot revision and preserved the observed resources and prior revision. The live pilot saved four owner-approved confirmations with authorship, timestamp and source links. |
+| [OH-020](https://github.com/tommycharade/Ostya-hunter/issues/20) | Passed. An edited profile and later opt-out created new immutable revisions. Region conflicts were tied to the affected deployed resource, and an incompatible proposed Region was rejected. The owner approved Paris, serverless compute and explicit operator approval for replay. The saved principle remains in review in the design. |
+| [OH-021](https://github.com/tommycharade/Ostya-hunter/issues/21) | Passed for the controlled AWS pilot. The published images ran three live Prowler scans, a hosted view and cancellation, and the two-tenant access check. The pilot reopened both editable revisions and their shared source and rendered the canvas at desktop and mobile widths. The separate production model decision remains with OH-014. |
+
+AWS independently corroborated the named-stage API Gateway route, the two enabled EventBridge targets, the enabled orders queue mapping and the dead-letter path. Signed orders returned HTTP 202, unsigned requests returned 403 and malformed requests returned 400. Duplicate signed submissions generated two events and two audit deliveries while retaining one DynamoDB claim. The intake's `PutEvents` condition and the consumer's conditional write are application confirmations. The independently checked service configuration supplies the five observed relationships. No dead-letter replay occurred during the pilot.
+
+| Live scan | Scan ID | Evidence version | Redrive and mapping outcome |
+| --- | --- | --- | --- |
+| Baseline | `01a26602-0f0c-7597-8715-fd41231f4445` | `9713cf77-7edb-432f-a723-92a0c9411a8e` | Threshold 3. Mapping collected. |
+| Changed | `01a26603-a8b1-746c-a47f-0632faf45ad0` | `53d2f59e-ce9e-4a32-97bd-f65e946a7e40` | Threshold 5. Mapping collected. |
+| Denied read after restore | `01a26605-0f03-723d-9f32-8068fda00a5a` | `a12d835c-1b89-4375-9607-17b4e7829cf5` | Threshold 3. Denied `lambda:ListEventSourceMappings` appeared as a coverage difference. All 14 resources and the other nine relationships remained available. |
+
+The live scan session limited regional access to Paris and used read access for EC2 placement, API Gateway stages and export, EventBridge rules and targets, Lambda functions and source mappings, and SQS queue attributes. The independent session additionally used the fixture's scoped `execute-api:Invoke`, audit queue receive, DynamoDB item read and CloudWatch Logs filter. The API and web report checks initially needed a worker retry because the test harness removed its short-lived provider credential before post-scan report generation finished. The retry used temporary credentials and generated the report from saved findings. Every temporary provider secret and the hosted UI inference credential file were removed after use.
+
+The original scan, view and design reopened after removal of the cloud fixture. CloudFormation reported `DELETE_COMPLETE` for all 20 resources. The desktop and mobile captures and browser-exported SVG are in the private EC2 proof directory, alongside the scan, model and cleanup evidence. Keyboard zoom and the pinned source link were verified in the native canvas.
