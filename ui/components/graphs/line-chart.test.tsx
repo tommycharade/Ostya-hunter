@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
 import { formatYAxisTick } from "./line-chart.utils";
+import { CustomXAxisTickWithToday } from "./shared/custom-axis-tick";
 
 describe("formatYAxisTick", () => {
   describe("when findings counts are large", () => {
@@ -38,5 +40,34 @@ describe("formatYAxisTick", () => {
       // Then
       expect(formattedValue).toBe("999");
     });
+  });
+});
+
+describe("severity chart date buckets", () => {
+  it("labels the first day of the UTC month as today", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-01T01:00:00Z"));
+      const date = "2026-12-01";
+      const data = [{ date: "2026-11-30" }, { date }];
+
+      render(
+        <svg>
+          <CustomXAxisTickWithToday
+            x={0}
+            y={0}
+            index={1}
+            payload={{ value: date }}
+            data={data}
+          />
+        </svg>,
+      );
+
+      expect(screen.getByText("1")).toBeInTheDocument();
+      expect(screen.getByText("Dec")).toBeInTheDocument();
+      expect(screen.getByText("(today)")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

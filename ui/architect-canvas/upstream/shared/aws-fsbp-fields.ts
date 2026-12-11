@@ -1,0 +1,1 @@
+export const AWS_APPLICABILITY_FIELDS=['resource-type','subtype','vpc','auth-mode','auth-flow','private-integration','custom-domain','cache-enabled','origin-type','key-algorithm','certificate-source','engine','container-orchestrator','package-type'] as const;

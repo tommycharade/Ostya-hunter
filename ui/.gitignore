@@ -41,3 +41,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 playwright/.auth
+
+# Generated assets for the embedded Ostya Architect canvas
+/architect-canvas/node_modules/
+/architect-canvas/dist/
+/public/architect-canvas/

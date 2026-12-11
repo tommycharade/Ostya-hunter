@@ -1,0 +1,114 @@
+{
+  "aws": {
+    "api-gateway": [
+      "apigatewayv2",
+      "http-api"
+    ],
+    "cloudfront": [
+      "cloudfront",
+      "distribution"
+    ],
+    "dynamodb": [
+      "dynamodb",
+      "table"
+    ],
+    "ec2": [
+      "ec2",
+      "instance"
+    ],
+    "ecs": [
+      "ecs",
+      "service"
+    ],
+    "eks": [
+      "eks",
+      "cluster"
+    ],
+    "eventbridge": [
+      "events",
+      "event-bus"
+    ],
+    "lambda": [
+      "lambda",
+      "function"
+    ],
+    "rds": [
+      "rds",
+      "instance"
+    ],
+    "s3": [
+      "s3",
+      "bucket"
+    ],
+    "sqs": [
+      "sqs",
+      "queue"
+    ],
+    "step-functions": [
+      "stepfunctions",
+      "state-machine"
+    ],
+    "subnet": [
+      "ec2",
+      "subnet"
+    ],
+    "vpc": [
+      "ec2",
+      "vpc"
+    ]
+  },
+  "azure": {
+    "aks": [
+      "microsoft.containerservice",
+      "managed-cluster"
+    ],
+    "api-management": [
+      "microsoft.apimanagement",
+      "service"
+    ],
+    "app-service": [
+      "microsoft.web",
+      "web-app"
+    ],
+    "application-gateway": [
+      "microsoft.network",
+      "application-gateway"
+    ],
+    "event-grid": [
+      "microsoft.eventgrid",
+      "topic"
+    ],
+    "functions": [
+      "microsoft.web",
+      "function-app"
+    ],
+    "key-vault": [
+      "microsoft.keyvault",
+      "vault"
+    ],
+    "private-endpoint": [
+      "microsoft.network",
+      "private-endpoint"
+    ],
+    "service-bus": [
+      "microsoft.servicebus",
+      "namespace"
+    ],
+    "storage": [
+      "microsoft.storage",
+      "storage-account"
+    ],
+    "subnet": [
+      "microsoft.network",
+      "subnet"
+    ],
+    "virtual-machine": [
+      "microsoft.compute",
+      "virtual-machine"
+    ],
+    "vnet": [
+      "microsoft.network",
+      "vnet"
+    ]
+  }
+}

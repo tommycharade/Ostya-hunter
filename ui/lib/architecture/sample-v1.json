@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "scanId": "00000000-0000-4000-a000-000000000001",
+    "connectionId": "00000000-0000-4000-a000-000000000002",
+    "cloud": "aws",
+    "accountId": "000000000000",
+    "mode": "scoped",
+    "regions": ["global", "eu-west-2"],
+    "services": ["sqs", "events", "arm", "apigateway", "xray", "graph"],
+    "checks": ["sqs_queue_access_policy_information"]
+  },
+  "window": {
+    "startedAt": "2026-12-10T11:00:00Z",
+    "endedAt": "2026-12-10T11:00:12Z"
+  },
+  "coverage": [
+    {
+      "id": "queues",
+      "region": "eu-west-2",
+      "service": "sqs",
+      "source": "provider",
+      "operation": "ListQueues",
+      "status": "collected",
+      "count": 2
+    },
+    {
+      "id": "bus-empty",
+      "region": "eu-west-2",
+      "service": "events",
+      "source": "provider",
+      "operation": "ListEventBuses",
+      "status": "empty",
+      "count": 0
+    },
+    {
+      "id": "azure-unsupported",
+      "region": "global",
+      "service": "arm",
+      "source": "provider",
+      "operation": "ReadGraph",
+      "status": "unsupported"
+    },
+    {
+      "id": "apigateway-denied",
+      "region": "eu-west-2",
+      "service": "apigateway",
+      "source": "provider",
+      "operation": "GetRestApis",
+      "status": "denied"
+    },
+    {
+      "id": "trace-failed",
+      "region": "eu-west-2",
+      "service": "xray",
+      "source": "runtime",
+      "operation": "GetTraceSummaries",
+      "status": "failed"
+    },
+    {
+      "id": "graph-skipped",
+      "region": "global",
+      "service": "graph",
+      "source": "cartography",
+      "operation": "ProjectScanGraph",
+      "status": "skipped"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "queue-evidence",
+      "readId": "queues",
+      "digest": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+  ],
+  "resources": [
+    {
+      "id": "queue-main",
+      "accountId": "000000000000",
+      "region": "eu-west-2",
+      "service": "sqs",
+      "kind": "queue",
+      "nativeId": "arn:aws:sqs:eu-west-2:000000000000:main",
+      "evidence": ["queue-evidence"]
+    },
+    {
+      "id": "queue-dlq",
+      "accountId": "000000000000",
+      "region": "eu-west-2",
+      "service": "sqs",
+      "kind": "queue",
+      "nativeId": "arn:aws:sqs:eu-west-2:000000000000:dlq",
+      "evidence": ["queue-evidence"]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "route-queue-primary",
+      "source": "queue-main",
+      "target": "queue-dlq",
+      "kind": "failure",
+      "qualifier": "queue/dead-letter",
+      "evidence": ["queue-evidence"]
+    },
+    {
+      "id": "route-queue-backup",
+      "source": "queue-main",
+      "target": "queue-dlq",
+      "kind": "failure",
+      "qualifier": "queue/redrive",
+      "settings": {
+        "maxReceiveCount": 5
+      },
+      "evidence": ["queue-evidence"]
+    }
+  ],
+  "gaps": [
+    {
+      "readId": "apigateway-denied",
+      "reason": "unresolved-target"
+    }
+  ]
+}

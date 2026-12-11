@@ -9,6 +9,9 @@ from api.db_utils import (
     StatusEnumField,
 )
 from api.models import (
+    ArchitectureDesign,
+    ArchitectureProfile,
+    ArchitectureSnapshot,
     AttackPathsScan,
     AttackSurfaceOverview,
     ComplianceRequirementOverview,
@@ -55,7 +58,7 @@ from api.uuid_utils import (
 from api.v1.serializers import TaskBase
 from dateutil.parser import parse
 from django.conf import settings
-from django.db.models import F, Q
+from django.db.models import Exists, F, OuterRef, Q
 from django_filters.rest_framework import (
     BaseInFilter,
     BooleanFilter,
@@ -477,6 +480,21 @@ class ScanFilter(ProviderRelationshipFilterSet):
     state__in = ChoiceInFilter(
         field_name="state", choices=StateChoices.choices, lookup_expr="in"
     )
+    architecture_available = BooleanFilter(method="filter_architecture_available")
+
+    def filter_architecture_available(self, queryset, name, value):
+        available = Exists(
+            ArchitectureSnapshot.objects.filter(
+                tenant_id=OuterRef("tenant_id"), scan_id=OuterRef("pk")
+            )
+        )
+        if value:
+            return queryset.filter(
+                available, state=StateChoices.COMPLETED, provider__connected=True
+            )
+        return queryset.exclude(
+            available, state=StateChoices.COMPLETED, provider__connected=True
+        )
 
     class Meta:
         model = Scan
@@ -488,6 +506,18 @@ class ScanFilter(ProviderRelationshipFilterSet):
             "next_scan_at": ["gte", "lte"],
             "trigger": ["exact"],
         }
+
+
+class ArchitectureDesignFilter(FilterSet):
+    class Meta:
+        model = ArchitectureDesign
+        fields = {"id": ["exact", "in"], "provider": ["exact"]}
+
+
+class ArchitectureProfileFilter(FilterSet):
+    class Meta:
+        model = ArchitectureProfile
+        fields = {"cloud": ["exact"]}
 
 
 class AttackPathsScanFilter(ProviderRelationshipFilterSet):

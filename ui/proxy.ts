@@ -127,6 +127,27 @@ export default auth(async (req: NextAuthRequest) => {
     }
   }
 
+  if (pathname === "/architect-canvas/index.html") {
+    // Only the authenticated Hunter design page can embed the bundled canvas.
+    const response = NextResponse.next();
+    response.headers.set(
+      "Content-Security-Policy",
+      [
+        "default-src 'none'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob:",
+        "font-src 'self' data:",
+        "worker-src 'self' blob:",
+        "base-uri 'none'",
+        "form-action 'none'",
+        "frame-ancestors 'self'",
+        "sandbox allow-scripts allow-same-origin allow-downloads",
+      ].join("; "),
+    );
+    return response;
+  }
+
   return withSecurityHeaders(NextResponse.next());
 });
 

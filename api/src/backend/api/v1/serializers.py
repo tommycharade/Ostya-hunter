@@ -14,6 +14,13 @@ from api.celery_utils import decode_celery_field
 from api.db_router import MainRouter
 from api.exceptions import ConflictException
 from api.models import (
+    ArchitectureDesign,
+    ArchitectureDesignRevision,
+    ArchitectureDesignRun,
+    ArchitectureObservation,
+    ArchitectureProfile,
+    ArchitectureSnapshot,
+    ArchitectureViewJob,
     AttackPathsScan,
     Finding,
     Integration,
@@ -138,6 +145,257 @@ class RLSSerializer(BaseModelSerializerV1):
         tenant_id = self.context.get("tenant_id")
         validated_data["tenant_id"] = tenant_id
         return super().create(validated_data)
+
+
+class ArchitectureSnapshotSerializer(RLSSerializer):
+    scan = serializers.ResourceRelatedField(read_only=True)
+
+    class Meta:
+        model = ArchitectureSnapshot
+        fields = ["id", "scan", "inserted_at", "digest", "payload"]
+        read_only_fields = fields
+
+
+class ArchitectureViewCreateSerializer(BaseSerializerV1):
+    snapshot_id = serializers.UUIDField()
+    resource_ids = serializers.ListField(
+        child=serializers.CharField(max_length=96), min_length=1, max_length=20
+    )
+    relationship_ids = serializers.ListField(
+        child=serializers.CharField(max_length=96), max_length=30
+    )
+    regenerate = serializers.BooleanField(required=False, default=False)
+
+    class JSONAPIMeta:
+        resource_name = "architecture-view-jobs"
+
+
+class ArchitectureViewJobSerializer(RLSSerializer):
+    snapshot = serializers.ResourceRelatedField(read_only=True)
+    latest_ready = serializers.SerializerMethodField()
+
+    def get_latest_ready(self, job):
+        previous = (
+            ArchitectureViewJob.objects.filter(
+                tenant_id=job.tenant_id,
+                snapshot_id=job.snapshot_id,
+                selection_digest=job.selection_digest,
+                state=ArchitectureViewJob.State.READY,
+            )
+            .order_by("-inserted_at", "-id")
+            .values("id", "result")
+            .first()
+        )
+        return previous
+
+    class Meta:
+        model = ArchitectureViewJob
+        fields = [
+            "id",
+            "snapshot",
+            "state",
+            "selection",
+            "selection_digest",
+            "result",
+            "latest_ready",
+            "failure_code",
+            "inserted_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+
+class ArchitectureObservationCreateSerializer(BaseSerializerV1):
+    snapshot_id = serializers.UUIDField()
+    resource_ids = serializers.ListField(
+        child=serializers.CharField(max_length=96),
+        min_length=1,
+        max_length=20,
+    )
+    region = serializers.CharField(max_length=40)
+    minutes = serializers.ChoiceField(choices=(15, 30, 60))
+
+    class JSONAPIMeta:
+        resource_name = "architecture-observations"
+
+
+class ArchitectureObservationSerializer(RLSSerializer):
+    snapshot_id = serializers.UUIDField(read_only=True)
+
+    class Meta:
+        model = ArchitectureObservation
+        fields = [
+            "id",
+            "snapshot_id",
+            "selection",
+            "state",
+            "region",
+            "window_start",
+            "window_end",
+            "result",
+        ]
+        read_only_fields = fields
+
+
+class ArchitectureDesignCreateSerializer(BaseSerializerV1):
+    snapshot_id = serializers.UUIDField()
+    source_view_id = serializers.UUIDField(required=False)
+    resource_ids = serializers.ListField(
+        child=serializers.CharField(max_length=96),
+        min_length=1,
+        max_length=20,
+    )
+    relationship_ids = serializers.ListField(
+        child=serializers.CharField(max_length=96),
+        max_length=30,
+    )
+    name = serializers.CharField(max_length=120)
+    goal = serializers.CharField(max_length=1500)
+    profile_choice = serializers.CharField(
+        required=False, max_length=36, default="default"
+    )
+
+    class JSONAPIMeta:
+        resource_name = "architecture-designs"
+
+
+class ArchitectureDesignChangeSerializer(BaseSerializerV1):
+    operation = serializers.ChoiceField(choices=["detail", "confirm"])
+    resourceId = serializers.CharField(max_length=96)
+    field = serializers.ChoiceField(
+        choices=["purpose", "capacity", "runtime", "network", "security", "notes"],
+        required=False,
+    )
+    value = serializers.CharField(max_length=1500)
+
+    def validate(self, data):
+        if data["operation"] == "detail" and "field" not in data:
+            raise serializers.ValidationError({"field": "Choose a design field."})
+        return data
+
+
+class ArchitectureDesignRevisionCreateSerializer(BaseSerializerV1):
+    base_revision = serializers.UUIDField()
+    request = serializers.CharField(max_length=2000)
+    changes = ArchitectureDesignChangeSerializer(
+        many=True, max_length=20, required=False, default=list
+    )
+    profile_choice = serializers.CharField(required=False, max_length=36)
+
+    def validate(self, data):
+        if not data["changes"] and "profile_choice" not in data:
+            raise serializers.ValidationError(
+                "Supply a design edit or select a profile."
+            )
+        return data
+
+    class JSONAPIMeta:
+        resource_name = "architecture-design-revisions"
+
+
+class ArchitectureDesignRevisionSerializer(RLSSerializer):
+    class Meta:
+        model = ArchitectureDesignRevision
+        fields = ["id", "number", "digest", "inserted_at", "author_id", "payload"]
+        read_only_fields = fields
+
+
+class ArchitectureDesignRunCreateSerializer(BaseSerializerV1):
+    base_revision = serializers.UUIDField()
+    message = serializers.CharField(max_length=2000)
+    profile_choice = serializers.CharField(max_length=36, required=False)
+
+    class JSONAPIMeta:
+        resource_name = "architecture-design-runs"
+
+
+class ArchitectureDesignRunSerializer(RLSSerializer):
+    base_revision_id = serializers.UUIDField(read_only=True)
+    result_revision_id = serializers.UUIDField(read_only=True, allow_null=True)
+
+    class Meta:
+        model = ArchitectureDesignRun
+        fields = [
+            "id",
+            "state",
+            "failure_code",
+            "base_revision_id",
+            "result_revision_id",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+
+class ArchitectureDesignSerializer(RLSSerializer):
+    current_revision = serializers.SerializerMethodField()
+
+    def get_current_revision(self, design):
+        revision = design.revisions.order_by("-number").first()
+        if revision:
+            return ArchitectureDesignRevisionSerializer(
+                revision, context=self.context
+            ).data
+        return None
+
+    class Meta:
+        model = ArchitectureDesign
+        fields = [
+            "id",
+            "source_scan_id",
+            "source_snapshot_id",
+            "source_view_id",
+            "source_digest",
+            "updated_at",
+            "current_revision",
+        ]
+        read_only_fields = fields
+
+
+class ArchitectureProfileSerializer(RLSSerializer):
+    principles = serializers.ListField(
+        child=serializers.CharField(min_length=1, max_length=1000),
+        max_length=16,
+        required=False,
+    )
+
+    class Meta:
+        model = ArchitectureProfile
+        fields = [
+            "id",
+            "name",
+            "cloud",
+            "region",
+            "compute",
+            "principles",
+            "is_default",
+            "version",
+        ]
+        read_only_fields = ["id", "version"]
+
+    def validate(self, data):
+        cloud = data.get("cloud", getattr(self.instance, "cloud", None))
+        compute = data.get("compute", getattr(self.instance, "compute", "any"))
+        region = data.get("region", getattr(self.instance, "region", ""))
+        principles = data.get("principles", getattr(self.instance, "principles", []))
+        if self.instance and cloud != self.instance.cloud:
+            raise serializers.ValidationError(
+                {"cloud": "A saved profile retains its cloud."}
+            )
+        if (cloud == "aws" and compute == "aks") or (
+            cloud == "azure" and compute in {"eks", "ecs"}
+        ):
+            raise serializers.ValidationError(
+                {"compute": "Choose compute for this cloud."}
+            )
+        if not region and compute == "any" and not principles:
+            raise serializers.ValidationError(
+                {"region": "Add a region, compute preference or design principle."}
+            )
+        if len(principles) != len({text.casefold() for text in principles}):
+            raise serializers.ValidationError(
+                {"principles": "Remove duplicate principles."}
+            )
+        return data
 
 
 class ScopedProviderFieldMixin:

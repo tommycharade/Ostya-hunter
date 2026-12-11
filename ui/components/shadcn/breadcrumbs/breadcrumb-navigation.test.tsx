@@ -51,4 +51,16 @@ describe("BreadcrumbNavigation", () => {
       screen.getByRole("heading", { name: "Configuration" }),
     ).toBeInTheDocument();
   });
+
+  it("links back to Scans without exposing a nonexistent scan page", () => {
+    navigationMock.pathname =
+      "/scans/00000000-0000-4000-a000-000000000001/architecture";
+    render(<BreadcrumbNavigation title="Architecture evidence" />);
+
+    expect(screen.getByRole("link", { name: "Scans" })).toHaveAttribute(
+      "href",
+      "/scans",
+    );
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  });
 });

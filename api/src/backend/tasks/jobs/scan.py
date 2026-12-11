@@ -46,6 +46,12 @@ from api.models import (
 from api.models import StatusChoices as FindingStatus
 from api.utils import initialize_prowler_provider, return_prowler_provider
 from api.v1.serializers import ScanTaskSerializer
+from architecture_evidence.aws_event_routes import capture_event_routes
+from architecture_evidence.aws_network import capture_aws_network
+from architecture_evidence.aws_request_routes import capture_request_routes
+from architecture_evidence.aws_workload_tags import capture_workload_tags
+from architecture_evidence.azure_topology import capture_azure_topology
+from architecture_evidence.storage import publish_snapshot
 from celery.utils.log import get_task_logger
 from config.django.base import DJANGO_FINDINGS_BATCH_SIZE
 from config.env import env
@@ -68,6 +74,8 @@ from django.utils import timezone as django_timezone
 from prowler.lib.check.models import CheckMetadata
 from prowler.lib.outputs.finding import Finding as ProwlerFinding
 from prowler.lib.scan.scan import Scan as ProwlerScan
+from prowler.providers.aws.aws_provider import AwsProvider
+from prowler.providers.azure.azure_provider import AzureProvider
 from tasks.jobs.queries import (
     COMPLIANCE_UPSERT_PROVIDER_SCORE_SQL,
     COMPLIANCE_UPSERT_TENANT_SUMMARY_SQL,
@@ -1496,6 +1504,13 @@ def perform_prowler_scan(
             raise exc
 
         prowler_scan = ProwlerScan(provider=prowler_provider, checks=checks_to_execute)
+        aws_resource_scoped = isinstance(prowler_provider, AwsProvider) and (
+            bool(prowler_provider.audit_resources)
+            or bool(
+                checks_to_execute
+                and "ec2" not in prowler_scan.service_checks_to_execute
+            )
+        )
 
         resource_cache = {}
         tag_cache = {}
@@ -1657,6 +1672,59 @@ def perform_prowler_scan(
         logger.error(
             f"Error storing resource groups for scan {scan_id}: {rg_exception}"
         )
+
+    if isinstance(prowler_provider, AwsProvider):
+        try:
+            aws_session = prowler_provider.session.current_session
+            explicit_checks = checks_to_execute or []
+            payload = capture_aws_network(
+                aws_session,
+                scan_instance.pk,
+                provider_id,
+                prowler_provider.identity.account,
+                prowler_provider.generate_regional_clients("ec2").keys(),
+                checks=explicit_checks,
+                resource_scoped=aws_resource_scoped,
+            )
+            if not explicit_checks and not aws_resource_scoped:
+                for kind, collect in (
+                    ("Event", capture_event_routes),
+                    ("Request", capture_request_routes),
+                    ("Workload grouping", capture_workload_tags),
+                ):
+                    try:
+                        payload = collect(aws_session, payload)
+                    except Exception as error:
+                        logger.warning(
+                            "%s route evidence could not be captured for scan %s (%s)",
+                            kind,
+                            scan_id,
+                            type(error).__name__,
+                        )
+            publish_snapshot(tenant_id, scan_id, payload, include_assessments=True)
+        except Exception as error:
+            logger.warning(
+                "Architecture evidence could not be captured for scan %s (%s)",
+                scan_id,
+                type(error).__name__,
+            )
+
+    if isinstance(prowler_provider, AzureProvider):
+        try:
+            payload = capture_azure_topology(
+                prowler_provider,
+                scan_instance.pk,
+                provider_id,
+                provider_instance.uid,
+                checks=checks_to_execute,
+            )
+            publish_snapshot(tenant_id, scan_id, payload, include_assessments=True)
+        except Exception as error:
+            logger.warning(
+                "Architecture evidence could not be captured for scan %s (%s)",
+                scan_id,
+                type(error).__name__,
+            )
 
     serializer = ScanTaskSerializer(instance=scan_instance)
     return serializer.data
