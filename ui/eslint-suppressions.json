@@ -727,11 +727,6 @@
       "count": 1
     }
   },
-  "components/shadcn/entities/date-with-time.tsx": {
-    "react-hooks/error-boundaries": {
-      "count": 8
-    }
-  },
   "components/shadcn/entities/scan-status.tsx": {
     "no-restricted-imports": {
       "count": 1

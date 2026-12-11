@@ -84,6 +84,9 @@ importers:
       '@dagrejs/dagre':
         specifier: 3.0.0
         version: 3.0.0
+      '@date-fns/tz':
+        specifier: 1.4.1
+        version: 1.4.1
       '@extractus/feed-extractor':
         specifier: 7.1.7
         version: 7.1.7
