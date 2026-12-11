@@ -1,6 +1,15 @@
 import { createHash } from "node:crypto";
 
-import { z } from "zod";
+import {
+  BedrockClient,
+  GetModelInvocationLoggingConfigurationCommand,
+  GetProjectCommand,
+} from "@aws-sdk/client-bedrock";
+import {
+  BedrockRuntimeClient,
+  ConverseCommand,
+  type ConverseCommandOutput,
+} from "@ostya/bedrock-runtime";
 
 import {
   type buildDeployedPresentation,
@@ -8,77 +17,13 @@ import {
   deployedPlannerVersion,
 } from "./deployed-planner";
 
-// Match the reviewed default hosted route in Ostya Architect 776af99.
-const model = "openai/gpt-5.6-luna-20260709";
-const responseModel = "openai/gpt-5.6-luna";
-const provider = "Azure";
-const route = "azure/eu";
-const origin = "https://openrouter.ai/api/v1";
-const price = { prompt: 0.22, completion: 1.32 };
+const model = "openai.gpt-6-luna";
+const modelId = `us.${model}`;
+const allowedRegion = "us-east-1";
 const maxOutputTokens = 2048;
 const maxPromptBytes = 24 * 1024;
-const maximumMetadataBytes = 4 * 1024 * 1024;
-
-const endpoint = z.object({
-  tag: z.string(),
-  provider_name: z.string(),
-  model_id: z.string().optional(),
-  name: z.string().optional(),
-  status: z.number().optional(),
-  safety_retention: z.boolean().optional(),
-  supported_parameters: z.array(z.string()).optional(),
-  pricing: z
-    .object({
-      prompt: z.string(),
-      completion: z.string(),
-      request: z.string().optional(),
-      input_cache_write: z.string().optional(),
-    })
-    .optional(),
-});
-const modelCatalog = z.object({
-  data: z.object({ endpoints: z.array(endpoint) }),
-});
-const retentionCatalog = z.object({ data: z.array(endpoint) });
-const completion = z.object({
-  model: z.enum([model, responseModel]),
-  provider: z.literal(provider),
-  choices: z
-    .array(
-      z.object({
-        finish_reason: z.literal("stop"),
-        message: z.object({
-          content: z.string().max(20_000),
-          refusal: z.null().optional(),
-        }),
-      }),
-    )
-    .length(1),
-});
 
 export class ArchitectRouteUnavailable extends Error {}
-
-function available(item: z.infer<typeof endpoint>) {
-  const prompt = Number(item.pricing?.prompt);
-  const output = Number(item.pricing?.completion);
-  const cacheWrite = Number(item.pricing?.input_cache_write ?? 0);
-  return (
-    item.tag === route &&
-    item.provider_name === provider &&
-    item.status === 0 &&
-    item.supported_parameters?.includes("structured_outputs") &&
-    item.supported_parameters.includes("reasoning") &&
-    (item.supported_parameters.includes("max_completion_tokens") ||
-      item.supported_parameters.includes("max_tokens")) &&
-    prompt > 0 &&
-    prompt <= price.prompt / 1e6 &&
-    output > 0 &&
-    output <= price.completion / 1e6 &&
-    cacheWrite >= 0 &&
-    cacheWrite <= (price.prompt * 1.25) / 1e6 &&
-    Number(item.pricing?.request ?? 0) === 0
-  );
-}
 
 export async function readBoundedJson(
   body: ReadableStream<Uint8Array> | null,
@@ -112,113 +57,134 @@ export async function requestApprovedArchitectureModel(
     schema: object;
     name: string;
   },
-  {
-    key,
-    signal,
-    fetcher = fetch,
-  }: { key: string; signal: AbortSignal; fetcher?: typeof fetch },
+  { signal }: { signal: AbortSignal },
 ) {
-  const headers = {
-    Authorization: `Bearer ${key}`,
-    "Content-Type": "application/json",
-  };
-  const request = (path: string, body?: string) =>
-    fetcher(origin + path, {
-      headers,
-      signal,
-      redirect: "error",
-      cache: "no-store",
-      ...(body ? { method: "POST", body } : {}),
-    });
-
-  const [catalogResponse, retentionResponse] = await Promise.all([
-    request(`/models/${model}/endpoints`),
-    request("/endpoints/zdr"),
-  ]);
-  if (!catalogResponse.ok || !retentionResponse.ok) {
+  const region = process.env.OSTYA_ARCHITECT_BEDROCK_REGION;
+  const projectId = process.env.OSTYA_ARCHITECT_BEDROCK_PROJECT_ID;
+  if (
+    region !== allowedRegion ||
+    !projectId ||
+    !/^[a-zA-Z0-9_-]{1,64}$/.test(projectId)
+  ) {
     throw new ArchitectRouteUnavailable(
-      "The approved Architect route is unavailable.",
+      "The approved Bedrock project is unavailable.",
     );
   }
 
-  const endpoints = modelCatalog.parse(
-    await readBoundedJson(catalogResponse.body, maximumMetadataBytes),
-  ).data.endpoints;
-  const retention = retentionCatalog.parse(
-    await readBoundedJson(retentionResponse.body, maximumMetadataBytes),
-  ).data;
-  const eligible = endpoints.find(available);
-  const approved = retention.find(
-    (item) =>
-      item.tag === route &&
-      item.provider_name === provider &&
-      item.safety_retention === false &&
-      (item.model_id === model ||
-        (item.model_id === responseModel &&
-          item.name === `${provider} | ${model}`)),
-  );
-  if (!eligible || !approved) {
-    throw new ArchitectRouteUnavailable(
-      "The pinned route does not meet the model contract.",
-    );
-  }
-
-  const tokenLimit = eligible.supported_parameters?.includes(
-    "max_completion_tokens",
-  )
-    ? "max_completion_tokens"
-    : "max_tokens";
-  const siblingRoutes = Array.from(
-    new Set(
-      [...endpoints, ...retention]
-        .map((item) => item.tag)
-        .filter((tag) => tag.startsWith(route + "/")),
-    ),
-  ).sort();
-  const { schema } = input;
-  const body = JSON.stringify({
-    model,
+  const request = {
+    modelId,
+    projectIdentifier: projectId,
+    system: [{ text: input.instructions }],
     messages: [
-      { role: "system", content: input.instructions },
-      { role: "user", content: JSON.stringify(input.payload) },
+      {
+        role: "user" as const,
+        content: [{ text: JSON.stringify(input.payload) }],
+      },
     ],
-    provider: {
-      only: [route],
-      ...(siblingRoutes.length ? { ignore: siblingRoutes } : {}),
-      require_parameters: true,
-      data_collection: "deny",
-      zdr: true,
-      allow_fallbacks: false,
-      max_price: price,
+    inferenceConfig: { maxTokens: maxOutputTokens },
+    additionalModelRequestFields: {
+      reasoning: { effort: "low" },
+      text: { format: { strict: true } },
     },
-    reasoning: { effort: "low", exclude: true },
-    [tokenLimit]: maxOutputTokens,
-    response_format: {
-      type: "json_schema",
-      json_schema: { name: input.name, strict: true, schema },
+    outputConfig: {
+      textFormat: {
+        type: "json_schema" as const,
+        structure: {
+          jsonSchema: {
+            name: input.name,
+            schema: JSON.stringify(input.schema),
+          },
+        },
+      },
     },
-    stream: false,
-  });
-  if (Buffer.byteLength(body) > maxPromptBytes)
+  };
+  if (Buffer.byteLength(JSON.stringify(request)) > maxPromptBytes) {
     throw new Error("Architecture selection exceeds the model input limit.");
-  const response = await request("/chat/completions", body);
-  if (!response.ok)
+  }
+
+  const control = new BedrockClient({
+    region,
+    maxAttempts: 1,
+    ignoreConfiguredEndpointUrls: true,
+  });
+  const runtime = new BedrockRuntimeClient({
+    region,
+    maxAttempts: 1,
+    ignoreConfiguredEndpointUrls: true,
+  });
+  const options = { abortSignal: signal };
+  let result: ConverseCommandOutput;
+  let projectArn: string;
+  try {
+    signal.throwIfAborted();
+    const [project, logging] = await Promise.all([
+      control.send(
+        new GetProjectCommand({ projectIdentifier: projectId }),
+        options,
+      ),
+      control.send(
+        new GetModelInvocationLoggingConfigurationCommand({}),
+        options,
+      ),
+    ]);
+    signal.throwIfAborted();
+    if (
+      project.id !== projectId ||
+      !project.arn ||
+      project.status !== "active" ||
+      project.dataRetention?.mode !== "none" ||
+      logging.loggingConfig?.textDataDeliveryEnabled
+    ) {
+      throw new ArchitectRouteUnavailable(
+        "The Bedrock project does not establish zero data retention.",
+      );
+    }
+    projectArn = project.arn;
+    result = await runtime.send(new ConverseCommand(request), options);
+    signal.throwIfAborted();
+  } catch (error) {
+    signal.throwIfAborted();
+    if (error instanceof ArchitectRouteUnavailable) throw error;
     throw new ArchitectRouteUnavailable(
-      "The approved Architect route did not complete the request.",
+      "The approved Bedrock route is unavailable.",
     );
-  const result = completion.parse(
-    await readBoundedJson(response.body, 64 * 1024),
+  } finally {
+    control.destroy();
+    runtime.destroy();
+  }
+
+  const content = result.output?.message?.content ?? [];
+  const texts = content.flatMap((block) =>
+    typeof block.text === "string" ? [block.text] : [],
   );
-  const plan: unknown = JSON.parse(result.choices[0].message.content);
+  if (
+    result.stopReason !== "end_turn" ||
+    result.output?.message?.role !== "assistant" ||
+    texts.length !== 1 ||
+    Buffer.byteLength(texts[0]) > 20_000
+  ) {
+    throw new Error(
+      "The Bedrock model did not return a complete architecture plan.",
+    );
+  }
+  const plan: unknown = JSON.parse(texts[0]);
+  const route = `${region}/${modelId}`;
   return {
     plan,
     model,
-    provider,
+    provider: "Amazon Bedrock",
     route,
     maxPromptBytes,
     maxOutputTokens,
     contractHash: createHash("sha256")
-      .update(JSON.stringify({ eligible, approved, schema }))
+      .update(
+        JSON.stringify({
+          route,
+          projectArn,
+          retention: "none",
+          schema: input.schema,
+        }),
+      )
       .digest("hex"),
   };
 }

@@ -30,8 +30,6 @@ function reply(body: object, status: number) {
 export async function POST(request: Request) {
   if (!authorizeArchitectWorker(request))
     return reply({ status: "unavailable" }, 404);
-  const key = process.env.OSTYA_ARCHITECT_OPENROUTER_KEY;
-  if (!key) return reply({ status: "unavailable" }, 503);
 
   let presentation: ReturnType<typeof buildDeployedPresentation>;
   try {
@@ -53,7 +51,6 @@ export async function POST(request: Request) {
       AbortSignal.timeout(45_000),
     ]);
     const result = await requestHostedPresentation(presentation, {
-      key,
       signal,
     });
     return reply(result, 200);

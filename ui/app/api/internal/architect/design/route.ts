@@ -17,15 +17,13 @@ function reply(body: object, status: number) {
 export async function POST(request: Request) {
   if (!authorizeArchitectWorker(request))
     return reply({ status: "unavailable" }, 404);
-  const key = process.env.OSTYA_ARCHITECT_OPENROUTER_KEY;
-  if (!key) return reply({ status: "unavailable" }, 503);
   try {
     const input = await readBoundedJson(request.body, 32 * 1024);
     const signal = AbortSignal.any([
       request.signal,
       AbortSignal.timeout(45_000),
     ]);
-    return reply(await requestDesignProposal(input, { key, signal }), 200);
+    return reply(await requestDesignProposal(input, { signal }), 200);
   } catch (error) {
     if (
       error instanceof ArchitectRouteUnavailable ||
