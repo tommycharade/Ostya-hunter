@@ -6,8 +6,17 @@ from uuid import uuid4
 
 import pytest
 from api.db_utils import rls_transaction
-from api.models import ProviderGroupMembership, RoleProviderGroupRelationship
+from api.models import (
+    ArchitectureViewJob,
+    ProviderGroupMembership,
+    RoleProviderGroupRelationship,
+)
 from architecture_evidence.contract import EvidenceContractError
+from architecture_evidence.generation import (
+    cancel_architecture_view,
+    generate_architecture_view,
+    start_architecture_view,
+)
 from architecture_evidence.storage import publish_cartography_network, publish_snapshot
 from django.urls import reverse
 from tasks.jobs.scan import perform_prowler_scan
@@ -181,6 +190,105 @@ def test_read_is_bound_to_the_current_provider_access(
     scan.provider.connected = False
     scan.provider.save(update_fields=["connected"])
     assert authenticated_client.get(url).status_code == 404
+
+
+def test_list_architecture_scans_filters_before_pagination(
+    authenticated_client, scans_fixture
+):
+    scan, other, _ = scans_fixture
+    scan.provider.connected = True
+    scan.provider.save(update_fields=["connected"])
+    publish_snapshot(scan.tenant_id, scan.pk, payload_for(scan))
+    path = reverse("scan-list")
+    queries = {
+        "filter[architecture_available]": "true",
+        "filter[provider]": str(scan.provider_id),
+    }
+    response = authenticated_client.get(path, queries)
+    assert response.status_code == 200
+    assert [row["id"] for row in response.json()["data"]] == [str(scan.pk)]
+    queries["filter[provider]"] = str(other.provider_id)
+    assert authenticated_client.get(path, queries).json()["data"] == []
+
+
+def test_generation_deduplicates_and_cancelled_work_cannot_publish(scans_fixture):
+    scan, _, _ = scans_fixture
+    scan.provider.connected = True
+    scan.provider.save(update_fields=["connected"])
+    package = payload_for(scan)
+    snapshot = publish_snapshot(scan.tenant_id, scan.pk, package)
+    resources = [row["id"] for row in package["resources"]]
+    routes = [row["id"] for row in package["relationships"]]
+    args = (scan.tenant_id, scan.pk, snapshot.pk, resources, routes)
+    first = start_architecture_view(*args)
+    assert start_architecture_view(*args).pk == first.pk
+
+    def cancel_before_return(*_):
+        cancel_architecture_view(scan.tenant_id, first.pk)
+        return {"plan": {"title": "Late"}}, ""
+
+    with patch(
+        "architecture_evidence.generation._request_presentation",
+        side_effect=cancel_before_return,
+    ):
+        generate_architecture_view.run(str(scan.tenant_id), str(first.pk))
+    with rls_transaction(scan.tenant_id):
+        first.refresh_from_db()
+    assert first.state == ArchitectureViewJob.State.CANCELLED
+    assert first.result is None
+
+    retried = start_architecture_view(*args, regenerate=True)
+    assert retried.pk != first.pk
+    assert retried.snapshot_id == first.snapshot_id
+    assert retried.selection_digest == first.selection_digest
+    with patch(
+        "architecture_evidence.generation._request_presentation",
+        return_value=({"plan": {"title": "Ready"}}, ""),
+    ):
+        generate_architecture_view.run(str(scan.tenant_id), str(retried.pk))
+    with rls_transaction(scan.tenant_id):
+        retried.refresh_from_db()
+    assert retried.state == ArchitectureViewJob.State.READY
+
+
+def test_generate_view_api_binds_selection_to_scan_and_snapshot(
+    authenticated_client, scans_fixture
+):
+    scan, other, _ = scans_fixture
+    scan.provider.connected = True
+    scan.provider.save(update_fields=["connected"])
+    evidence = payload_for(scan)
+    snapshot = publish_snapshot(scan.tenant_id, scan.pk, evidence)
+    path = reverse("scan-architecture-view-create", kwargs={"pk": scan.pk})
+    data = {
+        "data": {
+            "type": "architecture-view-jobs",
+            "attributes": {
+                "snapshot_id": str(snapshot.pk),
+                "resource_ids": [node["id"] for node in evidence["resources"]],
+                "relationship_ids": [edge["id"] for edge in evidence["relationships"]],
+            },
+        }
+    }
+    response = authenticated_client.post(
+        path, json.dumps(data), content_type="application/vnd.api+json"
+    )
+    assert response.status_code == 202, response.json()
+    job = response.json()["data"]["id"]
+    illegal = reverse(
+        "scan-architecture-view-job", kwargs={"pk": other.pk, "job_id": job}
+    )
+    assert authenticated_client.get(illegal).status_code == 404
+    scoped = reverse(
+        "scan-architecture-view-job", kwargs={"pk": scan.pk, "job_id": job}
+    )
+    assert (
+        authenticated_client.get(scoped).json()["data"]["attributes"]["state"]
+        == "queued"
+    )
+    cancelled = authenticated_client.post(scoped)
+    assert cancelled.status_code == 200, cancelled.json()
+    assert cancelled.json()["data"]["attributes"]["state"] == "cancelled"
 
 
 def test_architecture_respects_provider_groups_and_tenant_boundaries(

@@ -39,7 +39,12 @@ export interface ArchitectureEvidenceV1 {
     kind: string;
     nativeId: string;
     evidence: string[];
-    placement?: { vpc?: string; subnet?: string; zone?: string };
+    placement?: {
+      vpc?: string;
+      subnet?: string;
+      subnets?: string[];
+      zone?: string;
+    };
   }>;
   relationships: Array<{
     id: string;
@@ -59,6 +64,33 @@ export interface ArchitectureEvidenceV1 {
       maxAttempts?: number;
       sourceQualifier?: string;
       targetQualifier?: string;
+      stage?: string;
+      method?:
+        | "ANY"
+        | "DELETE"
+        | "GET"
+        | "HEAD"
+        | "OPTIONS"
+        | "PATCH"
+        | "POST"
+        | "PUT";
+      path?: string;
+      priority?: number;
+      origin?: string;
+      originPath?: string;
+      pattern?: string;
+      protocol?:
+        | "HTTP"
+        | "HTTPS"
+        | "TCP"
+        | "TLS"
+        | "UDP"
+        | "TCP_UDP"
+        | "GENEVE"
+        | "QUIC"
+        | "TCP_QUIC";
+      port?: number;
+      weight?: number;
     };
     evidence: string[];
   }>;
@@ -171,6 +203,16 @@ export function parseArchitectureEvidence(
         (!parent || parent.kind !== kind || parent.region !== resource.region)
       ) {
         throw new Error("Unresolved resource placement");
+      }
+    }
+    for (const id of resource.placement?.subnets ?? []) {
+      const subnet = resources.get(id);
+      if (
+        !subnet ||
+        subnet.kind !== "subnet" ||
+        subnet.region !== resource.region
+      ) {
+        throw new Error("Unresolved resource subnet attachment");
       }
     }
   }

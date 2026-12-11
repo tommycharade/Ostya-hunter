@@ -81,6 +81,7 @@ celery_app.conf.task_annotations = {
     },
 }
 
+celery_app.conf.imports = (*celery_app.conf.imports, "architecture_evidence.generation")
 celery_app.autodiscover_tasks(["api"])
 
 

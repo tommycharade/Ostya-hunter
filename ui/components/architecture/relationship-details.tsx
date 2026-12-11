@@ -23,6 +23,15 @@ function description(qualifier: string) {
   if (qualifier.startsWith("choice/")) return "Workflow choice";
   if (qualifier.startsWith("catch/")) return "Workflow catch branch";
   if (qualifier.startsWith("task/")) return "Workflow task";
+  if (qualifier.startsWith("behavior/")) return "CloudFront origin";
+  if (qualifier.startsWith("viewer/")) return "CloudFront viewer path";
+  if (qualifier.startsWith("stage/")) return "Deployed API Gateway integration";
+  if (qualifier.startsWith("listener/"))
+    return "Configured listener forwarding";
+  if (qualifier.startsWith("registration"))
+    return "Registered load balancer target";
+  if (qualifier === "listener-certificate") return "Listener certificate";
+  if (qualifier === "subnet-membership") return "Attached to subnet";
   return qualifier;
 }
 
@@ -68,6 +77,29 @@ export function RelationshipDetails({
             <li className="break-all">
               Target qualifier {settings.targetQualifier}
             </li>
+          )}
+          {settings.method && settings.path && (
+            <li className="break-all">
+              {settings.method} {settings.path}
+            </li>
+          )}
+          {settings.stage && <li>Stage {settings.stage}</li>}
+          {settings.origin && (
+            <li className="break-all">Origin {settings.origin}</li>
+          )}
+          {settings.originPath && (
+            <li className="break-all">Origin path {settings.originPath}</li>
+          )}
+          {settings.pattern && (
+            <li className="break-all">Path pattern {settings.pattern}</li>
+          )}
+          {settings.priority !== undefined && (
+            <li>Priority {settings.priority}</li>
+          )}
+          {settings.protocol && <li>{settings.protocol}</li>}
+          {settings.port !== undefined && <li>Port {settings.port}</li>}
+          {settings.weight !== undefined && (
+            <li>Target weight {settings.weight}</li>
           )}
         </ul>
       )}

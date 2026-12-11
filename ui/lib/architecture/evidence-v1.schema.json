@@ -233,6 +233,7 @@
           "then": {
             "properties": {
               "count": {
+                "type": "integer",
                 "minimum": 1
               }
             },
@@ -323,6 +324,13 @@
             "subnet": {
               "$ref": "#/$defs/id"
             },
+            "subnets": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/id" },
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true
+            },
             "zone": {
               "$ref": "#/$defs/region"
             }
@@ -389,6 +397,65 @@
             },
             "targetQualifier": {
               "$ref": "#/$defs/key"
+            },
+            "stage": {
+              "type": "string",
+              "pattern": "^(?:[A-Za-z0-9_-]{1,128}|\\$default)$"
+            },
+            "method": {
+              "enum": [
+                "ANY",
+                "DELETE",
+                "GET",
+                "HEAD",
+                "OPTIONS",
+                "PATCH",
+                "POST",
+                "PUT"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^/[A-Za-z0-9./_~%{}+$-]{0,300}$"
+            },
+            "priority": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 99999
+            },
+            "origin": {
+              "$ref": "#/$defs/nativeId"
+            },
+            "originPath": {
+              "type": "string",
+              "pattern": "^/[A-Za-z0-9./_~%-]{0,300}$"
+            },
+            "pattern": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9./_~%*?-]{1,300}$"
+            },
+            "protocol": {
+              "enum": [
+                "HTTP",
+                "HTTPS",
+                "TCP",
+                "TLS",
+                "UDP",
+                "TCP_UDP",
+                "GENEVE",
+                "QUIC",
+                "TCP_QUIC"
+              ]
+            },
+            "port": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "weight": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 999
             }
           },
           "minProperties": 1,

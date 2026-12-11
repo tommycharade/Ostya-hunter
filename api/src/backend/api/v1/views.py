@@ -88,6 +88,7 @@ from api.filters import (
     UserFilter,
 )
 from api.models import (
+    ArchitectureViewJob,
     AttackPathsScan,
     AttackSurfaceOverview,
     ComplianceOverviewSummary,
@@ -167,6 +168,8 @@ from api.v1.mixins import (
 )
 from api.v1.serializers import (
     ArchitectureSnapshotSerializer,
+    ArchitectureViewCreateSerializer,
+    ArchitectureViewJobSerializer,
     AttackPathsCartographySchemaSerializer,
     AttackPathsCustomQueryRunRequestSerializer,
     AttackPathsQueryResultSerializer,
@@ -261,7 +264,11 @@ from api.v1.serializers import (
     UserSerializer,
     UserUpdateSerializer,
 )
-from architecture_evidence.contract import content_digest
+from architecture_evidence.contract import EvidenceContractError, content_digest
+from architecture_evidence.generation import (
+    cancel_architecture_view,
+    start_architecture_view,
+)
 from botocore.exceptions import ClientError, NoCredentialsError, ParamValidationError
 from celery.result import AsyncResult
 from config.custom_logging import BackendLogger
@@ -2309,6 +2316,8 @@ class ScanViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         action_defaults = {
             "architecture_evidence": ArchitectureSnapshotSerializer,
             "architecture_evidence_version": ArchitectureSnapshotSerializer,
+            "architecture_view_create": ArchitectureViewCreateSerializer,
+            "architecture_view_job": ArchitectureViewJobSerializer,
             "create": ScanCreateSerializer,
             "report": ScanReportSerializer,
             "compliance": ScanComplianceReportSerializer,
@@ -2355,6 +2364,54 @@ class ScanViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         if snapshot is None or content_digest(snapshot.payload) != snapshot.digest:
             raise NotFound("Architecture evidence is unavailable for this scan.")
         return Response(self.get_serializer(snapshot).data)
+
+    @extend_schema(
+        request=ArchitectureViewCreateSerializer,
+        responses={202: ArchitectureViewJobSerializer},
+    )
+    @action(detail=True, methods=["post"], url_path="architecture-views")
+    def architecture_view_create(self, request, pk=None):
+        scan = self.get_object()
+        if not scan.provider.connected:
+            raise NotFound("Architecture evidence is unavailable for this scan.")
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            job = start_architecture_view(
+                request.tenant_id,
+                scan.pk,
+                **serializer.validated_data,
+            )
+        except EvidenceContractError as error:
+            raise ValidationError(str(error)) from None
+        response = ArchitectureViewJobSerializer(
+            job, context=self.get_serializer_context()
+        )
+        return Response(response.data, status=status.HTTP_202_ACCEPTED)
+
+    @extend_schema(responses=ArchitectureViewJobSerializer)
+    @action(
+        detail=True,
+        methods=["get", "post"],
+        url_path=r"architecture-views/(?P<job_id>[a-f0-9-]{36})",
+    )
+    def architecture_view_job(self, request, pk=None, job_id=None):
+        scan = self.get_object()
+        try:
+            job_id = uuid.UUID(job_id)
+        except ValueError:
+            raise NotFound("Architecture view is unavailable.") from None
+        if not scan.provider.connected:
+            raise NotFound("Architecture view is unavailable.")
+        jobs = ArchitectureViewJob.objects.filter(
+            tenant_id=request.tenant_id,
+            snapshot__scan_id=scan.pk,
+        )
+        job = get_object_or_404(jobs, pk=job_id)
+        if request.method == "POST":
+            cancel_architecture_view(request.tenant_id, job.pk)
+            job.refresh_from_db()
+        return Response(self.get_serializer(job).data)
 
     def partial_update(self, request, *args, **kwargs):
         instance = self.get_object()

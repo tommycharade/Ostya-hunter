@@ -48,6 +48,7 @@ from api.utils import initialize_prowler_provider, return_prowler_provider
 from api.v1.serializers import ScanTaskSerializer
 from architecture_evidence.aws_event_routes import capture_event_routes
 from architecture_evidence.aws_network import capture_aws_network
+from architecture_evidence.aws_request_routes import capture_request_routes
 from architecture_evidence.storage import publish_snapshot
 from celery.utils.log import get_task_logger
 from config.django.base import DJANGO_FINDINGS_BATCH_SIZE
@@ -1683,14 +1684,19 @@ def perform_prowler_scan(
                 resource_scoped=aws_resource_scoped,
             )
             if not explicit_checks and not aws_resource_scoped:
-                try:
-                    payload = capture_event_routes(aws_session, payload)
-                except Exception as error:
-                    logger.warning(
-                        "Event route evidence could not be captured for scan %s (%s)",
-                        scan_id,
-                        type(error).__name__,
-                    )
+                for kind, collect in (
+                    ("Event", capture_event_routes),
+                    ("Request", capture_request_routes),
+                ):
+                    try:
+                        payload = collect(aws_session, payload)
+                    except Exception as error:
+                        logger.warning(
+                            "%s route evidence could not be captured for scan %s (%s)",
+                            kind,
+                            scan_id,
+                            type(error).__name__,
+                        )
             publish_snapshot(tenant_id, scan_id, payload)
         except Exception as error:
             logger.warning(

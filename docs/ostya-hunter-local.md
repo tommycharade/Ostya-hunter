@@ -69,8 +69,15 @@ The API builds evidence from the scan's authenticated AWS session. The snapshot 
 | EventBridge | Rule targets, enabled state, retry limits and configured delivery failures. Publisher identity remains an evidence gap. |
 | SQS and Lambda | Queue redrive thresholds, event source mapping state and Lambda's separate asynchronous failure destinations. |
 | Step Functions | Workflow start, transitions, choices and catches, plus literal Lambda, SQS and nested workflow integrations when their targets resolve. Dynamic targets and unsupported state types appear as gaps. |
+| API Gateway | Deployed REST and HTTP stages with supported Lambda proxy integrations. Route IDs include stage, method and path. Unresolved and dynamic targets remain visible as evidence gaps. |
+| CloudFront | Ordered path behaviours and their configured API Gateway origins. Literal viewer routes are joined only when the deployed stage and any origin path agree. Custom domains, origin groups and URI rewriting need further evidence. |
+| ELBv2 | Listener forwarding, distinct target groups, registered targets that resolve to inventoried resources, and ACM listener certificates. Unresolved targets stay visible separately. |
 
 Event route collection runs on full AWS scans. It caps listing sizes and requests, records partial coverage and excludes workflow inputs, rule patterns and event payloads. The evidence describes deployed configuration.
+
+Open **View Architecture** from an AWS provider to find its newest eligible scan and scan history. In a saved scan, choose a workload or select resources directly, inspect a configuration relationship, and export the selected diagram as SVG. The download embeds its cloud icons and identifies the scan and diagram version.
+
+The **Generate Architect view** action queues a presentation job against the pinned snapshot. The worker and UI service share a private `OSTYA_ARCHITECT_INTERNAL_TOKEN` of at least 32 characters. Supply `OSTYA_ARCHITECT_OPENROUTER_KEY` to the UI service from the deployment secret store or the local launch environment. The fork uses the reviewed Azure EU route and pinned model from Ostya Architect. Configuration evidence and the existing diagram stay available when that route is unavailable.
 
 The [source schema](../api/src/backend/architecture_evidence/evidence-v1.schema.json) and synthetic examples live in the API package. After a schema change, run `scripts/ostya/sync-architecture-contract` to copy the contract to the UI. The manual verification workflow checks that both copies agree.
 

@@ -15,6 +15,7 @@ from api.db_router import MainRouter
 from api.exceptions import ConflictException
 from api.models import (
     ArchitectureSnapshot,
+    ArchitectureViewJob,
     AttackPathsScan,
     Finding,
     Integration,
@@ -147,6 +148,55 @@ class ArchitectureSnapshotSerializer(RLSSerializer):
     class Meta:
         model = ArchitectureSnapshot
         fields = ["id", "scan", "inserted_at", "digest", "payload"]
+        read_only_fields = fields
+
+
+class ArchitectureViewCreateSerializer(BaseSerializerV1):
+    snapshot_id = serializers.UUIDField()
+    resource_ids = serializers.ListField(
+        child=serializers.CharField(max_length=96), min_length=1, max_length=20
+    )
+    relationship_ids = serializers.ListField(
+        child=serializers.CharField(max_length=96), max_length=30
+    )
+    regenerate = serializers.BooleanField(required=False, default=False)
+
+    class JSONAPIMeta:
+        resource_name = "architecture-view-jobs"
+
+
+class ArchitectureViewJobSerializer(RLSSerializer):
+    snapshot = serializers.ResourceRelatedField(read_only=True)
+    latest_ready = serializers.SerializerMethodField()
+
+    def get_latest_ready(self, job):
+        previous = (
+            ArchitectureViewJob.objects.filter(
+                tenant_id=job.tenant_id,
+                snapshot_id=job.snapshot_id,
+                selection_digest=job.selection_digest,
+                state=ArchitectureViewJob.State.READY,
+            )
+            .order_by("-inserted_at", "-id")
+            .values("id", "result")
+            .first()
+        )
+        return previous
+
+    class Meta:
+        model = ArchitectureViewJob
+        fields = [
+            "id",
+            "snapshot",
+            "state",
+            "selection",
+            "selection_digest",
+            "result",
+            "latest_ready",
+            "failure_code",
+            "inserted_at",
+            "updated_at",
+        ]
         read_only_fields = fields
 
 

@@ -117,6 +117,14 @@ def validate_snapshot(snapshot) -> None:
                     or parent["region"] != resource["region"]
                 ):
                     raise EvidenceContractError("Unresolved resource placement")
+        for subnet in placement.get("subnets", []):
+            parent = resources.get(subnet)
+            if (
+                not parent
+                or parent["kind"] != "subnet"
+                or parent["region"] != resource["region"]
+            ):
+                raise EvidenceContractError("Unresolved resource subnet attachment")
 
     for edge in relationships.values():
         if edge["source"] not in resources or edge["target"] not in resources:

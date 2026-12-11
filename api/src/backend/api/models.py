@@ -847,6 +847,47 @@ class ArchitectureSnapshot(RowLevelSecurityProtectedModel):
         resource_name = "architecture-snapshots"
 
 
+class ArchitectureViewJob(RowLevelSecurityProtectedModel):
+    class State(models.TextChoices):
+        QUEUED = "queued"
+        RUNNING = "running"
+        READY = "ready"
+        FAILED = "failed"
+        CANCELLED = "cancelled"
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    inserted_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    snapshot = models.ForeignKey(
+        ArchitectureSnapshot, on_delete=models.CASCADE, related_name="view_jobs"
+    )
+    selection_digest = models.CharField(max_length=64)
+    selection = models.JSONField()
+    state = models.CharField(max_length=12, choices=State.choices, default=State.QUEUED)
+    result = models.JSONField(null=True)
+    failure_code = models.CharField(max_length=32, blank=True)
+
+    class Meta(RowLevelSecurityProtectedModel.Meta):
+        db_table = "architecture_view_jobs"
+        constraints = [
+            RowLevelSecurityConstraint("tenant_id", name="rls_architecture_view_jobs"),
+            models.UniqueConstraint(
+                fields=["tenant", "snapshot", "selection_digest"],
+                condition=models.Q(state__in=["queued", "running"]),
+                name="architecture_view_active_selection",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "snapshot", "selection_digest", "-inserted_at"],
+                name="architecture_view_selection",
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "architecture-view-jobs"
+
+
 class AttackPathsScan(RowLevelSecurityProtectedModel):
     class SinkBackendChoices(models.TextChoices):
         NEO4J = "neo4j", "Neo4j"

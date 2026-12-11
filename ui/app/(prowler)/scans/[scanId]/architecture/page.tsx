@@ -2,7 +2,9 @@ import { ArrowDownRight, Network } from "lucide-react";
 import Link from "next/link";
 
 import { getScanArchitectureEvidence } from "@/actions/architecture/evidence";
+import { readArchitectureView } from "@/actions/architecture/views";
 import { RelationshipDetails } from "@/components/architecture/relationship-details";
+import { WorkloadView } from "@/components/architecture/workload-view";
 import { Button, Card, CardContent, CardHeader } from "@/components/shadcn";
 import { ContentLayout } from "@/components/shadcn/content-layout";
 
@@ -31,9 +33,16 @@ export default async function ScanArchitecturePage({
   searchParams,
 }: {
   params: Promise<{ scanId: string }>;
-  searchParams: Promise<{ version?: string | string[] }>;
+  searchParams: Promise<{
+    version?: string | string[];
+    workload?: string | string[];
+    resource?: string | string[];
+    selectionPage?: string | string[];
+    viewJob?: string | string[];
+  }>;
 }) {
-  const [{ scanId }, { version }] = await Promise.all([params, searchParams]);
+  const [{ scanId }, { version, workload, resource, selectionPage, viewJob }] =
+    await Promise.all([params, searchParams]);
   const result = Array.isArray(version)
     ? null
     : await getScanArchitectureEvidence(scanId, version);
@@ -58,6 +67,10 @@ export default async function ScanArchitecturePage({
   }
 
   const { evidence, id, digest } = result;
+  const job =
+    typeof viewJob === "string"
+      ? await readArchitectureView(scanId, viewJob)
+      : null;
   const resources = new Map(
     evidence.resources.map((resource) => [resource.id, resource]),
   );
@@ -82,6 +95,14 @@ export default async function ScanArchitecturePage({
             <Link href="/scans">Back to scans</Link>
           </Button>
         </div>
+        <WorkloadView
+          snapshot={evidence}
+          version={id}
+          workload={typeof workload === "string" ? workload : undefined}
+          resource={typeof resource === "string" ? [resource] : resource}
+          page={typeof selectionPage === "string" ? selectionPage : undefined}
+          job={job}
+        />
         <Card variant="base" padding="lg">
           <CardHeader>Recorded relationships</CardHeader>
           <CardContent>

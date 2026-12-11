@@ -85,10 +85,10 @@ export function BreadcrumbNavigation({
 
     pathSegments.forEach((segment, index) => {
       currentPath += `/${segment}`;
-      // The scan ID scopes its evidence route and has no page of its own.
+      // The account and scan IDs scope architecture routes.
       if (
         index === 1 &&
-        pathSegments[0] === "scans" &&
+        (pathSegments[0] === "scans" || pathSegments[0] === "providers") &&
         pathSegments[2] === "architecture"
       )
         return;
