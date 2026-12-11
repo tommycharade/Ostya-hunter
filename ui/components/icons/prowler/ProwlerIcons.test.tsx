@@ -1,49 +1,27 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
-import { ProwlerBrand } from "./ProwlerIcons";
 
 describe("ProwlerBrand", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllEnvs();
+    vi.resetModules();
   });
 
-  it("should render the Local Server lockups outside Cloud", () => {
+  it.each([
+    { mode: "open source", cloudEnabled: "false" },
+    { mode: "cloud", cloudEnabled: "true" },
+  ])("renders the Ostya lockup in $mode mode", async ({ cloudEnabled }) => {
     // Given
-    vi.stubEnv("UI_CLOUD_ENABLED", "false");
+    vi.stubEnv("UI_CLOUD_ENABLED", cloudEnabled);
+    const { ProwlerBrand } = await import("./ProwlerIcons");
 
     // When
     render(<ProwlerBrand />);
 
     // Then
-    const logo = screen.getByRole("img", { name: "Prowler Local Server" });
-    const sources = Array.from(logo.querySelectorAll("img"), (image) =>
-      image.getAttribute("src"),
-    );
-
-    expect(sources).toEqual([
-      "/logos/prowler-local-server-light.svg",
-      "/logos/prowler-local-server-dark.svg",
-    ]);
-  });
-
-  it("should render the Prowler Cloud lockups in Cloud", () => {
-    // Given
-    vi.stubEnv("UI_CLOUD_ENABLED", "true");
-
-    // When
-    render(<ProwlerBrand />);
-
-    // Then
-    const logo = screen.getByRole("img", { name: "Prowler Cloud" });
-    const sources = Array.from(logo.querySelectorAll("img"), (image) =>
-      image.getAttribute("src"),
-    );
-
-    expect(sources).toEqual([
-      "/logos/prowler-cloud-light.svg",
-      "/logos/prowler-cloud-dark.svg",
-    ]);
+    const logo = screen.getByRole("img", { name: "Ostya" });
+    expect(within(logo).getByAltText("")).toHaveAttribute("src", "/ostya.svg");
+    expect(within(logo).getByText("Ostya")).toBeVisible();
   });
 });
