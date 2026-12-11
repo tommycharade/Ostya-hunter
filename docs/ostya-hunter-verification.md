@@ -1,8 +1,25 @@
 # Ostya-hunter story verification
 
-Review this record with the [backlog](ostya-hunter-user-stories.md) and [pilot procedure](ostya-hunter-pilot.md). The [foundation pull request](https://github.com/tommycharade/Ostya-hunter/pull/26) records the branded fork results. The [Architect pull request](https://github.com/tommycharade/Ostya-hunter/pull/27) records the current feature build, test commands and release gates. Both are draft pull requests.
+Read this record with the [story backlog](ostya-hunter-user-stories.md) and [pilot procedure](ostya-hunter-pilot.md). The merged pull requests record the foundation and Architect integration. [Foundation PR #26](https://github.com/tommycharade/Ostya-hunter/pull/26) · [Architect PR #27](https://github.com/tommycharade/Ostya-hunter/pull/27)
 
-| Story | Verification | Remaining acceptance evidence |
+## Current Verification Status
+
+As of 11 December 2026, **23 of 25 stories are complete**. The counts below come from the states of the assigned GitHub issues.
+
+| Milestone | Closed | Open |
+| --- | ---: | ---: |
+| [0 · Branded foundation](https://github.com/tommycharade/Ostya-hunter/milestone/1) | 4 | 0 |
+| [1 · AWS as-built architecture](https://github.com/tommycharade/Ostya-hunter/milestone/2) | 13 | 0 |
+| [2 · Editable design and pilot](https://github.com/tommycharade/Ostya-hunter/milestone/3) | 4 | 0 |
+| [3 · Broader coverage](https://github.com/tommycharade/Ostya-hunter/milestone/4) | 2 | 2 |
+
+- **Published build.** EC2 restored all three images from the v0.2.2 OCI archive and verified their digests. The build passed 34 architecture UI tests, 54 Architecture API tests, and the provider, scan, and branding smoke. The browser opened both saved AWS pilot revisions in ELK Layered, followed the pinned Prowler source, and exported all five connections from each revision. The source tree merged into the default branch matches the published release. [Ostya-hunter v0.2.2](https://github.com/tommycharade/Ostya-hunter/releases/tag/ostya-v0.2.2)
+- **Hosted model acceptance.** After the owner approved the US GPT-6 Luna route with default retention for approved redacted evidence, the published UI image passed an EC2 test against the named Bedrock project using the synthetic order-fulfilment pilot. The validated plan retained seven selected resources and five relationships. The route rejected unauthenticated and invalid requests before inference. [OH-014](https://github.com/tommycharade/Ostya-hunter/issues/14)
+- **Azure live acceptance.** The Azure collector and canvas passed synthetic Azure Resource Manager tests. An authorized subscription with a representative workload is needed to verify live resource relationships, finding links, partial coverage, and saved Azure design revisions. [OH-024](https://github.com/tommycharade/Ostya-hunter/issues/24) · [OH-025](https://github.com/tommycharade/Ostya-hunter/issues/25)
+
+## Earlier Verification
+
+| Story | Verification | Follow-up at that stage |
 | --- | --- | --- |
 | [OH-001](https://github.com/tommycharade/Ostya-hunter/issues/1) | Fork baseline, licensing and local install recorded. Branded images ran on EC2 and macOS and saved a fixture scan and finding. | Approve a release manifest and repeat its smoke and rollback checks. |
 | [OH-002](https://github.com/tommycharade/Ostya-hunter/issues/2) | Foundation browser review covered scan states, themes, narrow screens and keyboard use. The pilot preview passed the Designs breadcrumb and saved revision checks at 375, 768 and 1440 pixels. The Overview timestamp regression verifies matching UTC server and hydration output, followed by the user's local calendar date and time. Severity chart labels retain the UTC dates used for API aggregation. | Repeat the smoke flow against the published release images. |
@@ -63,10 +80,10 @@ The EC2 retest started an isolated installation from the published [Ostya-hunter
 | [OH-005](https://github.com/tommycharade/Ostya-hunter/issues/5) | Passed. Twelve API and browser paths included a live finding, the completed hosted view, a historical revision, report downloads and a live design stream. Owner and scoped reader could read them. A reader could not perform six writes. An unrelated provider scope and another tenant could not access the paths. Revocation closed the existing stream and reconnect restored the exact snapshot digest. |
 | [OH-012](https://github.com/tommycharade/Ostya-hunter/issues/12) | Passed. The approved workload selection kept the parallel audit queue in scope and retained both EventBridge targets. The saved selection contained seven workload resources and five relationships. Unrelated regional network inventory and execution roles were outside that explicit selection. |
 | [OH-013](https://github.com/tommycharade/Ostya-hunter/issues/13) | Passed. GPT-6 Luna generated a saved view from the live synthetic scan. A second request was cancelled before the genuine successful Bedrock response reached the worker. The job stayed cancelled after reconnect. The first result and its snapshot digest were preserved. |
-| [OH-014](https://github.com/tommycharade/Ostya-hunter/issues/14) | Synthetic model checks passed. The Northern Virginia Bedrock project and `openai.gpt-6-luna` both reported effective `default` retention. The model reported `aws_review`, `default` and `provider_data_share` as available modes. The owner kept production approval pending. Production projections stay outside this route pending approval. |
+| [OH-014](https://github.com/tommycharade/Ostya-hunter/issues/14) | Synthetic model checks passed. The Northern Virginia Bedrock project and `openai.gpt-6-luna` both reported effective `default` retention. The model reported `aws_review`, `default` and `provider_data_share` as available modes. Production approval was pending at the time of this release retest. |
 | [OH-019](https://github.com/tommycharade/Ostya-hunter/issues/19) | Passed. On the same images, the hosted design run added one proposed SQS review queue to a saved synthetic pilot revision and preserved the observed resources and prior revision. The live pilot saved four owner-approved confirmations with authorship, timestamp and source links. |
 | [OH-020](https://github.com/tommycharade/Ostya-hunter/issues/20) | Passed. An edited profile and later opt-out created new immutable revisions. Region conflicts were tied to the affected deployed resource, and an incompatible proposed Region was rejected. The owner approved Paris, serverless compute and explicit operator approval for replay. The saved principle remains in review in the design. |
-| [OH-021](https://github.com/tommycharade/Ostya-hunter/issues/21) | Passed for the controlled AWS pilot. The published images ran three live Prowler scans, a hosted view and cancellation, and the two-tenant access check. The pilot reopened both editable revisions and their shared source and rendered the canvas at desktop and mobile widths. The separate production model decision remains with OH-014. |
+| [OH-021](https://github.com/tommycharade/Ostya-hunter/issues/21) | Passed for the controlled AWS pilot. The published images ran three live Prowler scans, a hosted view and cancellation, and the two-tenant access check. The pilot reopened both editable revisions and their shared source and rendered the canvas at desktop and mobile widths. The production model decision was tracked in OH-014. |
 
 AWS independently corroborated the named-stage API Gateway route, the two enabled EventBridge targets, the enabled orders queue mapping and the dead-letter path. Signed orders returned HTTP 202, unsigned requests returned 403 and malformed requests returned 400. Duplicate signed submissions generated two events and two audit deliveries while retaining one DynamoDB claim. The intake's `PutEvents` condition and the consumer's conditional write are application confirmations. The independently checked service configuration supplies the five observed relationships. No dead-letter replay occurred during the pilot.
 
