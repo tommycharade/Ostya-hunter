@@ -10,9 +10,14 @@ from api.models import (
     ArchitectureObservation,
     ArchitectureProfile,
     ArchitectureViewJob,
+    Finding,
+    Provider,
     ProviderGroupMembership,
+    Resource,
     RoleProviderGroupRelationship,
+    Scan,
 )
+from architecture_evidence.assessments import attach_assessments
 from architecture_evidence.contract import EvidenceContractError
 from architecture_evidence.design_runs import (
     cancel_design_run,
@@ -88,6 +93,55 @@ def test_findings_bind_by_exact_region_and_resource_uid(
             "status": "FAIL",
             "severity": "critical",
         }
+    ]
+
+
+def test_azure_findings_bind_arm_ids_and_region_display_names(tenants_fixture):
+    tenant = tenants_fixture[0]
+    subscription = str(uuid4())
+    provider = Provider.objects.create(
+        tenant=tenant, provider="azure", uid=subscription
+    )
+    scan = Scan.objects.create(
+        tenant=tenant, provider=provider, trigger=Scan.TriggerChoices.MANUAL
+    )
+    group = f"/subscriptions/{subscription}/resourceGroups/Apps/providers/Microsoft.Web"
+    candidates = [
+        ("primary", "UK South", "uksouth"),
+        ("secondary", "UK West", "uksouth"),
+    ]
+    snapshot = {"source": {"cloud": "azure"}, "resources": []}
+    matches = []
+    for name, stored_region, graph_region in candidates:
+        native_id = f"{group}/sites/{name}"
+        resource = Resource.objects.create(
+            tenant=tenant,
+            provider=provider,
+            uid=native_id,
+            name=name,
+            region=stored_region,
+            service="app",
+            type="Microsoft.Web/sites",
+        )
+        finding = Finding.objects.create(
+            tenant=tenant,
+            scan=scan,
+            uid=name,
+            check_id="app_function_access_keys_configured",
+            check_metadata={"checktitle": "Function keys are configured"},
+            status="FAIL",
+            severity="medium",
+            impact="medium",
+        )
+        finding.add_resources([resource])
+        snapshot["resources"].append(
+            {"nativeId": native_id.lower(), "region": graph_region, "id": name}
+        )
+        matches.append(str(finding.pk))
+
+    assessments = attach_assessments(snapshot, scan)["assessments"]
+    assert [(row["resourceId"], row["findingId"]) for row in assessments] == [
+        ("primary", matches[0])
     ]
 
 

@@ -3,8 +3,8 @@
 from collections import defaultdict
 
 from api.models import ResourceFindingMapping
-from django.db.models import F
-from django.db.models.functions import Lower
+from django.db.models import F, TextField, Value
+from django.db.models.functions import Lower, Replace
 
 _LIMIT = 4000
 
@@ -26,7 +26,11 @@ def attach_assessments(snapshot, scan):
     )
     azure = snapshot["source"]["cloud"] == "azure"
     identity = Lower("resource__uid") if azure else F("resource__uid")
-    region = Lower("resource__region") if azure else F("resource__region")
+    region = (
+        Replace(Lower("resource__region"), Value(" "), output_field=TextField())
+        if azure
+        else F("resource__region")
+    )
     mapped = (
         scoped.annotate(architecture_uid=identity, architecture_region=region)
         .filter(
