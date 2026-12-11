@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 "use client";
 
 import { ChevronDownIcon, ExternalLink } from "lucide-react";
@@ -40,7 +41,7 @@ const describeRole = (integrationType?: IntegrationType) => {
   }
   return isCloud()
     ? "Open the AWS console to create a read-only IAM role that Prowler Cloud can assume. The stack comes with your External ID filled in."
-    : "Open the AWS console to create a read-only IAM role that Prowler can assume. Fill in the AWS account Prowler runs from; the External ID comes filled in.";
+    : "Open the AWS console to create a read-only IAM role that Ostya can assume. Fill in the AWS account Ostya runs from; the External ID comes filled in.";
 };
 
 /** One button creates the IAM role; the raw templates stay tucked away. */

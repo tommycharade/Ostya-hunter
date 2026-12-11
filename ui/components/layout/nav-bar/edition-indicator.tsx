@@ -1,6 +1,7 @@
+// Modified for Ostya-hunter. See NOTICE.
 import Link from "next/link";
 
-import { PREMIUM_PAGE_PATH } from "@/lib/premium";
+import { siteConfig } from "@/config/site";
 import { isCloud } from "@/lib/shared/env";
 
 export function EditionIndicator() {
@@ -8,19 +9,14 @@ export function EditionIndicator() {
 
   return (
     <Link
-      href={PREMIUM_PAGE_PATH}
+      href={siteConfig.repository}
       className="border-border-neutral-secondary hover:bg-bg-neutral-tertiary hidden items-center gap-2 rounded-full border px-3 py-1 text-xs transition-colors md:flex"
     >
       <span
         aria-hidden="true"
         className="bg-text-neutral-tertiary size-1.5 rounded-full"
       />
-      <span className="text-text-neutral-secondary">
-        Local Server · Open Source
-      </span>
-      <span className="text-text-success-primary font-medium">
-        Compare editions
-      </span>
+      <span className="text-text-neutral-secondary">Ostya · Open source</span>
     </Link>
   );
 }

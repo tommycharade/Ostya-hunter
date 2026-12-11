@@ -19,3 +19,7 @@ public/mockServiceWorker.js
 package-lock.json
 pnpm-lock.yaml
 yarn.lock
+
+# Imported first-party snapshot, verified through its own build.
+architect-canvas/upstream/
+architect-canvas/upstream.sha256

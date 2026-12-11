@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
@@ -181,7 +182,17 @@ const activeColumns = (
 const completedColumns = (
   rowActionOptions: ScanJobsRowActionOptions,
 ): ColumnDef<ScanProps>[] => [
-  accountColumn,
+  {
+    ...accountColumn,
+    cell: ({ row }) => (
+      <div className="flex flex-col items-start gap-2">
+        <AccountCell scan={row.original} />
+        <div className="sm:hidden">
+          <StatusBadge status={row.original.attributes.state} />
+        </div>
+      </div>
+    ),
+  },
   scanInfoColumn,
   resourcesColumn,
   durationColumn,

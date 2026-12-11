@@ -1,4 +1,7 @@
+// Modified for Ostya-hunter. See NOTICE.
 "use client";
+
+import { useRef } from "react";
 
 import type { ScanErrorDetails } from "@/actions/task/task.adapter";
 import { Button, Card, CardContent } from "@/components/shadcn";
@@ -38,6 +41,8 @@ export function ScanErrorDetailsModal({
   onOpenChange,
   state,
 }: ScanErrorDetailsModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+
   return (
     <Modal
       open={open}
@@ -45,6 +50,12 @@ export function ScanErrorDetailsModal({
       title="Scan Error Details"
       description="Failure details returned by the scan task."
       size="2xl"
+      scrollable
+      ref={dialogRef}
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        dialogRef.current?.focus();
+      }}
     >
       {state.kind === "loading" && <LoadingView />}
       {state.kind === "error" && <ErrorView message={state.message} />}

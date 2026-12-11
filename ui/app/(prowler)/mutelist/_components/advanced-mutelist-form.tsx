@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 "use client";
 
 import { Trash2 } from "lucide-react";
@@ -19,7 +20,6 @@ import {
 } from "@/components/shadcn";
 import { CustomLink } from "@/components/shadcn/custom/custom-link";
 import { Modal } from "@/components/shadcn/modal";
-import { fontMono } from "@/config/fonts";
 import { cn } from "@/lib/utils";
 import {
   convertToYaml,
@@ -254,7 +254,7 @@ export function AdvancedMutelistForm() {
                   rows={20}
                   aria-invalid={isConfigInvalid}
                   className={cn(
-                    fontMono.className,
+                    "font-mono",
                     "min-h-[400px] text-sm",
                     isConfigInvalid &&
                       "border-border-error focus:border-border-error focus:ring-border-error",

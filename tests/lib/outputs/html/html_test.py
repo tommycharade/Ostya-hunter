@@ -1,3 +1,4 @@
+# Modified for Ostya-hunter. See NOTICE.
 import re
 import sys
 from io import StringIO
@@ -458,16 +459,19 @@ def get_aws_html_header(args: list) -> str:
 
         .float-left {{ float: left !important; max-width: 100%; }}
     </style>
-    <title>Prowler - The Handy Cloud Security Tool</title>
+    <title>Ostya · Scan report</title>
     </head>
     <body>
     <div class="container-fluid">
         <div class="row mt-3">
         <div class="col-md-4">
-            <a href="https://github.com/prowler-cloud/prowler/"><img class="float-left card-img-left mt-4 mr-4 ml-4"
-                        src=https://raw.githubusercontent.com/prowler-cloud/prowler/dc7d2d5aeb92fdf12e8604f42ef6472cd3e8e889/docs/img/prowler-logo-black.png
-                        alt="prowler-logo"
-                        style="width: 15rem; height:auto;"/></a>
+            <div class="d-flex align-items-center mt-4 mb-3" aria-label="Ostya">
+                <svg aria-hidden="true" width="40" height="40" viewBox="0 0 40 40">
+                    <rect width="40" height="40" rx="11" fill="#7560cf"/>
+                    <path d="m20 7 13 7-13 8L7 14l13-7Zm-13 13 13 8 13-8v6l-13 8-13-8v-6Z" fill="white"/>
+                </svg>
+                <strong class="ml-2" style="color:#283246;font-size:1.5rem">Ostya</strong>
+            </div>
             <div class="card">
             <div class="card-header">
                 Report Information

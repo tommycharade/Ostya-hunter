@@ -1,0 +1,8 @@
+{
+  "repository": "https://github.com/prowler-cloud/prowler",
+  "branch": "master",
+  "revision": "2e42daa0630de99484446f3bd437c8a4da3f7d4d",
+  "scannerVersion": "5.55.0",
+  "sourceReviewRevision": "2e42daa0630de99484446f3bd437c8a4da3f7d4d",
+  "architectDesignReference": "ostya-architect@776af99feabdae3dc6fe3e4b444d0940279fb266"
+}

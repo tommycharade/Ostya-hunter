@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 import {
   Bell,
   Bot,
@@ -23,6 +24,7 @@ import {
 } from "lucide-react";
 
 import { LighthouseIcon } from "@/components/icons/Icons";
+import { siteConfig } from "@/config/site";
 import { isCloud } from "@/lib/shared/env";
 import { CLOUD_UPGRADE_FEATURE } from "@/types/cloud-upgrade";
 import type { RolePermissionAttributes } from "@/types/users";
@@ -163,6 +165,13 @@ export function getNavigationConfig({
           label: "Overview",
           icon: SquareChartGantt,
           active: pathname === "/",
+        },
+        {
+          kind: NAVIGATION_ITEM_KIND.LINK,
+          href: "/workloads",
+          label: "Workloads",
+          icon: Layers,
+          active: isRouteActive(pathname, "/workloads"),
         },
         // Right below Overview: it is the overview of the AI estate.
         ...(isCloudEnvironment
@@ -373,7 +382,7 @@ export function getNavigationConfig({
       items: [
         {
           kind: NAVIGATION_ITEM_KIND.LINK,
-          href: "https://docs.prowler.com/",
+          href: siteConfig.documentation,
           label: "Documentation",
           icon: FileText,
           target: "_blank",
@@ -391,10 +400,8 @@ export function getNavigationConfig({
           : []),
         {
           kind: NAVIGATION_ITEM_KIND.LINK,
-          href: isCloudEnvironment
-            ? "https://customer.support.prowler.com/servicedesk/customer/portal/9/create/102"
-            : "https://github.com/prowler-cloud/prowler/issues",
-          label: isCloudEnvironment ? "Support Desk" : "Community Support",
+          href: siteConfig.support,
+          label: "Support",
           icon: MessageCircleQuestion,
           target: "_blank",
         },

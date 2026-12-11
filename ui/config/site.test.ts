@@ -6,25 +6,18 @@ describe("siteConfig", () => {
     vi.resetModules();
   });
 
-  it("names the open-source application Prowler Local Server", async () => {
+  it.each([
+    { mode: "open source", cloudEnabled: "false" },
+    { mode: "cloud", cloudEnabled: "true" },
+  ])("names the $mode application Ostya", async ({ cloudEnabled }) => {
     // Given
-    vi.stubEnv("UI_CLOUD_ENABLED", "false");
+    vi.stubEnv("UI_CLOUD_ENABLED", cloudEnabled);
 
     // When
     const { siteConfig } = await import("./site");
 
     // Then
-    expect(siteConfig.name).toBe("Prowler Local Server");
-  });
-
-  it("keeps the Prowler Cloud name in Cloud", async () => {
-    // Given
-    vi.stubEnv("UI_CLOUD_ENABLED", "true");
-
-    // When
-    const { siteConfig } = await import("./site");
-
-    // Then
-    expect(siteConfig.name).toBe("Prowler Cloud");
+    expect(siteConfig.name).toBe("Ostya");
+    expect(siteConfig.icon).toBe("/ostya.svg");
   });
 });

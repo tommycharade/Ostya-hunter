@@ -48,6 +48,7 @@ CELERY_BROKER_URL = _build_celery_broker_url(
     VALKEY_DB,
 )
 CELERY_RESULT_BACKEND = "django-db"
+CELERY_BEAT_SCHEDULER = "config.celery_scheduler:OstyaDatabaseScheduler"
 CELERY_TASK_TRACK_STARTED = True
 
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True

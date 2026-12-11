@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 "use client";
 
 import { useEffect } from "react";
@@ -69,7 +70,7 @@ export function InviteTeammateForm({
         <p className="text-text-neutral-secondary text-sm">
           Invite someone from your team who can access the{" "}
           {getProviderDisplayName(providerType)} account. They will join this
-          Prowler tenant and can connect it themselves.
+          Ostya workspace and can connect it themselves.
         </p>
 
         <WizardInputField

@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
@@ -30,7 +31,6 @@ import type { ScanScheduleCapability } from "@/types/schedules";
 import { CliImportBanner } from "./cli-import-banner";
 import { ImportFindingsModal } from "./import-findings-modal";
 import { LaunchScanModal } from "./launch-scan-modal";
-import { PremiumNudgeBanner } from "./premium-nudge-banner";
 import { ScansFilterBar } from "./scans-filter-bar";
 import { ScansProvidersEmptyState } from "./scans-providers-empty-state";
 import { useScansFilters } from "./use-scans-filters";
@@ -132,17 +132,7 @@ export function ScansPageShell({
         />
       </div>
 
-      {isCloudEnvironment ? (
-        <CliImportBanner />
-      ) : (
-        <PremiumNudgeBanner
-          nudgeId="cli-import"
-          feature={CLOUD_UPGRADE_FEATURE.CLI_IMPORT}
-        >
-          Already use the Prowler CLI? Push results with{" "}
-          <code className="font-mono">--push-to-cloud</code>.
-        </PremiumNudgeBanner>
-      )}
+      {isCloudEnvironment && <CliImportBanner />}
 
       <Tabs
         value={filters.activeTab}

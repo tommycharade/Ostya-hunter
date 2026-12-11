@@ -17,20 +17,10 @@ const getTodayISO = () => {
   return today.toISOString().split("T")[0];
 };
 
-const getMonthName = (dateStr: string) => {
-  const date = new Date(dateStr);
-  return date.toLocaleDateString("en-US", { month: "short" });
-};
-
-const getDayNumber = (dateStr: string) => {
-  const date = new Date(dateStr);
-  return date.getDate();
-};
-
-const getMonthFromDate = (dateStr: string) => {
-  const date = new Date(dateStr);
-  return date.getMonth();
-};
+const utcMonthFormatter = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  timeZone: "UTC",
+});
 
 export const CustomXAxisTickWithToday = Object.assign(
   function CustomXAxisTickWithToday(
@@ -41,13 +31,16 @@ export const CustomXAxisTickWithToday = Object.assign(
     const todayISO = getTodayISO();
     const isToday = dateStr === todayISO;
 
-    const dayNumber = getDayNumber(dateStr);
-    const currentMonth = getMonthFromDate(dateStr);
+    const date = new Date(dateStr);
+    const dayNumber = date.getUTCDate();
+    const currentMonth = date.getUTCMonth();
 
     // Show month name if it's the first tick or if the month changed from previous tick
     const isFirstTick = index === 0;
     const previousDate = index > 0 && data[index - 1]?.date;
-    const previousMonth = previousDate ? getMonthFromDate(previousDate) : -1;
+    const previousMonth = previousDate
+      ? new Date(previousDate).getUTCMonth()
+      : -1;
     const monthChanged = currentMonth !== previousMonth;
     const showMonth = isFirstTick || monthChanged;
 
@@ -71,7 +64,7 @@ export const CustomXAxisTickWithToday = Object.assign(
             fill="var(--color-text-neutral-tertiary)"
             fontSize={MONTH_FONT_SIZE}
           >
-            {getMonthName(dateStr)}
+            {utcMonthFormatter.format(date)}
           </text>
         )}
         {isToday && (

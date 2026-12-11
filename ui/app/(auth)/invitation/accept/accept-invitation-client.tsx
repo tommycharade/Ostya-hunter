@@ -1,5 +1,7 @@
 "use client";
 
+// Modified for Ostya-hunter. See NOTICE.
+
 import { Mail, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -13,6 +15,7 @@ import {
 import { AuthBrand } from "@/components/auth/oss/auth-brand";
 import { Button } from "@/components/shadcn";
 import { Spinner } from "@/components/shadcn/spinner/spinner";
+import { siteConfig } from "@/config/site";
 
 type AcceptState =
   | { kind: "no-token" }
@@ -130,8 +133,8 @@ export function AcceptInvitationClient({
                 You&apos;ve Been Invited
               </h1>
               <p className="text-text-neutral-tertiary mt-2">
-                You&apos;ve been invited to join a tenant on Prowler. How would
-                you like to continue?
+                You&apos;ve been invited to join a tenant on {siteConfig.name}.
+                How would you like to continue?
               </p>
             </div>
             <div className="flex w-full flex-col gap-3">

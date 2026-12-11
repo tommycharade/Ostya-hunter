@@ -1,3 +1,4 @@
+/* Modified for Ostya-hunter. See NOTICE. */
 @import "tailwindcss";
 @plugin "tailwindcss-animate";
 @plugin "@tailwindcss/typography";
@@ -70,19 +71,17 @@
   }
 }
 
-/* Fonts are provided by next/font as CSS variables on <html>; `inline` avoids
- * emitting a circular --font-sans: var(--font-sans) declaration on :root. */
 @theme inline {
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-mono);
+  --font-sans: var(--font-ostya-sans), system-ui, sans-serif;
 }
 
 /* ===== LIGHT THEME (ROOT) ===== */
 :root {
   /* Button Colors */
-  --bg-button-primary: var(--color-emerald-300);
-  --bg-button-primary-hover: var(--color-teal-200);
-  --bg-button-primary-press: var(--color-emerald-400);
+  --bg-button-primary: #6852bc;
+  --text-button-primary: #fff;
+  --bg-button-primary-hover: #5944a8;
+  --bg-button-primary-press: #4e389f;
   --bg-button-secondary: var(--color-slate-950);
   --bg-button-secondary-press: var(--color-slate-800);
   --bg-button-tertiary: var(--color-blue-600);
@@ -102,13 +101,13 @@
   --bg-input-primary: var(--color-white);
   --border-input-primary: var(--color-slate-400);
   --border-input-primary-press: var(--color-slate-700);
-  --border-input-primary-pressed: #a7f3d0;
+  --border-input-primary-pressed: #8974db;
   --border-input-primary-fill: var(--color-slate-500);
 
   /* Text Colors */
-  --text-neutral-primary: var(--color-slate-950);
+  --text-neutral-primary: #283246;
   --text-neutral-secondary: var(--color-zinc-800);
-  --text-neutral-tertiary: var(--color-zinc-500);
+  --text-neutral-tertiary: #657084;
   --text-error-primary: var(--color-red-600);
   --text-warning-primary: var(--color-orange-500);
   --text-success-primary: var(--color-green-600);
@@ -116,15 +115,15 @@
   /* Border Colors */
   --border-error-primary: var(--color-red-500);
   --border-neutral-primary: var(--color-neutral-200);
-  --border-neutral-secondary: var(--color-slate-200);
+  --border-neutral-secondary: #e7e9f0;
   --border-neutral-tertiary: var(--color-slate-300);
   --border-tag-primary: var(--color-gray-400);
   --border-data-emphasis: rgba(0, 0, 0, 0.1);
 
   /* Background Colors */
-  --bg-neutral-primary: #fdfdfd;
+  --bg-neutral-primary: #f8f9fc;
   --bg-neutral-secondary: var(--color-white);
-  --bg-neutral-tertiary: #fbfdfd;
+  --bg-neutral-tertiary: #f6f7fa;
   --bg-tag-primary: var(--color-slate-50);
   --bg-pass-primary: var(--color-emerald-400);
   --bg-pass-secondary: var(--color-emerald-50);
@@ -159,25 +158,25 @@
   /* App sidebar */
   --bg-sidebar-active: rgba(255, 255, 255, 0.78);
   --bg-sidebar-hover: rgba(255, 255, 255, 0.55);
-  --bg-sidebar-subitem-active: rgba(16, 185, 129, 0.1);
+  --bg-sidebar-subitem-active: rgba(117, 96, 207, 0.1);
   --bg-sidebar-toggle: rgba(255, 255, 255, 0.4);
   --border-sidebar-active: rgba(15, 23, 42, 0.09);
   --border-sidebar-hover: rgba(15, 23, 42, 0.06);
   --border-sidebar-guide: rgba(15, 23, 42, 0.12);
   --border-sidebar-toggle: rgba(15, 23, 42, 0.08);
-  --sidebar-active-bar: var(--color-emerald-400);
-  --sidebar-active-icon: var(--color-emerald-600);
+  --sidebar-active-bar: var(--bg-button-primary);
+  --sidebar-active-icon: #6852bc;
   --shadow-sidebar-active: 0 8px 24px rgba(15, 23, 42, 0.06);
   --gradient-sidebar-halo: radial-gradient(
     circle,
-    rgba(46, 229, 155, 0.14) 0%,
-    rgba(98, 223, 240, 0.06) 42%,
+    rgba(117, 96, 207, 0.14) 0%,
+    rgba(184, 165, 253, 0.06) 42%,
     transparent 72%
   );
 
   /* Lighthouse AI */
-  --gradient-lighthouse-from: #2ee59b;
-  --gradient-lighthouse-to: #62dff0;
+  --gradient-lighthouse-from: #bcabff;
+  --gradient-lighthouse-to: #e8ddff;
   --gradient-lighthouse: linear-gradient(
     96deg,
     var(--gradient-lighthouse-from) 3.55%,
@@ -185,17 +184,17 @@
   );
   --gradient-lighthouse-soft: linear-gradient(
     96deg,
-    rgba(46, 229, 155, 0.12),
-    rgba(98, 223, 240, 0.12)
+    rgba(117, 96, 207, 0.12),
+    rgba(184, 165, 253, 0.12)
   );
-  --text-lighthouse: var(--color-emerald-600);
-  --border-lighthouse: rgba(5, 150, 105, 0.45);
+  --text-lighthouse: #6852bc;
+  --border-lighthouse: rgba(117, 96, 207, 0.45);
 
   /* Cloud feature badge */
   --gradient-feature-cloud: linear-gradient(
     112deg,
-    rgb(46, 229, 155) 3.5%,
-    rgb(98, 223, 240) 98.8%
+    #e7dfff 3.5%,
+    #f0edf9 98.8%
   );
   --bg-feature-new: var(--color-emerald-500);
   --text-feature-new: var(--color-white);
@@ -207,9 +206,10 @@
  */
 .dark {
   /* Button Colors */
-  --bg-button-primary: var(--color-emerald-300);
-  --bg-button-primary-hover: var(--color-teal-200);
-  --bg-button-primary-press: var(--color-emerald-400);
+  --bg-button-primary: #bcabff;
+  --text-button-primary: #241848;
+  --bg-button-primary-hover: #cebeff;
+  --bg-button-primary-press: #a58feb;
   --bg-button-secondary: var(--color-white);
   --bg-button-secondary-press: var(--color-emerald-100);
   --bg-button-tertiary: var(--color-blue-300);
@@ -225,7 +225,7 @@
   --bg-input-primary: #111111;
   --border-input-primary: var(--color-zinc-700);
   --border-input-primary-press: var(--color-zinc-500);
-  --border-input-primary-pressed: #a7f3d0;
+  --border-input-primary-pressed: #bcabff;
   --border-input-primary-fill: var(--color-zinc-200);
 
   /* Text Colors */
@@ -282,25 +282,25 @@
   /* App sidebar */
   --bg-sidebar-active: rgba(255, 255, 255, 0.06);
   --bg-sidebar-hover: rgba(255, 255, 255, 0.045);
-  --bg-sidebar-subitem-active: rgba(46, 229, 155, 0.09);
+  --bg-sidebar-subitem-active: rgba(188, 171, 255, 0.09);
   --bg-sidebar-toggle: rgba(255, 255, 255, 0.025);
   --border-sidebar-active: rgba(255, 255, 255, 0.11);
   --border-sidebar-hover: rgba(255, 255, 255, 0.07);
   --border-sidebar-guide: rgba(255, 255, 255, 0.1);
   --border-sidebar-toggle: rgba(255, 255, 255, 0.08);
-  --sidebar-active-bar: var(--color-emerald-300);
-  --sidebar-active-icon: var(--color-emerald-300);
+  --sidebar-active-bar: var(--bg-button-primary);
+  --sidebar-active-icon: #bcabff;
   --shadow-sidebar-active: 0 10px 28px rgba(0, 0, 0, 0.22);
   --gradient-sidebar-halo: radial-gradient(
     circle,
-    rgba(46, 229, 155, 0.16) 0%,
-    rgba(98, 223, 240, 0.07) 40%,
+    rgba(117, 96, 207, 0.16) 0%,
+    rgba(184, 165, 253, 0.07) 40%,
     transparent 72%
   );
 
-  /* Lighthouse AI — the design's exact accent (#6ee7b7 on dark) */
-  --text-lighthouse: #6ee7b7;
-  --border-lighthouse: rgba(46, 229, 155, 0.45);
+  /* Lighthouse AI accent */
+  --text-lighthouse: #cebeff;
+  --border-lighthouse: rgba(184, 165, 253, 0.45);
 }
 
 /* ===== TAILWIND THEME MAPPINGS ===== */
@@ -321,6 +321,7 @@
 
   /* Button Colors */
   --color-button-primary: var(--bg-button-primary);
+  --color-button-primary-foreground: var(--text-button-primary);
   --color-button-primary-hover: var(--bg-button-primary-hover);
   --color-button-primary-press: var(--bg-button-primary-press);
   --color-button-secondary: var(--bg-button-secondary);

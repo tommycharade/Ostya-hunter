@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -75,7 +76,7 @@ describe("AppSidebarContent", () => {
     vi.unstubAllEnvs();
   });
 
-  it("shares the brand, Launch Scan action and Local Server Cloud affordances", async () => {
+  it("shares the Ostya brand and Launch Scan action", async () => {
     // Given
     vi.stubEnv("UI_CLOUD_ENABLED", "false");
     vi.stubEnv("NEXT_PUBLIC_PROWLER_RELEASE_VERSION", "5.8.0");
@@ -85,7 +86,7 @@ describe("AppSidebarContent", () => {
     render(<AppSidebarContent />);
 
     // Then
-    const homeLink = screen.getByRole("link", { name: "Prowler home" });
+    const homeLink = screen.getByRole("link", { name: "Ostya home" });
     expect(homeLink).toBeVisible();
     expect(screen.getByRole("link", { name: "Launch Scan" })).toHaveAttribute(
       "href",
@@ -100,9 +101,10 @@ describe("AppSidebarContent", () => {
       CLOUD_UPGRADE_SURFACE.SIDEBAR,
     );
     expect(screen.getAllByText("Premium").length).toBeGreaterThan(0);
-    expect(
-      screen.getByRole("link", { name: /Compare editions/ }),
-    ).toHaveAttribute("href", "/premium");
+    expect(screen.getByRole("link", { name: "Support" })).toHaveAttribute(
+      "href",
+      "https://github.com/tommycharade/Ostya-hunter/issues",
+    );
   });
 
   it("shows Registry navigation when the server marked this request eligible", () => {
@@ -180,9 +182,10 @@ describe("AppSidebarContent", () => {
 
     // Then
     expect(screen.getByTestId("lighthouse-chat-sidebar")).toBeVisible();
-    expect(
-      screen.getByRole("link", { name: "Service status" }),
-    ).toHaveAttribute("href", "https://status.prowler.com");
+    expect(screen.getByRole("link", { name: "Ostya support" })).toHaveAttribute(
+      "href",
+      "https://github.com/tommycharade/Ostya-hunter/issues",
+    );
     expect(
       screen.queryByText("All systems operational"),
     ).not.toBeInTheDocument();

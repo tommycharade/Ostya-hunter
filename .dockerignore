@@ -1,0 +1,7 @@
+.git
+_data
+.env.ostya.local
+**/.venv
+**/node_modules
+**/.next
+**/__pycache__

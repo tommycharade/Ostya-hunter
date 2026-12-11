@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -308,24 +309,18 @@ describe("ScansPageShell", () => {
     );
   });
 
-  it("shows a dismissible push-to-cloud nudge outside Cloud", async () => {
-    // Given
+  it("keeps the self-hosted scan page free of the Prowler Cloud promotion", () => {
     vi.stubEnv("UI_CLOUD_ENABLED", "false");
-    localStorage.clear();
     render(
       <ScansPageShell providers={providers} hasManageScansPermission>
         <div>Scans table</div>
       </ScansPageShell>,
     );
-    expect(screen.getByText(/Already use the Prowler CLI/)).toBeVisible();
 
-    // When
-    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-
-    // Then
     expect(
-      screen.queryByText(/Already use the Prowler CLI/),
+      screen.queryByText("--push-to-cloud", { exact: true }),
     ).not.toBeInTheDocument();
+    expect(screen.getByText("Scans table")).toBeVisible();
   });
 
   it("keeps launch scan, import findings, and mutelist with tabs", () => {

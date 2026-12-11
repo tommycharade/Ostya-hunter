@@ -1,3 +1,4 @@
+# Modified for Ostya-hunter. See NOTICE.
 from datetime import timedelta
 
 from config.custom_logging import LOGGING  # noqa
@@ -138,7 +139,7 @@ SPECTACULAR_SETTINGS = {
     "POSTPROCESSING_HOOKS": [
         "api.schema_hooks.attach_task_202_examples",
     ],
-    "TITLE": "API Reference - Prowler",
+    "TITLE": "Ostya API reference",
 }
 
 WSGI_APPLICATION = "config.wsgi.application"

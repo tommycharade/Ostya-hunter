@@ -1,3 +1,4 @@
+# Modified for Ostya-hunter. See NOTICE.
 # Swap
 [._]*.s[a-v][a-z]
 [._]*.sw[a-p]
@@ -177,3 +178,6 @@ docker-compose.override.yml
 docker-compose-dev.override.yml
 # Local Pi runtime state
 .atl/
+
+# Ostya local runtime overrides
+.env.ostya.local

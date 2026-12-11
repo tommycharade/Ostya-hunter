@@ -1,0 +1,154 @@
+name: Ostya foundation
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the tested images from the default branch to GHCR
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  sdk-checks:
+    if: github.repository == 'tommycharade/Ostya-hunter'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-python-uv
+        with:
+          python-version: '3.12.16'
+          install-dependencies: 'false'
+      - run: uv run --locked pytest -q tests/lib/outputs/html/html_test.py
+      - run: scripts/ostya/sync-architecture-contract --check
+
+  ui-checks:
+    if: github.repository == 'tommycharade/Ostya-hunter'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: ui/.nvmrc
+      - run: corepack enable && corepack install && pnpm install --frozen-lockfile
+      - run: pnpm run typecheck && pnpm run lint:check
+      - run: >-
+          pnpm exec vitest run --project unit components/auth/oss
+          components/layout/app-sidebar components/scans alerts/confirm
+          alerts/unsubscribe lib/external-urls.test.ts lib/invitations/accept-link.test.ts
+          lib/architecture actions/architecture
+          components/shadcn/entities/date-with-time.test.tsx lib/date-utils.test.ts
+          components/invitations/invitation-details.test.tsx
+      - run: TZ=America/Los_Angeles pnpm exec vitest run --project unit components/graphs/line-chart.test.tsx
+
+  stack:
+    needs: [sdk-checks, ui-checks]
+    if: github.repository == 'tommycharade/Ostya-hunter'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      packages: write
+    env:
+      COMPOSE_PROJECT_NAME: ostya-hunter-ci
+      OSTYA_VERSION: ${{ github.sha }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - name: Configure the isolated smoke stack
+        shell: bash
+        run: |
+          {
+            printf 'OSTYA_RUNTIME_ENV_FILE=%s/ostya-runtime.env\n' "$RUNNER_TEMP"
+            printf 'OSTYA_DATA_DIR=%s/ostya-data\n' "$RUNNER_TEMP"
+          } >> "$GITHUB_ENV"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver: docker
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: ui/.nvmrc
+      - name: Install the browser used by the stack smoke
+        working-directory: ui
+        run: |
+          corepack enable && corepack install && pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+      - run: |
+          scripts/ostya/stack init
+          scripts/ostya/stack build
+          scripts/ostya/stack up
+      - name: Verify architecture API against PostgreSQL
+        shell: bash
+        run: |
+          scripts/ostya/stack exec -T -e DJANGO_SETTINGS_MODULE=config.django.testing api sh -eu <<'OSTYA_TESTS'
+            export POSTGRES_USER="$POSTGRES_ADMIN_USER"
+            export POSTGRES_PASSWORD="$POSTGRES_ADMIN_PASSWORD"
+            unset DJANGO_TOKEN_SIGNING_KEY DJANGO_TOKEN_VERIFYING_KEY
+            uv run --no-sync python -m pytest -q architecture_evidence/tests api/tests/test_architecture_snapshots.py --tb=short
+          OSTYA_TESTS
+      - name: Verify provider onboarding and fixture scan
+        run: scripts/ostya/smoke
+      - name: Verify the fixture in the branded UI
+        working-directory: ui
+        run: pnpm exec playwright test --config=playwright.ostya.config.ts
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_name == github.event.repository.default_branch
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish tested image digests
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_name == github.event.repository.default_branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          images=()
+          for component in api ui mcp; do
+            remote="ghcr.io/${GITHUB_REPOSITORY,,}-${component}"
+            tag="${remote}:sha-${GITHUB_SHA}"
+            docker tag "ostya-hunter-${component}:local" "$tag"
+            docker push "$tag"
+            digest=$(docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' | jq -er '.digest')
+            docker pull "${remote}@${digest}"
+            images+=("${remote}@${digest}")
+          done
+          scripts/ostya/image-manifest ostya-release.json "${images[@]}"
+          cat ostya-release.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain release manifest
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_name == github.event.repository.default_branch
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ostya-release-${{ github.sha }}
+          path: ostya-release.json
+          if-no-files-found: error
+      - name: Show service logs on failure
+        if: failure()
+        run: scripts/ostya/stack logs --tail=80 api ui worker worker-beat
+      - name: Stop smoke stack
+        if: always()
+        run: scripts/ostya/stack down --volumes

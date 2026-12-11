@@ -1,7 +1,9 @@
+// Modified for Ostya-hunter. See NOTICE.
 import Link from "next/link";
 
 import { AuthLayout } from "@/components/auth/oss/auth-layout";
 import { Button } from "@/components/shadcn";
+import { siteConfig } from "@/config/site";
 
 import { unsubscribeAlertRecipient } from "./unsubscribe-alert-recipient";
 
@@ -32,7 +34,7 @@ export default async function AlertsUnsubscribePage({
           {result.message}
         </p>
         <Button variant="outline" className="w-full" asChild>
-          <Link href="/">Continue to Prowler</Link>
+          <Link href="/">Continue to {siteConfig.name}</Link>
         </Button>
       </div>
     </AuthLayout>

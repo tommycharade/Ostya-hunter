@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -144,7 +145,7 @@ export function AwsRoleConnectForm({
             />
             {detectedAccountId && !locked && (
               <p className="text-text-success-primary text-xs">
-                Account {detectedAccountId} will be added to Prowler.
+                Account {detectedAccountId} will be added to Ostya.
               </p>
             )}
           </div>

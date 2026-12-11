@@ -1,0 +1,36 @@
+html,
+body,
+#root {
+  min-width: 0;
+}
+
+body {
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+#root {
+  height: 100%;
+  display: flex;
+}
+
+#root > .architecture-panel {
+  width: 100%;
+}
+
+.canvas-message {
+  padding: 16px;
+}
+
+@media (max-width: 760px) {
+  .compact-architecture .diagram-canvas .canvas-top-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .compact-architecture .diagram-canvas .canvas-display-controls {
+    width: 100%;
+    min-width: 0;
+  }
+}

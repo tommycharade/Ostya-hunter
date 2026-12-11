@@ -1,14 +1,9 @@
-import { Fira_Code as FontMono, Inter as FontSans } from "next/font/google";
+// Modified for Ostya-hunter. See NOTICE.
+import localFont from "next/font/local";
 
-export const fontSans = FontSans({
-  subsets: ["latin"],
-  variable: "--font-sans",
-  preload: false,
+export const fontSans = localFont({
+  src: "./fonts/plus-jakarta-sans-latin-wght-normal.woff2",
+  variable: "--font-ostya-sans",
+  weight: "200 800",
   display: "swap",
-});
-
-export const fontMono = FontMono({
-  subsets: ["latin"],
-  variable: "--font-mono",
-  preload: false,
 });

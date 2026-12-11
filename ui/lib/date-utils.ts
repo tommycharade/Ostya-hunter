@@ -1,3 +1,4 @@
+import { tz } from "@date-fns/tz";
 import { format, formatDistanceToNow, parseISO } from "date-fns";
 
 /**
@@ -36,6 +37,33 @@ export function formatLocalDate(
   }
 }
 
+export function getLocalTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+}
+
+function formatTimeWithZone(date: Date, timeZone: string): string {
+  const zone = timeZone.split("/").pop()?.substring(0, 3).toUpperCase() || "";
+  return [format(date, "h:mma"), zone].join(" ").trim();
+}
+
+/** Render the table timestamp in an explicit time zone, including local ISO dates. */
+export function formatTimestampInTimeZone(
+  value: string | null,
+  timeZone: string,
+) {
+  if (!value) return undefined;
+  try {
+    const date = parseISO(value, { in: tz(timeZone) });
+    if (isNaN(date.getTime())) return undefined;
+    return {
+      date: format(date, "MMM dd, yyyy"),
+      time: formatTimeWithZone(date, timeZone),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 /** Local time with the browser's short zone label (e.g. "12:00AM MAD"), as shown by DateWithTime. */
 export function formatLocalTimeWithZone(
   value: string | null | undefined,
@@ -44,14 +72,7 @@ export function formatLocalTimeWithZone(
   try {
     const date = parseISO(value);
     if (isNaN(date.getTime())) return undefined;
-    const zone =
-      Intl.DateTimeFormat()
-        .resolvedOptions()
-        .timeZone.split("/")
-        .pop()
-        ?.substring(0, 3)
-        .toUpperCase() || "";
-    return `${format(date, "h:mma")} ${zone}`.trim();
+    return formatTimeWithZone(date, getLocalTimeZone());
   } catch {
     return undefined;
   }

@@ -1,4 +1,8 @@
 from allauth.socialaccount.providers.saml.views import ACSView, MetadataView, SLSView
+from api.v1.architecture_designs import (
+    ArchitectureDesignViewSet,
+    ArchitectureProfileViewSet,
+)
 from api.v1.views import (
     AttackPathsScanViewSet,
     ComplianceOverviewViewSet,
@@ -74,6 +78,14 @@ router.register(r"tenants", TenantViewSet, basename="tenant")
 router.register(r"providers", ProviderViewSet, basename="provider")
 router.register(r"provider-groups", ProviderGroupViewSet, basename="providergroup")
 router.register(r"scans", ScanViewSet, basename="scan")
+router.register(
+    r"architecture-designs", ArchitectureDesignViewSet, basename="architecture-design"
+)
+router.register(
+    r"architecture-profiles",
+    ArchitectureProfileViewSet,
+    basename="architecture-profile",
+)
 router.register(
     r"attack-paths-scans", AttackPathsScanViewSet, basename="attack-paths-scans"
 )

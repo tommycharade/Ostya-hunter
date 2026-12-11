@@ -1,28 +1,42 @@
-# Production Docker Compose configuration
-# Uses pre-built images from Docker Hub (prowlercloud/*)
+# Modified for Ostya-hunter. See NOTICE.
+# Ostya-hunter source builds. See docs/ostya-hunter-local.md for startup and releases.
 #
-# For development with local builds and hot-reload, use docker-compose-dev.yml instead:
-#   docker compose -f docker-compose-dev.yml up
-#
+name: ostya-hunter
+
+x-ostya-build-labels: &ostya-build-labels
+  org.opencontainers.image.source: https://github.com/tommycharade/Ostya-hunter
+  org.opencontainers.image.revision: ${OSTYA_REVISION:-local}
+  org.opencontainers.image.version: ${OSTYA_VERSION:-local}
+  io.ostya.upstream.revision: ${OSTYA_UPSTREAM_REVISION:-2e42daa0630de99484446f3bd437c8a4da3f7d4d}
+
 services:
   api-init:
     image: busybox:1.37.0@sha256:9532d8c39891ca2ecde4d30d7710e01fb739c87a8b9299685c63704296b16028
     volumes:
-      - ./_data/api:/data
+      - ${OSTYA_DATA_DIR:-./_data}/api:/data
     command: ["sh", "-c", "chown -R 1000:1000 /data"]
     restart: "no"
 
   api:
     hostname: "prowler-api"
-    image: prowlercloud/prowler-api:${PROWLER_API_VERSION:-stable}
+    image: ${OSTYA_API_IMAGE:-ostya-hunter-api:local}
+    pull_policy: never
+    build:
+      context: ./api
+      target: ostya
+      additional_contexts:
+        ostya_sdk: .
+      labels: *ostya-build-labels
     restart: unless-stopped
     env_file:
       - path: .env
         required: false
+      - path: ${OSTYA_RUNTIME_ENV_FILE:-.env.ostya.local}
+        required: false
     ports:
-      - "${DJANGO_PORT:-8080}:${DJANGO_PORT:-8080}"
+      - "127.0.0.1:${DJANGO_PORT:-8080}:${DJANGO_PORT:-8080}"
     volumes:
-      - ./_data/api:/home/prowler/.config/prowler-api
+      - ${OSTYA_DATA_DIR:-./_data}/api:/home/prowler/.config/prowler-api
       - output:/tmp/prowler_api_output
     depends_on:
       api-init:
@@ -44,13 +58,27 @@ services:
       - "prod"
 
   ui:
-    image: prowlercloud/prowler-ui:${PROWLER_UI_VERSION:-stable}
+    image: ${OSTYA_UI_IMAGE:-ostya-hunter-ui:local}
+    pull_policy: never
+    build:
+      context: ./ui
+      target: prod
+      labels: *ostya-build-labels
+      args:
+        NEXT_PUBLIC_PROWLER_RELEASE_VERSION: ${OSTYA_VERSION:-local}
     restart: unless-stopped
     env_file:
       - path: .env
         required: false
+      - path: ${OSTYA_RUNTIME_ENV_FILE:-.env.ostya.local}
+        required: false
+    environment:
+      OSTYA_ARCHITECT_INTERNAL_TOKEN: ${OSTYA_ARCHITECT_INTERNAL_TOKEN:-}
+      OSTYA_ARCHITECT_BEDROCK_REGION: ${OSTYA_ARCHITECT_BEDROCK_REGION:-}
+      OSTYA_ARCHITECT_BEDROCK_PROJECT_ID: ${OSTYA_ARCHITECT_BEDROCK_PROJECT_ID:-}
+      OSTYA_ARCHITECT_BEDROCK_RETENTION_MODE: ${OSTYA_ARCHITECT_BEDROCK_RETENTION_MODE:-none}
     ports:
-      - ${UI_PORT:-3000}:3000
+      - 127.0.0.1:${UI_PORT:-3000}:3000
     depends_on:
       mcp-server:
         condition: service_healthy
@@ -66,7 +94,7 @@ services:
     restart: unless-stopped
     hostname: "postgres-db"
     volumes:
-      - ./_data/postgres:/var/lib/postgresql/data
+      - ${OSTYA_DATA_DIR:-./_data}/postgres:/var/lib/postgresql/data
     environment:
       - POSTGRES_USER=${POSTGRES_ADMIN_USER}
       - POSTGRES_PASSWORD=${POSTGRES_ADMIN_PASSWORD}
@@ -74,8 +102,10 @@ services:
     env_file:
       - path: .env
         required: false
+      - path: ${OSTYA_RUNTIME_ENV_FILE:-.env.ostya.local}
+        required: false
     ports:
-      - "${POSTGRES_PORT:-5432}:${POSTGRES_PORT:-5432}"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:${POSTGRES_PORT:-5432}"
     healthcheck:
       test: ["CMD-SHELL", "sh -c 'pg_isready -U ${POSTGRES_ADMIN_USER} -d ${POSTGRES_DB}'"]
       interval: 5s
@@ -87,12 +117,14 @@ services:
     restart: unless-stopped
     hostname: "valkey"
     volumes:
-      - ./_data/valkey:/data
+      - ${OSTYA_DATA_DIR:-./_data}/valkey:/data
     env_file:
       - path: .env
         required: false
+      - path: ${OSTYA_RUNTIME_ENV_FILE:-.env.ostya.local}
+        required: false
     ports:
-      - "${VALKEY_PORT:-6379}:6379"
+      - "127.0.0.1:${VALKEY_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD-SHELL", "sh -c 'valkey-cli ping'"]
       interval: 10s
@@ -104,7 +136,7 @@ services:
     restart: unless-stopped
     hostname: "neo4j"
     volumes:
-      - ./_data/neo4j:/data
+      - ${OSTYA_DATA_DIR:-./_data}/neo4j:/data
     environment:
       # We can't add our .env file because some of our current variables are not compatible with Neo4j env vars
       # Auth
@@ -125,7 +157,7 @@ services:
       # Networking
       - "dbms.connector.bolt.listen_address=${NEO4J_DBMS_CONNECTOR_BOLT_LISTEN_ADDRESS:-0.0.0.0:7687}"
     ports:
-      - ${NEO4J_PORT:-7687}:7687
+      - 127.0.0.1:${NEO4J_PORT:-7687}:7687
     healthcheck:
         test: ["CMD", "wget", "--no-verbose", "http://localhost:7474"]
         interval: 10s
@@ -133,13 +165,19 @@ services:
         retries: 10
 
   worker:
-    image: prowlercloud/prowler-api:${PROWLER_API_VERSION:-stable}
+    image: ${OSTYA_API_IMAGE:-ostya-hunter-api:local}
+    pull_policy: never
     restart: unless-stopped
     # Give Celery soft shutdown time to drain/re-queue in-flight tasks on stop.
     stop_grace_period: 120s
     env_file:
       - path: .env
         required: false
+      - path: ${OSTYA_RUNTIME_ENV_FILE:-.env.ostya.local}
+        required: false
+    environment:
+      OSTYA_ARCHITECT_INTERNAL_TOKEN: ${OSTYA_ARCHITECT_INTERNAL_TOKEN:-}
+      OSTYA_ARCHITECT_INTERNAL_URL: ${OSTYA_ARCHITECT_INTERNAL_URL:-http://ui:3000/api/internal/architect}
     volumes:
       - "output:/tmp/prowler_api_output"
     depends_on:
@@ -160,10 +198,13 @@ services:
       start_period: 60s
 
   worker-beat:
-    image: prowlercloud/prowler-api:${PROWLER_API_VERSION:-stable}
+    image: ${OSTYA_API_IMAGE:-ostya-hunter-api:local}
+    pull_policy: never
     restart: unless-stopped
     env_file:
-      - path: ./.env
+      - path: .env
+        required: false
+      - path: ${OSTYA_RUNTIME_ENV_FILE:-.env.ostya.local}
         required: false
     depends_on:
       api:
@@ -177,15 +218,21 @@ services:
       - "beat"
 
   mcp-server:
-    image: prowlercloud/prowler-mcp:${PROWLER_MCP_VERSION:-stable}
+    image: ${OSTYA_MCP_IMAGE:-ostya-hunter-mcp:local}
+    pull_policy: never
+    build:
+      context: ./mcp_server
+      labels: *ostya-build-labels
     restart: unless-stopped
     environment:
       - PROWLER_MCP_TRANSPORT_MODE=http
     env_file:
       - path: .env
         required: false
+      - path: ${OSTYA_RUNTIME_ENV_FILE:-.env.ostya.local}
+        required: false
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     command: ["uvicorn", "--host", "0.0.0.0", "--port", "8000"]
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8000/health || exit 1"]

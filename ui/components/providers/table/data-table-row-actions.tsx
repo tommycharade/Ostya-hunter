@@ -4,12 +4,14 @@ import { Row } from "@tanstack/react-table";
 import {
   CalendarClock,
   KeyRound,
+  Network,
   Pencil,
   Rocket,
   SlidersHorizontal,
   Timer,
   Trash2,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -37,6 +39,7 @@ import {
   ActionDropdown,
   ActionDropdownDangerZone,
   ActionDropdownItem,
+  DropdownMenuItem,
 } from "@/components/shadcn/dropdown";
 import { Modal } from "@/components/shadcn/modal";
 import {
@@ -713,6 +716,14 @@ export function DataTableRowActions({
               router.push(`/scans?${params.toString()}`);
             }}
           />
+          {(providerType === "aws" || providerType === "azure") && (
+            <DropdownMenuItem asChild className="cursor-pointer rounded-lg">
+              <Link href={`/providers/${providerId}/architecture`}>
+                <Network aria-hidden="true" className="size-4" />
+                View Architecture
+              </Link>
+            </DropdownMenuItem>
+          )}
           {canEditSchedule && (
             <ActionDropdownItem
               icon={<CalendarClock />}

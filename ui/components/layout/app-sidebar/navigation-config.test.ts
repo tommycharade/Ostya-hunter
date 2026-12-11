@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 import { Radar } from "lucide-react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -50,6 +51,7 @@ describe("getNavigationConfig", () => {
     ]);
     expect(sections[0]?.items.map((item) => item.label)).toEqual([
       "Overview",
+      "Workloads",
       "Lighthouse AI",
     ]);
     expect(sections[1]?.items.map((item) => item.label)).toEqual([
@@ -77,9 +79,29 @@ describe("getNavigationConfig", () => {
     expect(sections[4]?.items.map((item) => item.label)).toEqual([
       "Documentation",
       "API Reference",
-      "Community Support",
+      "Support",
       "Prowler Hub",
     ]);
+  });
+
+  it("keeps Workloads active while viewing a saved design", () => {
+    // Given
+    vi.stubEnv("UI_CLOUD_ENABLED", "false");
+
+    // When
+    const [primarySection] = getNavigationConfig({
+      pathname: "/workloads/designs/design-123",
+    });
+
+    // Then
+    expect(primarySection.items).toContainEqual(
+      expect.objectContaining({
+        kind: NAVIGATION_ITEM_KIND.LINK,
+        href: "/workloads",
+        label: "Workloads",
+        active: true,
+      }),
+    );
   });
 
   it("keeps only open source items under Local Server Configuration", () => {
@@ -212,6 +234,7 @@ describe("getNavigationConfig", () => {
     // Then
     expect(sections[0]?.items).toMatchObject([
       { label: "Overview", href: "/" },
+      { label: "Workloads", href: "/workloads" },
       { label: "AI Security", href: "/ai-security", highlight: true },
     ]);
     expect(sections[1]?.items.slice(0, 2)).toMatchObject([
@@ -237,7 +260,7 @@ describe("getNavigationConfig", () => {
     expect(sections[3]?.items.map((item) => item.label)).toEqual([
       "Documentation",
       "API Reference",
-      "Support Desk",
+      "Support",
       "Prowler Hub",
     ]);
   });

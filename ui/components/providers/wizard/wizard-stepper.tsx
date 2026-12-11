@@ -1,9 +1,11 @@
+// Modified for Ostya-hunter. See NOTICE.
 "use client";
 
 import { CircleCheckBig, KeyRound, Link2, Network } from "lucide-react";
 import { Fragment, ReactElement } from "react";
 
 import { ProwlerShort } from "@/components/icons/prowler/ProwlerIcons";
+import { siteConfig } from "@/config/site";
 import { cn } from "@/lib/utils";
 import { IconComponent, IconSvgProps } from "@/types/components";
 
@@ -28,8 +30,7 @@ const LAUNCH_STEP: StepConfig = {
 export const PROVIDER_WIZARD_STEPS: readonly StepConfig[] = [
   {
     label: "Connect Provider",
-    description:
-      "Choose how Prowler accesses it, add the details and test the connection.",
+    description: `Choose how ${siteConfig.name} accesses it, add the details and test the connection.`,
     icon: Link2,
   },
   LAUNCH_STEP,
@@ -39,8 +40,7 @@ export const PROVIDER_WIZARD_STEPS: readonly StepConfig[] = [
 export const UPDATE_PROVIDER_WIZARD_STEPS: readonly StepConfig[] = [
   {
     label: "Update Credentials",
-    description:
-      "Replace the credentials Prowler uses and test the connection.",
+    description: `Replace the credentials ${siteConfig.name} uses and test the connection.`,
     icon: KeyRound,
   },
 ];
@@ -48,13 +48,12 @@ export const UPDATE_PROVIDER_WIZARD_STEPS: readonly StepConfig[] = [
 export const ORGANIZATION_WIZARD_STEPS: readonly StepConfig[] = [
   {
     label: "Organization Access",
-    description:
-      "Name the organization and deploy the access Prowler uses in every account.",
+    description: `Name the organization and deploy the access ${siteConfig.name} uses in every account.`,
     icon: KeyRound,
   },
   {
     label: "Select Accounts",
-    description: "Prowler discovers the organization; pick what to connect.",
+    description: `${siteConfig.name} discovers the organization. Pick what to connect.`,
     icon: Network,
   },
   LAUNCH_STEP,

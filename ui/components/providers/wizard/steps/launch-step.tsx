@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -310,7 +311,7 @@ export function LaunchStep({
       </div>
 
       <p className="text-text-neutral-secondary text-sm">
-        Your provider is connected to Prowler and ready to Scan!
+        Your provider is connected to Ostya and ready to scan.
       </p>
 
       {!providerId && (

@@ -1,0 +1,66 @@
+{
+  "publisher": "Microsoft",
+  "page": "https://learn.microsoft.com/en-us/azure/architecture/icons/",
+  "download": "https://arch-center.azureedge.net/icons/Azure_Public_Service_Icons_V25.zip",
+  "release": "V25",
+  "archiveSha256": "f293d99252b3638557dd08ccbff9f2529083473d39b373fb2af29a7200351339",
+  "terms": "For architectural diagrams, training materials or documentation. Microsoft reserves all other rights. Artwork is not altered; internal SVG IDs are namespaced.",
+  "icons": [
+    {
+      "key": "azure-functions",
+      "path": "Azure_Public_Service_Icons/Icons/compute/10029-icon-service-Function-Apps.svg",
+      "sha256": "1a6c9c108d5f63f7b78bc6fbc464059acd2eaa8c1d111e9bcd28a8b2cdf470b9"
+    },
+    {
+      "key": "azure-app-service",
+      "path": "Azure_Public_Service_Icons/Icons/app services/10035-icon-service-App-Services.svg",
+      "sha256": "529d83fc80637a96b6d27f6cfac7536e1c5f9b1b67f58aef4e2e3d6f47fd4925"
+    },
+    {
+      "key": "azure-api-management",
+      "path": "Azure_Public_Service_Icons/Icons/integration/10042-icon-service-API-Management-Services.svg",
+      "sha256": "cf794288575f2f7b080c50aa8319d42b02a2f2ae5351e4712c574353fc801f9a"
+    },
+    {
+      "key": "azure-storage",
+      "path": "Azure_Public_Service_Icons/Icons/storage/10086-icon-service-Storage-Accounts.svg",
+      "sha256": "7190d3bb14ce30ce74bd0af873915830fe821e8c5f6ef6f3149e6f7cfb2aa4f7"
+    },
+    {
+      "key": "azure-key-vault",
+      "path": "Azure_Public_Service_Icons/Icons/security/10245-icon-service-Key-Vaults.svg",
+      "sha256": "712b426f54f0fc50d0816dc79df709daa7ac5f93ccaf4e9b3527f627f6e9ad97"
+    },
+    {
+      "key": "azure-virtual-network",
+      "path": "Azure_Public_Service_Icons/Icons/networking/10061-icon-service-Virtual-Networks.svg",
+      "sha256": "64a5e75ecef2f9f69067faa2eb131266cb8f2858706f8ab74bfea5ad0d98b14d"
+    },
+    {
+      "key": "azure-private-link",
+      "path": "Azure_Public_Service_Icons/Icons/networking/00427-icon-service-Private-Link.svg",
+      "sha256": "9990bbce78fc1ef3838fbe86e2ff3b297e721b1f6a6d037b4d3f3ce9abf4a5a2"
+    },
+    {
+      "key": "azure-application-gateway",
+      "path": "Azure_Public_Service_Icons/Icons/networking/10076-icon-service-Application-Gateways.svg",
+      "sha256": "531e668e47cf61872b2811ec67dcc103cee2ecc1d272f07132d6196d68ba6c19"
+    },
+    {
+      "key": "azure-service-bus",
+      "path": "Azure_Public_Service_Icons/Icons/integration/10836-icon-service-Azure-Service-Bus.svg",
+      "sha256": "eaf42cb87aedf608f60d40b601eb86491daaa71b8eab40a935e8e7fa2e62a2cf"
+    },
+    {
+      "key": "azure-event-grid",
+      "path": "Azure_Public_Service_Icons/Icons/integration/10206-icon-service-Event-Grid-Topics.svg",
+      "sha256": "106cc8427fde7c558fb90dccb381372954d436ac8122cb7afc442b05f7ef2b82"
+    },
+    {
+      "key": "azure-aks",
+      "path": "Azure_Public_Service_Icons/Icons/containers/10023-icon-service-Kubernetes-Services.svg",
+      "sha256": "81954a481503057498d543a51863b2eb4673284e109662cdc421051d11dba25c"
+    }
+  ],
+  "ostyaArchitectRevision": "776af99feabdae3dc6fe3e4b444d0940279fb266"
+}

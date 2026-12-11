@@ -1,0 +1,563 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.ostya.dev/architecture/evidence-v1.json",
+  "title": "Ostya scan architecture evidence",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "scanId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "connectionId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "cloud": {
+          "type": "string",
+          "enum": ["aws", "azure"]
+        },
+        "accountId": {
+          "$ref": "#/$defs/account"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["full", "scoped"]
+        },
+        "regions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/region"
+          },
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key"
+          },
+          "maxItems": 300,
+          "uniqueItems": true
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key"
+          },
+          "maxItems": 5000,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "scanId",
+        "connectionId",
+        "cloud",
+        "accountId",
+        "mode",
+        "regions",
+        "services",
+        "checks"
+      ],
+      "additionalProperties": false
+    },
+    "window": {
+      "type": "object",
+      "properties": {
+        "startedAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "endedAt": {
+          "$ref": "#/$defs/timestamp"
+        }
+      },
+      "required": ["startedAt", "endedAt"],
+      "additionalProperties": false
+    },
+    "coverage": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/read"
+      },
+      "maxItems": 2500
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/fact"
+      },
+      "maxItems": 24000
+    },
+    "resources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/resource"
+      },
+      "maxItems": 12000
+    },
+    "relationships": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/relationship"
+      },
+      "maxItems": 24000
+    },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/gap"
+      },
+      "maxItems": 12000
+    },
+    "assessmentCoverage": {
+      "enum": ["mapped", "partial"]
+    },
+    "assessments": {
+      "type": "array",
+      "maxItems": 4000,
+      "items": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "$ref": "#/$defs/id"
+          },
+          "findingId": {
+            "$ref": "#/$defs/uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "status": {
+            "enum": ["PASS", "FAIL", "MANUAL"]
+          },
+          "severity": {
+            "enum": ["critical", "high", "medium", "low", "informational"]
+          }
+        },
+        "required": ["resourceId", "findingId", "title", "status", "severity"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "source",
+    "window",
+    "coverage",
+    "evidence",
+    "resources",
+    "relationships",
+    "gaps"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "minLength": 1,
+      "maxLength": 96
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "uuid": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$",
+      "minLength": 1,
+      "maxLength": 36
+    },
+    "account": {
+      "type": "string",
+      "pattern": "^(?:[0-9]{12}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$",
+      "minLength": 1,
+      "maxLength": 36
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?Z$",
+      "minLength": 1,
+      "maxLength": 27
+    },
+    "region": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "nativeId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_./:@+=,%~*{}|()\\[\\]-]+$",
+      "minLength": 1,
+      "maxLength": 1024
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "evidenceRefs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/id"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "read": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "region": {
+          "$ref": "#/$defs/region"
+        },
+        "service": {
+          "$ref": "#/$defs/key"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["provider", "cartography", "runtime"]
+        },
+        "operation": {
+          "$ref": "#/$defs/key"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "collected",
+            "empty",
+            "unsupported",
+            "denied",
+            "failed",
+            "skipped"
+          ]
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["id", "region", "service", "source", "operation", "status"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "collected"
+              }
+            },
+            "required": ["status"]
+          },
+          "then": {
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": ["count"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "empty"
+              }
+            },
+            "required": ["status"]
+          },
+          "then": {
+            "properties": {
+              "count": {
+                "const": 0
+              }
+            },
+            "required": ["count"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": ["unsupported", "denied", "failed", "skipped"]
+              }
+            },
+            "required": ["status"]
+          },
+          "then": {
+            "not": {
+              "required": ["count"]
+            }
+          }
+        }
+      ]
+    },
+    "fact": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "readId": {
+          "$ref": "#/$defs/id"
+        },
+        "digest": {
+          "$ref": "#/$defs/digest"
+        }
+      },
+      "required": ["id", "readId", "digest"],
+      "additionalProperties": false
+    },
+    "resource": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "accountId": {
+          "$ref": "#/$defs/account"
+        },
+        "region": {
+          "$ref": "#/$defs/region"
+        },
+        "service": {
+          "$ref": "#/$defs/key"
+        },
+        "kind": {
+          "$ref": "#/$defs/key"
+        },
+        "nativeId": {
+          "$ref": "#/$defs/nativeId"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidenceRefs"
+        },
+        "workloadGroups": {
+          "type": "array",
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(application|stack)-[a-f0-9]{64}$"
+          }
+        },
+        "tracingMode": {
+          "enum": ["active", "pass-through"]
+        },
+        "placement": {
+          "type": "object",
+          "properties": {
+            "vpc": {
+              "$ref": "#/$defs/id"
+            },
+            "vnet": {
+              "$ref": "#/$defs/id"
+            },
+            "resourceGroup": {
+              "$ref": "#/$defs/id"
+            },
+            "subnet": {
+              "$ref": "#/$defs/id"
+            },
+            "subnets": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true
+            },
+            "zone": {
+              "$ref": "#/$defs/region"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "accountId",
+        "region",
+        "service",
+        "kind",
+        "nativeId",
+        "evidence"
+      ],
+      "dependentSchemas": {
+        "tracingMode": {
+          "type": "object",
+          "properties": {
+            "service": {
+              "const": "lambda"
+            },
+            "kind": {
+              "const": "function"
+            }
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "relationship": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "source": {
+          "$ref": "#/$defs/id"
+        },
+        "target": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "request",
+            "event",
+            "failure",
+            "placement",
+            "configuration",
+            "observed"
+          ]
+        },
+        "qualifier": {
+          "$ref": "#/$defs/nativeId"
+        },
+        "settings": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "enum": ["enabled", "disabled", "other"]
+            },
+            "maxReceiveCount": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 99999999
+            },
+            "maxAttempts": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 99999999
+            },
+            "sourceQualifier": {
+              "$ref": "#/$defs/key"
+            },
+            "targetQualifier": {
+              "$ref": "#/$defs/key"
+            },
+            "stage": {
+              "type": "string",
+              "pattern": "^(?:[A-Za-z0-9_-]{1,128}|\\$default)$"
+            },
+            "method": {
+              "enum": [
+                "ANY",
+                "DELETE",
+                "GET",
+                "HEAD",
+                "OPTIONS",
+                "PATCH",
+                "POST",
+                "PUT"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^/[A-Za-z0-9./_~%{}+$-]{0,300}$"
+            },
+            "priority": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 99999
+            },
+            "origin": {
+              "$ref": "#/$defs/nativeId"
+            },
+            "originPath": {
+              "type": "string",
+              "pattern": "^/[A-Za-z0-9./_~%-]{0,300}$"
+            },
+            "pattern": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9./_~%*?-]{1,300}$"
+            },
+            "protocol": {
+              "enum": [
+                "HTTP",
+                "HTTPS",
+                "TCP",
+                "TLS",
+                "UDP",
+                "TCP_UDP",
+                "GENEVE",
+                "QUIC",
+                "TCP_QUIC"
+              ]
+            },
+            "port": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "weight": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 999
+            }
+          },
+          "minProperties": 1,
+          "additionalProperties": false
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidenceRefs"
+        }
+      },
+      "required": ["id", "source", "target", "kind", "qualifier", "evidence"],
+      "additionalProperties": false
+    },
+    "gap": {
+      "type": "object",
+      "properties": {
+        "readId": {
+          "$ref": "#/$defs/id"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "unresolved-target",
+            "conflicting-evidence",
+            "unsupported-configuration",
+            "dynamic-target",
+            "coverage-limit",
+            "upstream-unverified"
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/id"
+        },
+        "target": {
+          "$ref": "#/$defs/nativeId"
+        }
+      },
+      "required": ["readId", "reason"],
+      "additionalProperties": false
+    }
+  }
+}

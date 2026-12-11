@@ -1,3 +1,4 @@
+// Modified for Ostya-hunter. See NOTICE.
 "use client";
 
 import { Loader2 } from "lucide-react";
@@ -6,6 +7,7 @@ import { useFormStatus } from "react-dom";
 
 import { SaveIcon } from "@/components/icons";
 import { Button } from "@/components/shadcn/button/button";
+import { cn } from "@/lib/utils";
 
 interface FormCancelButtonProps {
   setIsOpen?: Dispatch<SetStateAction<boolean>>;
@@ -23,6 +25,7 @@ interface FormSubmitButtonProps {
 }
 
 interface FormButtonsProps {
+  className?: string;
   setIsOpen?: Dispatch<SetStateAction<boolean>>;
   onCancel?: () => void;
   submitText?: string;
@@ -94,6 +97,7 @@ const FormSubmitButton = ({
 };
 
 export const FormButtons = ({
+  className,
   setIsOpen,
   submitColor,
   onCancel,
@@ -105,7 +109,7 @@ export const FormButtons = ({
   leftIcon,
 }: FormButtonsProps) => {
   return (
-    <div className="flex w-full justify-between gap-4">
+    <div className={cn("flex w-full justify-between gap-4", className)}>
       <FormCancelButton
         setIsOpen={setIsOpen}
         onCancel={onCancel}
