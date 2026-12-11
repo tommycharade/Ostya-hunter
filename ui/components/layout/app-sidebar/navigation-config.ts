@@ -166,6 +166,13 @@ export function getNavigationConfig({
           icon: SquareChartGantt,
           active: pathname === "/",
         },
+        {
+          kind: NAVIGATION_ITEM_KIND.LINK,
+          href: "/workloads",
+          label: "Workloads",
+          icon: Layers,
+          active: isRouteActive(pathname, "/workloads"),
+        },
         // Right below Overview: it is the overview of the AI estate.
         ...(isCloudEnvironment
           ? [
