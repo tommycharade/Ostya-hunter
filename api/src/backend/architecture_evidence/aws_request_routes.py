@@ -20,6 +20,12 @@ from botocore.exceptions import BotoCoreError
 
 _API = re.compile(r"[a-z0-9]{3,24}")
 _ORIGIN = re.compile(r"[A-Za-z0-9_.:/-]{1,160}")
+_S3_ORIGIN = re.compile(
+    r"([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])\.s3"
+    r"(?:[.-]([a-z]{2}-[a-z0-9-]{1,16}-[0-9]{1,2}))?\.amazonaws\.com",
+    re.IGNORECASE,
+)
+_BUCKET_ALIASES = ("-s3alias", "--ol-s3", ".mrap", "--x-s3", "--table-s3")
 _STAGE = re.compile(r"(?:\$default|[A-Za-z0-9_-]{1,128})")
 _PATTERN = re.compile(r"[A-Za-z0-9./_~%*?-]{1,300}")
 _REQUEST_BUDGET = 180
@@ -145,14 +151,64 @@ def _distribution_origins(source, read, distribution, region):
         if not valid_origin_path(origin_path):
             region.gap(read, "unsupported-configuration", source)
             continue
-        origins[name] = Origin(name, domain, origin_path)
+        origins[name] = Origin(
+            name, domain, origin_path, s3=isinstance(row.get("S3OriginConfig"), dict)
+        )
     for name in ambiguous:
         origins.pop(name)
         region.gap(read, "conflicting-evidence", source)
     return origins
 
 
-def _distribution_behaviours(source, read, distribution, origins, api_origins, region):
+def _read_s3_bucket(region, bucket):
+    read, rows = region.read(
+        "s3",
+        "head_bucket",
+        scope=bucket,
+        Bucket=bucket,
+        ExpectedBucketOwner=region.account,
+    )
+    if not rows:
+        return None
+    response = rows[0]
+    headers = response.get("ResponseMetadata", {}).get("HTTPHeaders", {})
+    location = response.get("BucketRegion") or headers.get("x-amz-bucket-region")
+    if location not in region.output["source"]["regions"] or location == "global":
+        return None
+    return read, location
+
+
+def _s3_origin_target(region, origin, buckets):
+    match = _S3_ORIGIN.fullmatch(origin.domain)
+    if not match:
+        return None
+    bucket, hint = match.groups()
+    bucket = bucket.lower()
+    hint = hint.lower() if hint else None
+    if bucket.endswith(_BUCKET_ALIASES) or ".." in bucket:
+        return None
+    if hint and hint not in region.output["source"]["regions"]:
+        return None
+    if bucket not in buckets:
+        buckets[bucket] = _read_s3_bucket(region, bucket)
+    found = buckets[bucket]
+    if not found:
+        return None
+    read, location = found
+    if hint and hint != location:
+        return None
+    owner_region = AwsEvidenceRegion(
+        region.session, region.output, location, region.budget
+    )
+    target = owner_region.resource(
+        read, f"arn:aws:s3:::{bucket}", "s3", "bucket", derived=True
+    )
+    return target, owner_region.by_id[target]["evidence"]
+
+
+def _distribution_behaviours(
+    source, read, distribution, origins, api_origins, region, buckets
+):
     configured = distribution.get("CacheBehaviors", {}).get("Items", [])
     default = distribution.get("DefaultCacheBehavior")
     rows = [*configured, default] if default else configured
@@ -166,8 +222,18 @@ def _distribution_behaviours(source, read, distribution, origins, api_origins, r
             unsupported_pattern = True
             region.gap(read, "unsupported-configuration", source)
             continue
-        assumed = origin and api_origins.get(origin.api)
-        if assumed is None:
+        dynamic = any(
+            row.get(key, {}).get("Quantity", 0)
+            for key in ("LambdaFunctionAssociations", "FunctionAssociations")
+        )
+        api = origin and api_origins.get(origin.api)
+        target = api[0] if api else None
+        supporting_evidence = ()
+        if origin and origin.s3 and not dynamic:
+            confirmed = _s3_origin_target(region, origin, buckets)
+            if confirmed:
+                target, supporting_evidence = confirmed
+        if target is None:
             region.gap(read, "unresolved-target", source)
         else:
             settings = {
@@ -181,15 +247,12 @@ def _distribution_behaviours(source, read, distribution, origins, api_origins, r
             region.binding(
                 read,
                 source,
-                assumed[0],
+                target,
                 "request",
                 f"behavior/{priority}/{name}",
                 settings,
+                supporting_evidence=supporting_evidence,
             )
-        dynamic = any(
-            row.get(key, {}).get("Quantity", 0)
-            for key in ("LambdaFunctionAssociations", "FunctionAssociations")
-        )
         behaviours.append(
             Behaviour(
                 priority,
@@ -207,6 +270,7 @@ def _distribution_behaviours(source, read, distribution, origins, api_origins, r
 def _capture_cloudfront(region, api_origins):
     read, distributions = region.read("cloudfront", "list_distributions", "Items")
     routes = {key: candidate[1] for key, candidate in api_origins.items()}
+    buckets = {}
     for distribution in distributions:
         source = region.resource(
             read, distribution.get("ARN"), "cloudfront", "distribution"
@@ -220,7 +284,7 @@ def _capture_cloudfront(region, api_origins):
             continue
         origins = _distribution_origins(source, read, distribution, region)
         behaviours = _distribution_behaviours(
-            source, read, distribution, origins, api_origins, region
+            source, read, distribution, origins, api_origins, region, buckets
         )
         viewer_routes, truncated = cloudfront_viewer_routes(behaviours, origins, routes)
         for path in viewer_routes:
@@ -252,7 +316,7 @@ def capture_request_routes(session, evidence):
     budget = {"remaining": _REQUEST_BUDGET, "deadline": monotonic() + _TIME_BUDGET}
     output["source"]["services"] = sorted(
         set(source["services"])
-        | {"acm", "apigateway", "apigatewayv2", "cloudfront", "dns", "elbv2"}
+        | {"acm", "apigateway", "apigatewayv2", "cloudfront", "dns", "elbv2", "s3"}
     )
     output["source"]["regions"] = sorted(set(source["regions"]) | {"global"})
     api_origins = {}

@@ -9,7 +9,7 @@ Use a test account and a controlled fixture with an HTTP API deployed to a named
 | Evidence | Read access used by the pilot | Independent proof |
 | --- | --- | --- |
 | Network placement | EC2 `DescribeVpcs` and `DescribeSubnets` | VPC, Region, subnet and Availability Zone attachment for the selected resources. |
-| HTTP request path | API Gateway stage and API export, and CloudFront distribution configuration | A deployed route and qualified Lambda integration. For CloudFront, record the behaviour priority, exact path and origin. |
+| HTTP request path | API Gateway stage and API export, CloudFront distribution configuration and S3 `HeadBucket` | A deployed route and qualified Lambda integration. For CloudFront, record the behaviour priority, exact path and origin. For a static S3 behaviour, verify the target bucket owner and Region. |
 | Event and failure paths | EventBridge list buses, rules and targets. Lambda list functions, event source mappings and asynchronous invocation configuration. SQS list queues and get queue attributes. | Enabled rule targets, queue event source mapping, redrive target and threshold. Record an independently configured Lambda asynchronous destination if the fixture uses one. |
 | Optional workload grouping | `tag:GetResources` for the known resource ARNs | Explicit equal application tag values or CloudFormation stack membership. Record the proof using synthetic tag values. |
 | Optional sampled runtime calls | `xray:GetTraceSummaries` and `xray:BatchGetTraces` | A bounded sample showing a matched parent and child. Record the time window, sample count, unmatched spans and collection status. |

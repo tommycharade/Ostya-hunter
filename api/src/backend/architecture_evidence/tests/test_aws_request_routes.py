@@ -6,6 +6,7 @@ from architecture_evidence.aws_network import capture_aws_network
 from architecture_evidence.aws_request_routes import capture_request_routes
 from architecture_evidence.contract import content_digest, resource_id
 from architecture_evidence.generation import _matches_plan
+from botocore.exceptions import ClientError
 
 ACCOUNT = "123456789012"
 REGION = "eu-west-2"
@@ -349,3 +350,109 @@ def test_cloudfront_preserves_static_paths_without_bypassing_behaviour_priority(
         else "dynamic-target"
     )
     assert any(gap["reason"] == reason for gap in snapshot["gaps"])
+
+
+@pytest.mark.parametrize(
+    "access, expected_read, linked",
+    [
+        ("owned", "collected", True),
+        ("wrong-owner", "denied", False),
+        ("outside-scope", "collected", False),
+        ("custom-origin", None, False),
+    ],
+)
+def test_cloudfront_links_only_proven_s3_origins(
+    monkeypatch, access, expected_read, linked
+):
+    distribution = Distribution.list_distributions
+    bucket_name = "example-architecture-assets"
+    bucket_arn = f"arn:aws:s3:::{bucket_name}"
+
+    def with_s3(self, *, MaxItems):
+        result = distribution(self, MaxItems=MaxItems)
+        config = result["DistributionList"]["Items"][0]
+        config["Origins"]["Items"].append(
+            {
+                "Id": "assets",
+                "DomainName": f"{bucket_name}.s3.amazonaws.com",
+                "OriginPath": "/public",
+                (
+                    "CustomOriginConfig"
+                    if access == "custom-origin"
+                    else "S3OriginConfig"
+                ): {},
+            }
+        )
+        config["CacheBehaviors"]["Items"][0:0] = [
+            {
+                "TargetOriginId": "assets",
+                "PathPattern": pattern,
+                "AllowedMethods": {"Items": ["GET", "HEAD"]},
+            }
+            for pattern in ("/embed.html", "/assets/*")
+        ]
+        return result
+
+    class BucketClient:
+        def head_bucket(self, **kwargs):
+            assert kwargs == {"Bucket": bucket_name, "ExpectedBucketOwner": ACCOUNT}
+            if access == "wrong-owner":
+                raise ClientError(
+                    {
+                        "Error": {"Code": "403", "Message": "Forbidden"},
+                        "ResponseMetadata": {
+                            "HTTPStatusCode": 403,
+                            "HTTPHeaders": {"x-amz-bucket-region": REGION},
+                        },
+                    },
+                    "HeadBucket",
+                )
+            return {
+                "ResponseMetadata": {
+                    "HTTPHeaders": {
+                        "x-amz-bucket-region": (
+                            "us-west-1" if access == "outside-scope" else REGION
+                        ),
+                    }
+                }
+            }
+
+    class S3Session(FixtureSession):
+        def client(self, service, *, region_name, config):
+            if service == "s3":
+                assert region_name == "us-east-1"
+                return BucketClient()
+            return super().client(service, region_name=region_name, config=config)
+
+    monkeypatch.setattr(Distribution, "list_distributions", with_s3)
+    snapshot = capture_request_routes(S3Session(), network())
+    reads = [read for read in snapshot["coverage"] if read["operation"] == "HeadBucket"]
+    assert [read["status"] for read in reads] == (
+        [expected_read] if expected_read else []
+    )
+    targets = [item for item in snapshot["resources"] if item["nativeId"] == bucket_arn]
+    origins = [
+        edge
+        for edge in snapshot["relationships"]
+        if edge["qualifier"].startswith("behavior/")
+        and edge["settings"]["origin"] == "assets"
+    ]
+    if linked:
+        assert len(targets) == 1 and targets[0]["region"] == REGION
+        assert {
+            (edge["settings"]["priority"], edge["settings"]["pattern"])
+            for edge in origins
+        } == {(0, "/embed.html"), (1, "/assets/*")}
+        assert {edge["target"] for edge in origins} == {targets[0]["id"]}
+        assert all(
+            set(targets[0]["evidence"]) <= set(edge["evidence"]) for edge in origins
+        )
+        assert {edge["settings"]["originPath"] for edge in origins} == {"/public"}
+    else:
+        assert not origins and not targets
+        assert any(row["reason"] == "unresolved-target" for row in snapshot["gaps"])
+    assert {
+        (edge["settings"]["path"], edge["settings"]["method"])
+        for edge in snapshot["relationships"]
+        if edge["qualifier"].startswith("viewer/")
+    } == {("/orders", "GET"), ("/orders", "POST"), ("/help", "GET")}

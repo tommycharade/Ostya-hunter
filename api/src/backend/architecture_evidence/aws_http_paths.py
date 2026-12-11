@@ -57,9 +57,12 @@ class Origin:
     id: str
     domain: str
     path: str
+    s3: bool = False
 
     @property
     def api(self):
+        if self.s3:
+            return None
         match = _API_DOMAIN.fullmatch(self.domain)
         return (match[2], match[1]) if match else None
 

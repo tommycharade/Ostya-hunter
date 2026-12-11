@@ -19,6 +19,7 @@ const iconByType: Record<string, keyof typeof icons> = {
   "ec2/instance": "ec2",
   "lambda/function": "lambda",
   "sqs/queue": "sqs",
+  "s3/bucket": "s3",
   "events/event-bus": "eventbridge",
   "cloudfront/distribution": "cloudfront",
   "apigateway/rest-api": "api-gateway",

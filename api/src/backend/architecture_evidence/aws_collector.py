@@ -30,7 +30,10 @@ _STRING_LIMIT = {"apigatewayv2", "cloudfront"}
 
 
 def _read_failure(error):
-    return "denied" if error.response["Error"]["Code"] in _DENIALS else "failed"
+    status = error.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+    if status == 403 or error.response["Error"]["Code"] in _DENIALS:
+        return "denied"
+    return "failed"
 
 
 def _collection_document(service, response):
@@ -290,7 +293,17 @@ class AwsEvidenceRegion:
             return self.resources.get(":".join(parts[:-1])), parts[-1]
         return None, None
 
-    def binding(self, read, source, target, kind, qualifier, settings=None):
+    def binding(
+        self,
+        read,
+        source,
+        target,
+        kind,
+        qualifier,
+        settings=None,
+        *,
+        supporting_evidence=(),
+    ):
         identity = relationship_id(source, target, kind, qualifier)
         if identity in self.edge_ids:
             return
@@ -301,7 +314,10 @@ class AwsEvidenceRegion:
             "target": target,
             "kind": kind,
             "qualifier": qualifier,
-            "evidence": [self._fact(read, [source, target, kind, qualifier, settings])],
+            "evidence": [
+                self._fact(read, [source, target, kind, qualifier, settings]),
+                *supporting_evidence,
+            ],
         }
         if settings:
             edge["settings"] = settings
