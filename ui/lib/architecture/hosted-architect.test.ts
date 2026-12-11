@@ -5,35 +5,26 @@ import { parseArchitectureEvidence } from "./evidence";
 import { requestHostedPresentation } from "./hosted-architect";
 import sample from "./sample-v1.json";
 
-const aws = vi.hoisted(() => ({ control: vi.fn(), inference: vi.fn() }));
-
-vi.mock("@aws-sdk/client-bedrock", () => ({
-  BedrockClient: class {
-    send = aws.control;
-    destroy() {}
-  },
-  GetProjectCommand: class {
-    constructor(public input: unknown) {}
-  },
-  GetModelInvocationLoggingConfigurationCommand: class {},
+vi.mock("@aws-sdk/credential-provider-node", () => ({
+  defaultProvider: () => async () => ({
+    accessKeyId: "fixture-access-key",
+    secretAccessKey: "fixture-secret-key",
+  }),
 }));
 
-vi.mock("@ostya/bedrock-runtime", () => ({
-  BedrockRuntimeClient: class {
-    send = aws.inference;
-    destroy() {}
-  },
-  ConverseCommand: class {
-    constructor(public input: unknown) {}
-  },
-}));
-
+const request = vi.fn<typeof fetch>();
 const projectId = "proj_abcdefghijklmnopqrst";
+const modelId = "openai.gpt-6-luna";
 const project = {
   id: projectId,
-  arn: "arn:aws:bedrock:us-east-1:123456789012:project/" + projectId,
+  arn: "arn:aws:bedrock-mantle:us-east-1:123456789012:project/" + projectId,
   status: "active",
-  dataRetention: { mode: "none" },
+  data_retention: { mode: "none" },
+};
+const model = {
+  id: modelId,
+  status: "available",
+  data_retention: { mode: "none", source: "project", allowed_modes: ["none"] },
 };
 
 function projection() {
@@ -47,13 +38,10 @@ function projection() {
 
 describe("approved hosted Architect route", () => {
   beforeEach(() => {
-    vi.resetAllMocks();
+    request.mockReset();
     vi.stubEnv("OSTYA_ARCHITECT_BEDROCK_REGION", "us-east-1");
     vi.stubEnv("OSTYA_ARCHITECT_BEDROCK_PROJECT_ID", projectId);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockRejectedValue(new Error("Unexpected HTTP request")),
-    );
+    vi.stubGlobal("fetch", request);
   });
 
   afterEach(() => {
@@ -61,7 +49,7 @@ describe("approved hosted Architect route", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders a validated Bedrock response and keeps raw evidence and reasoning out of the result", async () => {
+  it("signs the pinned project request and returns only the validated plan", async () => {
     const presentation = projection();
     const plan = {
       title: "Order queue",
@@ -74,70 +62,141 @@ describe("approved hosted Architect route", () => {
       })),
       primary: [],
     };
-    aws.control.mockResolvedValueOnce(project).mockResolvedValueOnce({});
-    aws.inference.mockResolvedValueOnce({
-      stopReason: "end_turn",
-      output: {
-        message: {
-          role: "assistant",
-          content: [
-            { reasoningContent: { text: "private reasoning" } },
-            { text: JSON.stringify(plan) },
-          ],
-        },
-      },
+    request.mockImplementation(async (url) => {
+      const path = new URL(String(url)).pathname;
+      if (path.startsWith("/v1/organization/projects/"))
+        return Response.json(project);
+      if (path.startsWith("/v1/models/")) return Response.json(model);
+      return Response.json({
+        status: "completed",
+        output: [
+          { type: "reasoning", summary: [{ text: "private reasoning" }] },
+          {
+            type: "message",
+            role: "assistant",
+            content: [{ type: "output_text", text: JSON.stringify(plan) }],
+          },
+        ],
+      });
     });
-
     const signal = new AbortController().signal;
     const result = await requestHostedPresentation(presentation, { signal });
     expect(result).toMatchObject({
       plan,
       provider: "Amazon Bedrock",
-      model: "openai.gpt-6-luna",
-      route: "us-east-1/us.openai.gpt-6-luna",
+      model: modelId,
+      route: "us-east-1/bedrock-mantle/openai.gpt-6-luna",
     });
     expect(result.contractHash).toMatch(/^[a-f0-9]{64}$/);
-    const [command, options] = aws.inference.mock.calls[0];
-    expect(command.input.modelId).toBe("us.openai.gpt-6-luna");
-    expect(command.input.projectIdentifier).toBe(projectId);
-    expect(command.input.outputConfig.textFormat.type).toBe("json_schema");
-    expect(command.input).not.toHaveProperty("toolConfig");
-    expect(options.abortSignal).toBe(signal);
-    expect(JSON.stringify(command.input.messages)).not.toContain(
-      sample.source.accountId,
+    expect(
+      request.mock.calls.slice(0, 2).every(([, options]) => !options?.body),
+    ).toBe(true);
+    const [url, options] = request.mock.calls[2];
+    expect(url).toBe(
+      "https://bedrock-mantle.us-east-1.api.aws/openai/v1/responses",
     );
+    expect(options).toMatchObject({
+      method: "POST",
+      signal,
+      redirect: "error",
+    });
+    const headers = new Headers(options?.headers);
+    expect(headers.get("openai-project")).toBe(projectId);
+    expect(headers.get("authorization")).toContain(
+      "/us-east-1/bedrock-mantle/aws4_request",
+    );
+    const body = JSON.parse(String(options?.body));
+    expect(body).toMatchObject({
+      model: modelId,
+      store: false,
+      text: { format: { type: "json_schema", strict: true } },
+    });
+    expect(body).not.toHaveProperty("tools");
+    expect(body.input).not.toContain(sample.source.accountId);
     expect(JSON.stringify(result)).not.toContain("private reasoning");
   });
 
   it.each([
-    [{ ...project, dataRetention: { mode: "inherit" } }, {}],
-    [project, { loggingConfig: { textDataDeliveryEnabled: true } }],
+    [{ ...project, data_retention: { mode: "inherit" } }, model],
+    [
+      project,
+      {
+        ...model,
+        data_retention: { ...model.data_retention, allowed_modes: ["default"] },
+      },
+    ],
+    [
+      project,
+      {
+        ...model,
+        data_retention: { ...model.data_retention, source: "account" },
+      },
+    ],
+    [
+      {
+        ...project,
+        arn: "arn:aws:bedrock:us-east-1:123456789012:project/" + projectId,
+      },
+      model,
+    ],
   ])(
-    "blocks inference when the project could retain payloads",
-    async (retention, logging) => {
-      aws.control
-        .mockResolvedValueOnce(retention)
-        .mockResolvedValueOnce(logging);
+    "requires the named project and model to establish zero data retention",
+    async (projectResponse, modelResponse) => {
+      request.mockImplementation(async (url) =>
+        Response.json(
+          String(url).includes("/projects/") ? projectResponse : modelResponse,
+        ),
+      );
       await expect(
         requestHostedPresentation(projection(), {
           signal: new AbortController().signal,
         }),
       ).rejects.toThrow("zero data retention");
-      expect(aws.inference).not.toHaveBeenCalled();
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(
+        request.mock.calls.every(([, options]) => options?.method === "GET"),
+      ).toBe(true);
     },
   );
 
-  it("stops before inference when cancelled during project verification", async () => {
+  it("rejects the default project before making a Bedrock request", async () => {
+    vi.stubEnv("OSTYA_ARCHITECT_BEDROCK_PROJECT_ID", "default");
+    await expect(
+      requestHostedPresentation(projection(), {
+        signal: new AbortController().signal,
+      }),
+    ).rejects.toThrow("project is unavailable");
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("stops inference when cancelled during project verification", async () => {
     const controller = new AbortController();
-    aws.control
-      .mockImplementationOnce(() => {
-        controller.abort();
-        return Promise.resolve(project);
-      })
-      .mockResolvedValueOnce({});
+    request.mockImplementation(async (url) => {
+      if (String(url).includes("/projects/")) controller.abort();
+      return Response.json(model);
+    });
     await expect(
       requestHostedPresentation(projection(), { signal: controller.signal }),
     ).rejects.toMatchObject({ name: "AbortError" });
-    expect(aws.inference).not.toHaveBeenCalled();
+    expect(
+      request.mock.calls.every(([, options]) => options?.method === "GET"),
+    ).toBe(true);
+  });
+
+  it("passes cancellation to the Bedrock request and discards a late reply", async () => {
+    const controller = new AbortController();
+    request.mockImplementation(async (url, options) => {
+      if (String(url).includes("/projects/")) return Response.json(project);
+      if (String(url).includes("/models/")) return Response.json(model);
+      expect(options?.signal).toBe(controller.signal);
+      controller.abort();
+      return Response.json({ status: "completed", output: [] });
+    });
+    await expect(
+      requestHostedPresentation(projection(), { signal: controller.signal }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(
+      request.mock.calls.some(([, options]) => options?.method === "POST"),
+    ).toBe(true);
   });
 });

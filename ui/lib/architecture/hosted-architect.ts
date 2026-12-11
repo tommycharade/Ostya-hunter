@@ -1,15 +1,10 @@
 import { createHash } from "node:crypto";
 
-import {
-  BedrockClient,
-  GetModelInvocationLoggingConfigurationCommand,
-  GetProjectCommand,
-} from "@aws-sdk/client-bedrock";
-import {
-  BedrockRuntimeClient,
-  ConverseCommand,
-  type ConverseCommandOutput,
-} from "@ostya/bedrock-runtime";
+import { Sha256 } from "@aws-crypto/sha256-js";
+import { defaultProvider } from "@aws-sdk/credential-provider-node";
+import { HttpRequest } from "@smithy/protocol-http";
+import { SignatureV4 } from "@smithy/signature-v4";
+import { z } from "zod";
 
 import {
   type buildDeployedPresentation,
@@ -18,8 +13,46 @@ import {
 } from "./deployed-planner";
 
 const model = "openai.gpt-6-luna";
-const modelId = `us.${model}`;
 const allowedRegion = "us-east-1";
+const endpoint = "bedrock-mantle.us-east-1.api.aws";
+const signer = new SignatureV4({
+  credentials: defaultProvider(),
+  region: allowedRegion,
+  service: "bedrock-mantle",
+  sha256: Sha256,
+});
+const projectSchema = z.object({
+  id: z.string(),
+  arn: z.string(),
+  status: z.literal("active"),
+  data_retention: z.object({ mode: z.literal("none") }),
+});
+const modelSchema = z.object({
+  id: z.literal(model),
+  status: z.literal("available"),
+  data_retention: z.object({
+    mode: z.literal("none"),
+    source: z.literal("project"),
+    allowed_modes: z.array(z.string()),
+  }),
+});
+const responseSchema = z.object({
+  status: z.literal("completed"),
+  output: z.array(
+    z.object({
+      type: z.string(),
+      role: z.string().optional(),
+      content: z
+        .array(
+          z.object({
+            type: z.string(),
+            text: z.string().optional(),
+          }),
+        )
+        .optional(),
+    }),
+  ),
+});
 const maxOutputTokens = 2048;
 const maxPromptBytes = 24 * 1024;
 
@@ -50,6 +83,44 @@ export async function readBoundedJson(
   }
 }
 
+async function requestBedrockJson(
+  path: string,
+  projectId: string,
+  signal: AbortSignal,
+  body?: string,
+) {
+  const request = await signer.sign(
+    new HttpRequest({
+      protocol: "https:",
+      hostname: endpoint,
+      method: body === undefined ? "GET" : "POST",
+      path,
+      headers: {
+        host: endpoint,
+        "openai-project": projectId,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      body,
+    }),
+  );
+  signal.throwIfAborted();
+  const response = await fetch(`https://${endpoint}${path}`, {
+    method: request.method,
+    headers: request.headers,
+    body,
+    signal,
+    cache: "no-store",
+    redirect: "error",
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new ArchitectRouteUnavailable(
+      "The approved Bedrock route is unavailable.",
+    );
+  }
+  return readBoundedJson(response.body, 128 * 1024);
+}
+
 export async function requestApprovedArchitectureModel(
   input: {
     instructions: string;
@@ -64,83 +135,68 @@ export async function requestApprovedArchitectureModel(
   if (
     region !== allowedRegion ||
     !projectId ||
-    !/^[a-zA-Z0-9_-]{1,64}$/.test(projectId)
+    !/^proj_[a-zA-Z0-9_-]{1,59}$/.test(projectId)
   ) {
     throw new ArchitectRouteUnavailable(
       "The approved Bedrock project is unavailable.",
     );
   }
 
-  const request = {
-    modelId,
-    projectIdentifier: projectId,
-    system: [{ text: input.instructions }],
-    messages: [
-      {
-        role: "user" as const,
-        content: [{ text: JSON.stringify(input.payload) }],
-      },
-    ],
-    inferenceConfig: { maxTokens: maxOutputTokens },
-    additionalModelRequestFields: {
-      reasoning: { effort: "low" },
-      text: { format: { strict: true } },
-    },
-    outputConfig: {
-      textFormat: {
-        type: "json_schema" as const,
-        structure: {
-          jsonSchema: {
-            name: input.name,
-            schema: JSON.stringify(input.schema),
-          },
-        },
+  const body = JSON.stringify({
+    model,
+    instructions: input.instructions,
+    input: JSON.stringify(input.payload),
+    reasoning: { effort: "low" },
+    store: false,
+    max_output_tokens: maxOutputTokens,
+    text: {
+      format: {
+        type: "json_schema",
+        name: input.name,
+        schema: input.schema,
+        strict: true,
       },
     },
-  };
-  if (Buffer.byteLength(JSON.stringify(request)) > maxPromptBytes) {
+  });
+  if (Buffer.byteLength(body) > maxPromptBytes) {
     throw new Error("Architecture selection exceeds the model input limit.");
   }
 
-  const control = new BedrockClient({
-    region,
-    maxAttempts: 1,
-    ignoreConfiguredEndpointUrls: true,
-  });
-  const runtime = new BedrockRuntimeClient({
-    region,
-    maxAttempts: 1,
-    ignoreConfiguredEndpointUrls: true,
-  });
-  const options = { abortSignal: signal };
-  let result: ConverseCommandOutput;
   let projectArn: string;
+  let result: unknown;
   try {
     signal.throwIfAborted();
-    const [project, logging] = await Promise.all([
-      control.send(
-        new GetProjectCommand({ projectIdentifier: projectId }),
-        options,
+    const [projectResponse, modelResponse] = await Promise.all([
+      requestBedrockJson(
+        `/v1/organization/projects/${projectId}`,
+        projectId,
+        signal,
       ),
-      control.send(
-        new GetModelInvocationLoggingConfigurationCommand({}),
-        options,
-      ),
+      requestBedrockJson(`/v1/models/${model}`, projectId, signal),
     ]);
     signal.throwIfAborted();
+    const project = projectSchema.safeParse(projectResponse);
+    const eligibility = modelSchema.safeParse(modelResponse);
     if (
-      project.id !== projectId ||
-      !project.arn ||
-      project.status !== "active" ||
-      project.dataRetention?.mode !== "none" ||
-      logging.loggingConfig?.textDataDeliveryEnabled
+      !project.success ||
+      project.data.id !== projectId ||
+      !new RegExp(
+        `^arn:aws:bedrock-mantle:${region}:[0-9]{12}:project/${projectId}$`,
+      ).test(project.data.arn) ||
+      !eligibility.success ||
+      !eligibility.data.data_retention.allowed_modes.includes("none")
     ) {
       throw new ArchitectRouteUnavailable(
-        "The Bedrock project does not establish zero data retention.",
+        "The Bedrock project and model do not establish zero data retention.",
       );
     }
-    projectArn = project.arn;
-    result = await runtime.send(new ConverseCommand(request), options);
+    projectArn = project.data.arn;
+    result = await requestBedrockJson(
+      "/openai/v1/responses",
+      projectId,
+      signal,
+      body,
+    );
     signal.throwIfAborted();
   } catch (error) {
     signal.throwIfAborted();
@@ -148,27 +204,27 @@ export async function requestApprovedArchitectureModel(
     throw new ArchitectRouteUnavailable(
       "The approved Bedrock route is unavailable.",
     );
-  } finally {
-    control.destroy();
-    runtime.destroy();
   }
 
-  const content = result.output?.message?.content ?? [];
-  const texts = content.flatMap((block) =>
-    typeof block.text === "string" ? [block.text] : [],
-  );
+  const decoded = responseSchema.parse(result);
+  const messages = decoded.output.filter(({ type }) => type === "message");
+  const content = messages[0]?.content ?? [];
+  const text = content[0]?.text;
   if (
-    result.stopReason !== "end_turn" ||
-    result.output?.message?.role !== "assistant" ||
-    texts.length !== 1 ||
-    Buffer.byteLength(texts[0]) > 20_000
+    messages.length !== 1 ||
+    messages[0]?.role !== "assistant" ||
+    content.length !== 1 ||
+    content[0]?.type !== "output_text" ||
+    typeof text !== "string" ||
+    Buffer.byteLength(text) > 20_000
   ) {
     throw new Error(
       "The Bedrock model did not return a complete architecture plan.",
     );
   }
-  const plan: unknown = JSON.parse(texts[0]);
-  const route = `${region}/${modelId}`;
+
+  const plan: unknown = JSON.parse(text);
+  const route = `${region}/bedrock-mantle/${model}`;
   return {
     plan,
     model,
