@@ -21,17 +21,18 @@ const signer = new SignatureV4({
   service: "bedrock-mantle",
   sha256: Sha256,
 });
+const retentionMode = z.enum(["none", "default"]);
 const projectSchema = z.object({
   id: z.string(),
   arn: z.string(),
   status: z.literal("active"),
-  data_retention: z.object({ mode: z.literal("none") }),
+  data_retention: z.object({ mode: retentionMode }),
 });
 const modelSchema = z.object({
   id: z.literal(model),
   status: z.literal("available"),
   data_retention: z.object({
-    mode: z.literal("none"),
+    mode: retentionMode,
     source: z.literal("project"),
     allowed_modes: z.array(z.string()),
   }),
@@ -142,6 +143,15 @@ export async function requestApprovedArchitectureModel(
     );
   }
 
+  const retention = retentionMode.safeParse(
+    process.env.OSTYA_ARCHITECT_BEDROCK_RETENTION_MODE ?? "none",
+  );
+  if (!retention.success) {
+    throw new ArchitectRouteUnavailable(
+      "The configured Bedrock retention mode is unsupported.",
+    );
+  }
+
   const body = JSON.stringify({
     model,
     instructions: input.instructions,
@@ -184,10 +194,12 @@ export async function requestApprovedArchitectureModel(
         `^arn:aws:bedrock-mantle:${region}:[0-9]{12}:project/${projectId}$`,
       ).test(project.data.arn) ||
       !eligibility.success ||
-      !eligibility.data.data_retention.allowed_modes.includes("none")
+      project.data.data_retention.mode !== retention.data ||
+      eligibility.data.data_retention.mode !== retention.data ||
+      !eligibility.data.data_retention.allowed_modes.includes(retention.data)
     ) {
       throw new ArchitectRouteUnavailable(
-        "The Bedrock project and model do not establish zero data retention.",
+        "The Bedrock project and model do not match the configured retention mode.",
       );
     }
     projectArn = project.data.arn;
@@ -237,7 +249,7 @@ export async function requestApprovedArchitectureModel(
         JSON.stringify({
           route,
           projectArn,
-          retention: "none",
+          retention: retention.data,
           schema: input.schema,
         }),
       )

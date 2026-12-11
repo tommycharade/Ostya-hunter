@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildDeployedPresentation } from "./deployed-planner";
 import { parseArchitectureEvidence } from "./evidence";
-import { requestHostedPresentation } from "./hosted-architect";
+import {
+  requestApprovedArchitectureModel,
+  requestHostedPresentation,
+} from "./hosted-architect";
 import sample from "./sample-v1.json";
 
 vi.mock("@aws-sdk/credential-provider-node", () => ({
@@ -40,6 +43,7 @@ describe("approved hosted Architect route", () => {
   beforeEach(() => {
     request.mockReset();
     vi.stubEnv("OSTYA_ARCHITECT_BEDROCK_REGION", "us-east-1");
+    vi.stubEnv("OSTYA_ARCHITECT_BEDROCK_RETENTION_MODE", undefined);
     vi.stubEnv("OSTYA_ARCHITECT_BEDROCK_PROJECT_ID", projectId);
     vi.stubGlobal("fetch", request);
   });
@@ -116,8 +120,59 @@ describe("approved hosted Architect route", () => {
     expect(JSON.stringify(result)).not.toContain("private reasoning");
   });
 
+  it("uses an explicitly configured default retention project", async () => {
+    vi.stubEnv("OSTYA_ARCHITECT_BEDROCK_RETENTION_MODE", "default");
+    request
+      .mockResolvedValueOnce(
+        Response.json({ ...project, data_retention: { mode: "default" } }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          ...model,
+          data_retention: {
+            mode: "default",
+            source: "project",
+            allowed_modes: ["default"],
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          status: "completed",
+          output: [
+            {
+              type: "message",
+              role: "assistant",
+              content: [{ type: "output_text", text: "{}" }],
+            },
+          ],
+        }),
+      );
+
+    const result = await requestApprovedArchitectureModel(
+      { instructions: "Example", payload: {}, schema: {}, name: "example" },
+      { signal: new AbortController().signal },
+    );
+
+    expect(result).toMatchObject({ model: modelId, plan: {} });
+    expect(request).toHaveBeenCalledTimes(3);
+    const [, inference] = request.mock.calls[2];
+    expect(JSON.parse(String(inference?.body))).toMatchObject({ store: false });
+  });
+
   it.each([
     [{ ...project, data_retention: { mode: "inherit" } }, model],
+    [
+      { ...project, data_retention: { mode: "default" } },
+      {
+        ...model,
+        data_retention: {
+          mode: "default",
+          source: "project",
+          allowed_modes: ["default"],
+        },
+      },
+    ],
     [
       project,
       {
@@ -151,13 +206,23 @@ describe("approved hosted Architect route", () => {
         requestHostedPresentation(projection(), {
           signal: new AbortController().signal,
         }),
-      ).rejects.toThrow("zero data retention");
+      ).rejects.toThrow("configured retention mode");
       expect(request).toHaveBeenCalledTimes(2);
       expect(
         request.mock.calls.every(([, options]) => options?.method === "GET"),
       ).toBe(true);
     },
   );
+
+  it("rejects an unsupported retention setting before making a Bedrock request", async () => {
+    vi.stubEnv("OSTYA_ARCHITECT_BEDROCK_RETENTION_MODE", "aws_review");
+    await expect(
+      requestHostedPresentation(projection(), {
+        signal: new AbortController().signal,
+      }),
+    ).rejects.toThrow("retention mode is unsupported");
+    expect(request).not.toHaveBeenCalled();
+  });
 
   it("rejects the default project before making a Bedrock request", async () => {
     vi.stubEnv("OSTYA_ARCHITECT_BEDROCK_PROJECT_ID", "default");
