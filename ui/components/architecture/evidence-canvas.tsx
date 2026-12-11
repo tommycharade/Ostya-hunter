@@ -286,7 +286,7 @@ export function EvidenceCanvas({
                     paintOrder="stroke"
                     textAnchor="middle"
                   >
-                    {link.caption}
+                    {link.label}
                   </text>
                 )}
               </g>
@@ -393,7 +393,9 @@ export function EvidenceCanvas({
           </>
         ) : inspectedEdge ? (
           <>
-            <h3 className="font-semibold">{inspectedEdge.caption}</h3>
+            <h3 className="font-semibold break-words">
+              {inspectedEdge.caption}
+            </h3>
             <p className="break-all">
               From {endpoint(inspectedEdge.evidence.source)}
             </p>

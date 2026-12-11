@@ -145,19 +145,19 @@ export function buildCanvasLayout(
 
   const routes = view.relationships.map((link) => {
     const { id, source, target, kind } = link.evidence;
-    const caption = short(link.caption, 30);
+    const label = short(link.caption, 30);
     graph.setEdge(
       source,
       target,
       {
-        width: link.primary ? Math.max(60, caption.length * 6.2) : 0,
+        width: link.primary ? Math.max(60, label.length * 6.2) : 0,
         height: link.primary ? 18 : 0,
         labelpos: "c",
         weight: kind === "placement" ? 0 : 1,
       },
       id,
     );
-    return { link, caption, descriptor: { v: source, w: target, name: id } };
+    return { link, label, descriptor: { v: source, w: target, name: id } };
   });
 
   layout(graph);
@@ -174,11 +174,11 @@ export function buildCanvasLayout(
       ? sourceResources.get(resource.placement.resourceGroup)
       : undefined,
   }));
-  const relationships = routes.map(({ link, caption, descriptor }) => {
+  const relationships = routes.map(({ link, label, descriptor }) => {
     const geometry = graph.edge(descriptor) as Point & { points: Point[] };
     return {
       ...link,
-      caption,
+      label,
       points: geometry.points.map(({ x, y }) => `${x},${y}`).join(" "),
       labelPoint: { x: geometry.x, y: geometry.y },
     };

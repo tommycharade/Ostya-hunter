@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import { buildCanvasLayout } from "./canvas-layout";
 import { parseArchitectureEvidence } from "./evidence";
 import sample from "./sample-v1.json";
-import { evidenceView, suggestScanWorkloads } from "./workloads";
+import {
+  evidenceView,
+  suggestScanWorkloads,
+  type WorkloadSelection,
+} from "./workloads";
 
 describe("deployed configuration canvas", () => {
   it("keeps parallel routes and their original evidence in a bounded workspace", () => {
@@ -21,6 +25,62 @@ describe("deployed configuration canvas", () => {
     );
     expect(result.boundaries.map(({ label }) => label)).toEqual(["eu-west-2"]);
     expect(result.width).toBeGreaterThan(350);
+  });
+
+  it("labels configured request paths and preserves the full route evidence", () => {
+    const snapshot = parseArchitectureEvidence(structuredClone(sample));
+    const [edge] = snapshot.relationships;
+    const longPath = "/api/orders/{orderId}/additional-processing";
+    const relationships: WorkloadSelection["relationships"] = [
+      {
+        ...edge,
+        id: "static-origin",
+        kind: "request",
+        qualifier: "behavior/0/CustomerDistributionStaticOrigin",
+        settings: { pattern: "/embed.html" },
+      },
+      {
+        ...edge,
+        id: "viewer-route",
+        kind: "request",
+        qualifier: "viewer/1/stage/named/live/GET/route/orders",
+        settings: { method: "GET", path: "/api/orders" },
+      },
+      {
+        ...edge,
+        id: "integration",
+        kind: "request",
+        qualifier: "stage/named/live/POST/route/process",
+        settings: { method: "POST", path: longPath },
+      },
+    ];
+    const result = buildCanvasLayout(
+      evidenceView({
+        id: "http",
+        label: "HTTP request paths",
+        resources: snapshot.resources,
+        relationships,
+        partial: false,
+      }),
+      new Map(snapshot.resources.map((node) => [node.id, node])),
+    );
+
+    expect(result.relationships.map(({ caption }) => caption)).toEqual([
+      "/embed.html",
+      "GET /api/orders",
+      `POST ${longPath}`,
+    ]);
+    expect(result.relationships.map(({ label }) => label)).toEqual([
+      "/embed.html",
+      "GET /api/orders",
+      `POST ${longPath}`.slice(0, 29) + "…",
+    ]);
+    expect(result.relationships.map(({ evidence }) => evidence)).toEqual(
+      relationships,
+    );
+    expect(new Set(result.relationships.map(({ points }) => points)).size).toBe(
+      relationships.length,
+    );
   });
 
   it("suggests explicit application membership without rewriting its paths", () => {

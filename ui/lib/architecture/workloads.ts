@@ -236,10 +236,23 @@ export function suggestScanWorkloads(
 }
 
 function relationshipCaption(edge: Relationship) {
-  const { qualifier } = edge;
+  const { qualifier, settings } = edge;
+  if (edge.kind === "request") {
+    if (qualifier.startsWith("behavior/") && settings?.pattern) {
+      return settings.pattern;
+    }
+    if (
+      (qualifier.startsWith("viewer/") || qualifier.startsWith("stage/")) &&
+      settings?.path
+    ) {
+      return settings.method
+        ? `${settings.method} ${settings.path}`
+        : settings.path;
+    }
+  }
   if (qualifier.startsWith("gateway-rule/")) return "Forward to backend";
   if (qualifier.startsWith("listener/")) {
-    return edge.settings?.weight === 0
+    return settings?.weight === 0
       ? "Zero-weight target group"
       : "Forward to target group";
   }
