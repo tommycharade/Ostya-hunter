@@ -34,6 +34,12 @@ const wire = z.object({
           "no-supported-anchor",
           "timeout",
         ]),
+        anchor: z
+          .object({
+            resourceId: z.string(),
+            tracingMode: z.enum(["active", "pass-through", "unknown"]),
+          })
+          .optional(),
         samples: z.number().int().nonnegative().optional(),
         unresolved: z.number().int().nonnegative().optional(),
         partial: z.boolean().optional(),

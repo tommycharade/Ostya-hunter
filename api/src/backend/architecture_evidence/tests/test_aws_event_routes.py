@@ -4,7 +4,7 @@ from contextlib import ExitStack
 import boto3
 from architecture_evidence.aws_event_routes import capture_event_routes
 from architecture_evidence.aws_network import capture_aws_network
-from architecture_evidence.contract import validate_snapshot
+from architecture_evidence.contract import content_digest, validate_snapshot
 from botocore.stub import Stubber
 
 ACCOUNT = "123456789012"
@@ -91,6 +91,7 @@ def test_event_routes_preserve_parallel_targets_and_distinct_failure_paths():
                     {
                         "FunctionArn": FUNCTION,
                         "Role": ROLE,
+                        "TracingConfig": {"Mode": "PassThrough"},
                         "VpcConfig": {"SecurityGroupIds": [SECURITY_GROUP]},
                     }
                 ]
@@ -168,6 +169,22 @@ def test_event_routes_preserve_parallel_targets_and_distinct_failure_paths():
             stubber.assert_no_pending_responses()
 
     validate_snapshot(result)
+    function = next(
+        node for node in result["resources"] if node["nativeId"] == FUNCTION
+    )
+    assert function["tracingMode"] == "pass-through"
+    list_functions = next(
+        read["id"]
+        for read in result["coverage"]
+        if read["operation"] == "ListFunctions"
+    )
+    tracing_digest = content_digest([function["id"], "tracingMode", "pass-through"])
+    assert any(
+        fact["id"] in function["evidence"]
+        and fact["readId"] == list_functions
+        and fact["digest"] == tracing_digest
+        for fact in result["evidence"]
+    )
     edges = {edge["qualifier"]: edge for edge in result["relationships"]}
     assert edges["mapping/mapping-one"]["kind"] == "event"
     assert edges["mapping/mapping-two"]["settings"]["state"] == "disabled"

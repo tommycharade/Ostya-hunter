@@ -24,6 +24,7 @@ const graph = z.object({
         kind: z.string(),
         region: z.string(),
         evidence: z.array(z.string()),
+        tracingMode: z.enum(["active", "pass-through"]).optional(),
         placement: z
           .object({
             vpc: z.string().optional(),

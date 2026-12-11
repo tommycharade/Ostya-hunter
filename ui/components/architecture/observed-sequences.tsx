@@ -15,14 +15,22 @@ const messages = {
   observed: "Calls observed in the selected sample.",
   unresolved:
     "Traces were returned. Their participants could not be matched to this workload.",
-  empty:
-    "X-Ray returned no sampled traces. Check workload instrumentation and traffic.",
+  empty: "X-Ray returned no traces in the selected window.",
   denied: "The AWS connection lacks permission to read the trace sample.",
   unavailable:
     "The X-Ray sample is unavailable. Verify the connection or try again.",
   timeout: "The X-Ray collection reached its time limit.",
   "no-supported-anchor":
     "The workload needs a Lambda function in this Region to locate trace samples.",
+} as const;
+
+const tracingMessages = {
+  active:
+    "Active. Lambda is configured to send traces for sampled invocations.",
+  "pass-through":
+    "Pass-through. Lambda forwards trace context. Application instrumentation can still send traces.",
+  unknown:
+    "Unknown. The source scan has no saved tracing mode for this function.",
 } as const;
 
 export function ObservedSequences({
@@ -97,6 +105,7 @@ export function ObservedSequences({
   }
 
   const result = observation?.attributes.result;
+  const anchor = result?.anchor;
   if (regions.length === 0) return null;
   return (
     <section
@@ -146,6 +155,14 @@ export function ObservedSequences({
               ? messages[result.status]
               : "Use the provider’s optional X-Ray permissions to sample calls for this workload.")}
       </p>
+      {anchor && (
+        <p className="text-text-neutral-secondary break-words">
+          Saved tracing mode for{" "}
+          {labels[anchor.resourceId] ?? "the selected Lambda"}
+          {" · "}
+          {tracingMessages[anchor.tracingMode]}
+        </p>
+      )}
       {observation && result?.samples !== undefined && (
         <p className="text-text-neutral-secondary break-words">
           {observation.attributes.region} ·{" "}

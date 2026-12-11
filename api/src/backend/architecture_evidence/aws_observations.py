@@ -60,7 +60,8 @@ def _resources(snapshot, selected, region):
             name = native.split(":", 7)[-1] if native.count(":") == 6 else native
             if _FUNCTION.fullmatch(name):
                 catalog[("function_name", name)].add(item["id"])
-                anchors.add((name, native, item["id"]))
+                mode = item.get("tracingMode", "unknown")
+                anchors.add((mode != "active", name, native, item["id"], mode))
         if service == "dynamodb" and kind == "table" and ":table/" in native:
             catalog[("table_name", native.split(":table/", 1)[1])].add(item["id"])
         if service == "sqs" and kind == "queue" and native.startswith("arn:"):
@@ -243,7 +244,8 @@ def collect_observations(session, snapshot, selected, region, start, end):
     if not anchors:
         report["status"] = "no-supported-anchor"
         return report
-    anchor, _, anchor_id = anchors[0]
+    _, anchor, _, anchor_id, mode = anchors[0]
+    report["anchor"] = {"resourceId": anchor_id, "tracingMode": mode}
     client = session.client(
         "xray",
         region_name=region,

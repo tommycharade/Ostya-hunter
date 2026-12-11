@@ -102,11 +102,73 @@ def test_xray_resolves_parent_child_spans_and_omits_raw_application_data():
 def test_xray_reports_empty_denied_and_unconfigured_separately():
     client = Mock()
     client.get_trace_summaries.return_value = {}
-    assert sample(client)["status"] == "empty"
+    empty = sample(client)
+    assert empty["status"] == "empty"
+    assert empty["anchor"] == {"resourceId": "function", "tracingMode": "unknown"}
     client.get_trace_summaries.side_effect = ClientError(
         {"Error": {"Code": "AccessDeniedException"}}, "GetTraceSummaries"
     )
-    assert sample(client)["status"] == "denied"
+    denied = sample(client)
+    assert denied["status"] == "denied"
+    assert denied["anchor"] == empty["anchor"]
     client.reset_mock()
-    assert sample(client, ("queue",))["status"] == "no-supported-anchor"
+    no_anchor = sample(client, ("queue",))
+    assert no_anchor["status"] == "no-supported-anchor"
+    assert "anchor" not in no_anchor
     client.get_trace_summaries.assert_not_called()
+
+
+def test_xray_preserves_pass_through_when_the_sample_is_empty():
+    snapshot = {
+        **RECORDS,
+        "resources": [
+            {**RECORDS["resources"][0], "tracingMode": "pass-through"},
+            RECORDS["resources"][1],
+        ],
+    }
+    client = Mock()
+    client.get_trace_summaries.return_value = {}
+    report = collect_observations(
+        Mock(client=Mock(return_value=client)),
+        snapshot,
+        ("function", "queue"),
+        REGION,
+        START,
+        END,
+    )
+    assert report["status"] == "empty"
+    assert report["anchor"] == {"resourceId": "function", "tracingMode": "pass-through"}
+    client.get_trace_summaries.assert_called_once()
+
+
+def test_xray_prefers_a_selected_anchor_with_active_tracing():
+    snapshot = {
+        **RECORDS,
+        "resources": [
+            {**RECORDS["resources"][0], "tracingMode": "pass-through"},
+            {
+                **RECORDS["resources"][0],
+                "id": "traced-function",
+                "nativeId": LAMBDA.replace("fixture-orders", "traced-orders"),
+                "tracingMode": "active",
+            },
+        ],
+    }
+    client = Mock()
+    client.get_trace_summaries.return_value = {}
+    report = collect_observations(
+        Mock(client=Mock(return_value=client)),
+        snapshot,
+        ("function", "traced-function"),
+        REGION,
+        START,
+        END,
+    )
+    assert report["anchor"] == {
+        "resourceId": "traced-function",
+        "tracingMode": "active",
+    }
+    assert (
+        client.get_trace_summaries.call_args.kwargs["FilterExpression"]
+        == 'service("traced-orders")'
+    )

@@ -84,6 +84,15 @@ def _capture_functions(region, global_resources):
         identity = region.resource(read, arn, "lambda", "function")
         if identity:
             mapped[arn] = identity
+            mode = {"Active": "active", "PassThrough": "pass-through"}.get(
+                row.get("TracingConfig", {}).get("Mode")
+            )
+            if mode:
+                function = region.by_id[identity]
+                function["tracingMode"] = mode
+                function["evidence"].append(
+                    region._fact(read, [identity, "tracingMode", mode])
+                )
             vpc = row.get("VpcConfig", {})
             region.place(read, identity, vpc.get("VpcId"), vpc.get("SubnetIds", []))
             region.security_groups(identity, vpc.get("SecurityGroupIds", []))

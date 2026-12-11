@@ -355,6 +355,9 @@
             "pattern": "^(application|stack)-[a-f0-9]{64}$"
           }
         },
+        "tracingMode": {
+          "enum": ["active", "pass-through"]
+        },
         "placement": {
           "type": "object",
           "properties": {
@@ -396,6 +399,19 @@
         "nativeId",
         "evidence"
       ],
+      "dependentSchemas": {
+        "tracingMode": {
+          "type": "object",
+          "properties": {
+            "service": {
+              "const": "lambda"
+            },
+            "kind": {
+              "const": "function"
+            }
+          }
+        }
+      },
       "additionalProperties": false
     },
     "relationship": {
