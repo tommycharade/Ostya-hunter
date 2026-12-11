@@ -1,6 +1,7 @@
 import json
 from io import BytesIO
 
+import pytest
 from architecture_evidence.aws_network import capture_aws_network
 from architecture_evidence.aws_request_routes import capture_request_routes
 from architecture_evidence.contract import content_digest, resource_id
@@ -237,3 +238,52 @@ def test_capture_reads_exported_stages_and_preserves_viewer_routes():
         for edge in links
     )
     assert any(gap["reason"] == "unresolved-target" for gap in snapshot["gaps"])
+
+
+@pytest.mark.parametrize(
+    "association_position, expected",
+    [
+        ("default", {("/orders", "GET"), ("/orders", "POST")}),
+        ("first-match", {("/help", "GET")}),
+        ("unsupported-pattern", set()),
+    ],
+)
+def test_cloudfront_preserves_static_paths_without_bypassing_behaviour_priority(
+    monkeypatch, association_position, expected
+):
+    distribution = Distribution.list_distributions
+
+    def with_edge_function(self, *, MaxItems):
+        result = distribution(self, MaxItems=MaxItems)
+        config = result["DistributionList"]["Items"][0]
+        if association_position == "default":
+            config["DefaultCacheBehavior"]["FunctionAssociations"] = {"Quantity": 1}
+        else:
+            config["CacheBehaviors"]["Items"].insert(
+                0,
+                {
+                    "TargetOriginId": "help",
+                    "PathPattern": (
+                        "/orders"
+                        if association_position == "first-match"
+                        else "/[orders]"
+                    ),
+                    "AllowedMethods": {"Items": ["GET"]},
+                    "FunctionAssociations": {"Quantity": 1},
+                },
+            )
+        return result
+
+    monkeypatch.setattr(Distribution, "list_distributions", with_edge_function)
+    snapshot = capture_request_routes(FixtureSession(), network())
+    assert {
+        (edge["settings"]["path"], edge["settings"]["method"])
+        for edge in snapshot["relationships"]
+        if edge["qualifier"].startswith("viewer/")
+    } == expected
+    reason = (
+        "unsupported-configuration"
+        if association_position == "unsupported-pattern"
+        else "dynamic-target"
+    )
+    assert any(gap["reason"] == reason for gap in snapshot["gaps"])

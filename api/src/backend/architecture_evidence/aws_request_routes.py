@@ -156,14 +156,14 @@ def _distribution_behaviours(source, read, distribution, origins, api_origins, r
     configured = distribution.get("CacheBehaviors", {}).get("Items", [])
     default = distribution.get("DefaultCacheBehavior")
     rows = [*configured, default] if default else configured
-    dynamic = False
+    unsupported_pattern = False
     behaviours = []
     for priority, row in enumerate(rows):
         name = row.get("TargetOriginId")
         origin = origins.get(name)
         pattern = row.get("PathPattern", "*")
         if not _PATTERN.fullmatch(pattern):
-            dynamic = True
+            unsupported_pattern = True
             region.gap(read, "unsupported-configuration", source)
             continue
         assumed = origin and api_origins.get(origin.api)
@@ -186,23 +186,22 @@ def _distribution_behaviours(source, read, distribution, origins, api_origins, r
                 f"behavior/{priority}/{name}",
                 settings,
             )
-        if any(
+        dynamic = any(
             row.get(key, {}).get("Quantity", 0)
             for key in ("LambdaFunctionAssociations", "FunctionAssociations")
-        ):
-            dynamic = True
+        )
         behaviours.append(
             Behaviour(
                 priority,
                 pattern,
                 name or "",
                 frozenset(row.get("AllowedMethods", {}).get("Items", [])),
+                dynamic=dynamic,
             )
         )
-    if dynamic:
+    if any(behaviour.dynamic for behaviour in behaviours):
         region.gap(read, "dynamic-target", source)
-        return []
-    return behaviours
+    return [] if unsupported_pattern else behaviours
 
 
 def _capture_cloudfront(region, api_origins):

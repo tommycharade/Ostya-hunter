@@ -70,6 +70,7 @@ class Behaviour:
     pattern: str
     origin_id: str
     methods: frozenset[str]
+    dynamic: bool = False
 
 
 @dataclass(frozen=True)
@@ -155,6 +156,9 @@ def cloudfront_viewer_routes(behaviours, origins, api_routes):
         return [], False
     output = []
     for behaviour in ordered:
+        # Dynamic behaviours still take precedence when matching viewer paths.
+        if behaviour.dynamic:
+            continue
         origin = origins.get(behaviour.origin_id)
         if origin is None or origin.api is None or not valid_origin_path(origin.path):
             continue
