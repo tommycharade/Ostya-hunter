@@ -169,12 +169,14 @@ class ArchitectureDesignViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
 
 
 class ArchitectureProfileViewSet(BaseRLSViewSet):
-    queryset = ArchitectureProfile.objects.all()
     serializer_class = ArchitectureProfileSerializer
     filterset_class = ArchitectureProfileFilter
     http_method_names = ["get", "post", "patch"]
     required_permissions = [Permissions.MANAGE_PROVIDERS]
     ordering = ["cloud", "name"]
+
+    def get_queryset(self):
+        return ArchitectureProfile.objects.filter(tenant_id=self.request.tenant_id)
 
     def set_required_permissions(self):
         self.required_permissions = (

@@ -633,6 +633,52 @@ def test_design_chat_pins_profile_and_publishes_only_a_current_authorised_run(
         )
 
 
+def test_architecture_profile_api_limits_reads_and_edits_to_the_active_tenant(
+    authenticated_client, authenticated_client_for_tenant_factory, tenants_fixture
+):
+    path = reverse("architecture-profile-list")
+    media = "application/vnd.api+json"
+    first = {
+        "cloud": "azure",
+        "name": "London profile",
+        "region": "uksouth",
+        "is_default": True,
+    }
+    data = {"type": "architecture-profiles", "attributes": first}
+    created = authenticated_client.post(
+        path, json.dumps({"data": data}), content_type=media
+    )
+    assert created.status_code == 201, created.json()
+    row = created.json()["data"]
+    identity = row["id"]
+    assert row["attributes"]["version"] == 1
+    assert [
+        item["id"]
+        for item in authenticated_client.get(path, {"filter[cloud]": "azure"}).json()[
+            "data"
+        ]
+    ] == [identity]
+    assert authenticated_client.get(path, {"filter[cloud]": "aws"}).json()["data"] == []
+    url = reverse("architecture-profile-detail", kwargs={"pk": identity})
+    changed = {
+        "type": "architecture-profiles",
+        "id": identity,
+        "attributes": {"region": "ukwest"},
+    }
+    response = authenticated_client.patch(
+        url, json.dumps({"data": changed}), content_type=media
+    )
+    assert response.status_code == 200, response.json()
+    assert response.json()["data"]["attributes"]["version"] == 2
+    assert response.json()["data"]["attributes"]["region"] == "ukwest"
+    _, other_tenant, _ = tenants_fixture
+    other = authenticated_client_for_tenant_factory(
+        authenticated_client.user, other_tenant
+    )
+    assert other.get(path).json()["data"] == []
+    assert other.get(url).status_code == 404
+
+
 def test_observation_api_preserves_snapshot_scope_and_reports_worker_denial(
     authenticated_client, scans_fixture
 ):
