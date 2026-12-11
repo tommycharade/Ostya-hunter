@@ -34,9 +34,9 @@ RECORDS = {
 }
 
 
-def sample(client, selected=("function", "queue")):
+def sample(client, selected=("function", "queue"), snapshot=RECORDS):
     return collect_observations(
-        Mock(client=Mock(return_value=client)), RECORDS, selected, REGION, START, END
+        Mock(client=Mock(return_value=client)), snapshot, selected, REGION, START, END
     )
 
 
@@ -67,7 +67,8 @@ def test_xray_resolves_parent_child_spans_and_omits_raw_application_data():
         "id": "1111111111111111",
         "start_time": moment,
         "end_time": moment + 4,
-        "aws": {"resource_arn": LAMBDA},
+        "origin": "AWS::Lambda::Function",
+        "aws": {"function_arn": LAMBDA + ":live", "account_id": ACCOUNT},
         "http": {"body": "fixture-body-secret"},
         "subsegments": [child, foreign],
     }
@@ -81,6 +82,7 @@ def test_xray_resolves_parent_child_spans_and_omits_raw_application_data():
         and report["samples"] == 1
         and report["unresolved"] == 1
     )
+    assert report["matchedResources"] == ["function", "queue"]
     assert len(report["sequences"][0]) == 1
     call = report["sequences"][0][0]
     assert (call["from"], call["to"], call["durationMs"], call["action"]) == (
@@ -172,3 +174,67 @@ def test_xray_prefers_a_selected_anchor_with_active_tracing():
         client.get_trace_summaries.call_args.kwargs["FilterExpression"]
         == 'service("traced-orders")'
     )
+
+
+def test_xray_reports_distinct_lambda_participants_without_inventing_a_call():
+    other = {
+        **RECORDS["resources"][0],
+        "id": "other-function",
+        "nativeId": LAMBDA + "-other",
+    }
+    snapshot = {**RECORDS, "resources": [*RECORDS["resources"], other]}
+    moment = START.timestamp() + 1
+    segments = [
+        {
+            "id": identity,
+            "origin": "AWS::Lambda::Function",
+            "start_time": moment,
+            "end_time": moment + 1,
+            "aws": {"function_arn": arn, "account_id": ACCOUNT},
+        }
+        for identity, arn in [
+            ("1111111111111111", LAMBDA),
+            ("2222222222222222", other["nativeId"]),
+        ]
+    ]
+    client = Mock()
+    client.get_trace_summaries.return_value = {"TraceSummaries": [{"Id": TRACE}]}
+    client.batch_get_traces.return_value = {
+        "Traces": [
+            {
+                "Id": TRACE,
+                "Segments": [{"Document": json.dumps(row)} for row in segments],
+            }
+        ]
+    }
+
+    report = sample(client, ("function", "other-function"), snapshot)
+
+    assert report["status"] == "unresolved"
+    assert report["matchedResources"] == ["function", "other-function"]
+    assert report["sequences"] == []
+
+
+def test_xray_keeps_foreign_lambda_function_arn_authoritative():
+    moment = START.timestamp() + 1
+    span = {
+        "id": "1111111111111111",
+        "origin": "AWS::Lambda::Function",
+        "start_time": moment,
+        "end_time": moment + 1,
+        "aws": {
+            "function_arn": LAMBDA.replace(ACCOUNT, "111111111111"),
+            "function_name": "fixture-orders",
+        },
+    }
+    client = Mock()
+    client.get_trace_summaries.return_value = {"TraceSummaries": [{"Id": TRACE}]}
+    client.batch_get_traces.return_value = {
+        "Traces": [{"Id": TRACE, "Segments": [{"Document": json.dumps(span)}]}]
+    }
+
+    report = sample(client)
+
+    assert report["status"] == "unresolved"
+    assert report["matchedResources"] == []
+    assert report["sequences"] == []

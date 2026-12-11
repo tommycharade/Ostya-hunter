@@ -14,6 +14,10 @@ from botocore.exceptions import BotoCoreError, ClientError
 _TRACE_ID = re.compile(r"1-[a-f0-9]{8}-[a-f0-9]{24}")
 _SPAN_ID = re.compile(r"[a-f0-9]{16}")
 _FUNCTION = re.compile(r"[A-Za-z0-9_-]{1,64}")
+_LAMBDA_FUNCTION_ARN = re.compile(
+    r"(?P<base>arn:[a-z0-9-]+:lambda:[a-z0-9-]+:[0-9]{12}:function:"
+    r"(?P<name>[A-Za-z0-9_-]{1,64}))(?::(?:\$LATEST|[A-Za-z0-9_-]{1,128}))?"
+)
 _MAX_TRACES = 20
 _MAX_SPANS = 400
 _DENIED = {
@@ -57,7 +61,10 @@ def _resources(snapshot, selected, region):
         catalog[("resource_arn", native)].add(item["id"])
         service, kind = item["service"], item["kind"]
         if service == "lambda" and kind == "function":
-            name = native.split(":", 7)[-1] if native.count(":") == 6 else native
+            arn = _LAMBDA_FUNCTION_ARN.fullmatch(native)
+            if arn:
+                catalog[("function_arn", arn["base"])].add(item["id"])
+            name = arn["name"] if arn else native
             if _FUNCTION.fullmatch(name):
                 catalog[("function_name", name)].add(item["id"])
                 mode = item.get("tracingMode", "unknown")
@@ -79,12 +86,17 @@ def has_trace_anchor(snapshot, selected, region):
     return bool(_resources(snapshot, set(selected), region)[1])
 
 
-def _match(aws, catalog):
-    if not isinstance(aws, dict):
+def _match(aws, origin, catalog, account):
+    if not isinstance(aws, dict) or aws.get("account_id", account) != account:
         return None
     # An ARN, when supplied, is authoritative even if another field matches by name.
     if isinstance(aws.get("resource_arn"), str):
         matches = catalog.get(("resource_arn", aws["resource_arn"]), ())
+        return next(iter(matches)) if len(matches) == 1 else None
+    function_arn = aws.get("function_arn")
+    if origin == "AWS::Lambda::Function" and isinstance(function_arn, str):
+        arn = _LAMBDA_FUNCTION_ARN.fullmatch(function_arn)
+        matches = catalog.get(("function_arn", arn["base"]), ()) if arn else ()
         return next(iter(matches)) if len(matches) == 1 else None
     matches = set()
     for field in ("function_name", "table_name", "queue_url"):
@@ -95,7 +107,7 @@ def _match(aws, catalog):
     return next(iter(matches)) if len(matches) == 1 else None
 
 
-def _spans(documents, catalog):
+def _spans(documents, catalog, account):
     rows = {}
     rejected = set()
     partial = False
@@ -134,7 +146,8 @@ def _spans(documents, catalog):
             if isinstance(provided_parent, str) and _SPAN_ID.fullmatch(provided_parent)
             else parent
         )
-        span = (_match(aws, catalog), parent_id, start, end, action)
+        resource = _match(aws, row.get("origin"), catalog, account)
+        span = (resource, parent_id, start, end, action)
         if identity in rows and rows[identity] != span:
             rows.pop(identity)
             rejected.add(identity)
@@ -237,6 +250,7 @@ def collect_observations(session, snapshot, selected, region, start, end):
         "status": "unavailable",
         "samples": 0,
         "unresolved": 0,
+        "matchedResources": [],
         "partial": False,
         "sequences": [],
     }
@@ -252,10 +266,15 @@ def collect_observations(session, snapshot, selected, region, start, end):
         config=Config(connect_timeout=3, read_timeout=5, retries={"max_attempts": 0}),
     )
     signatures = set()
+    matched_resources = set()
+    account = snapshot["source"]["accountId"]
     try:
         for documents in _read(client, anchor, start, end, report):
             report["samples"] += 1
-            spans, partial = _spans(documents, catalog)
+            spans, partial = _spans(documents, catalog, account)
+            matched_resources.update(
+                resource for resource, *_ in spans.values() if resource is not None
+            )
             calls, unresolved = _calls(
                 spans, start.timestamp(), end.timestamp(), anchor_id
             )
@@ -289,6 +308,8 @@ def collect_observations(session, snapshot, selected, region, start, end):
     except BotoCoreError:
         report["partial"] |= bool(report["samples"])
         return report
+    finally:
+        report["matchedResources"] = sorted(matched_resources)
     report["status"] = (
         "observed"
         if report["sequences"]

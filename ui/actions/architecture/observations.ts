@@ -42,6 +42,7 @@ const wire = z.object({
           .optional(),
         samples: z.number().int().nonnegative().optional(),
         unresolved: z.number().int().nonnegative().optional(),
+        matchedResources: z.array(z.string()).max(20).optional(),
         partial: z.boolean().optional(),
         sequences: z.array(z.array(step).max(30)).max(3).optional(),
       })

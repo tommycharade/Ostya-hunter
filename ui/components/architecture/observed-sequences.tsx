@@ -14,7 +14,7 @@ import { useArchitectureJobPolling } from "@/hooks/use-architecture-job-polling"
 const messages = {
   observed: "Calls observed in the selected sample.",
   unresolved:
-    "Traces were returned. Their participants could not be matched to this workload.",
+    "X-Ray returned traces with zero resolved calls between selected resources.",
   empty: "X-Ray returned no traces in the selected window.",
   denied: "The AWS connection lacks permission to read the trace sample.",
   unavailable:
@@ -106,6 +106,9 @@ export function ObservedSequences({
 
   const result = observation?.attributes.result;
   const anchor = result?.anchor;
+  const matchedLabels = result?.matchedResources
+    ?.map((resource) => labels[resource])
+    .filter(Boolean);
   if (regions.length === 0) return null;
   return (
     <section
@@ -175,6 +178,11 @@ export function ObservedSequences({
           </time>{" "}
           · {result.samples} sampled · {result.unresolved} unresolved spans
           {result.partial && " · Partial collection"}
+        </p>
+      )}
+      {matchedLabels && matchedLabels.length > 0 && (
+        <p className="text-text-neutral-secondary break-words">
+          Matched resources · {matchedLabels.join(", ")}
         </p>
       )}
       {result?.sequences?.map((sequence) => (

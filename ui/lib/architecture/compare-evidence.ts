@@ -11,6 +11,12 @@ const outcomes = {
   coverage: "coverage",
 } as const;
 type Outcome = (typeof outcomes)[keyof typeof outcomes];
+const differences = {
+  same: "same",
+  changed: outcomes.changed,
+  coverage: outcomes.coverage,
+} as const;
+type Difference = (typeof differences)[keyof typeof differences];
 
 interface Change<T> {
   id: string;
@@ -68,7 +74,7 @@ function comparableSnapshot(data: Snapshot) {
 function changes<T extends Recorded>(
   previousItems: T[],
   currentItems: T[],
-  equivalent: (left: T, right: T) => boolean,
+  differenceBetween: (left: T, right: T) => Difference,
   previous: ReturnType<typeof comparableSnapshot>,
   current: ReturnType<typeof comparableSnapshot>,
 ) {
@@ -102,12 +108,15 @@ function changes<T extends Recorded>(
           ? outcomes.removed
           : outcomes.coverage,
       });
-    } else if (!equivalent(item, match)) {
+    } else {
+      const difference = differenceBetween(item, match);
+      if (difference === differences.same) continue;
       result.push({
         id: item.id,
         before: item,
         after: match,
         outcome:
+          difference === differences.changed &&
           comparable(item, previous, current) &&
           comparable(match, current, previous)
             ? outcomes.changed
@@ -139,6 +148,22 @@ function format(value: unknown): string {
   );
 }
 
+function compareResources(
+  left: Snapshot["resources"][number],
+  right: Snapshot["resources"][number],
+): Difference {
+  if (
+    format([left.placement ?? {}, left.workloadGroups ?? []]) !==
+    format([right.placement ?? {}, right.workloadGroups ?? []])
+  ) {
+    return differences.changed;
+  }
+  if (left.tracingMode === right.tracingMode) return differences.same;
+  return left.tracingMode && right.tracingMode
+    ? differences.changed
+    : differences.coverage;
+}
+
 export function compareEvidenceSnapshots(
   previous: Snapshot,
   current: Snapshot,
@@ -150,9 +175,7 @@ export function compareEvidenceSnapshots(
     resources: changes(
       previous.resources,
       current.resources,
-      (left, right) =>
-        format([left.placement ?? {}, left.workloadGroups ?? []]) ===
-        format([right.placement ?? {}, right.workloadGroups ?? []]),
+      compareResources,
       oldScope,
       newScope,
     ),
@@ -173,7 +196,9 @@ export function compareEvidenceSnapshots(
           right.qualifier,
           right.kind,
           right.settings ?? {},
-        ]),
+        ])
+          ? differences.same
+          : differences.changed,
       oldScope,
       newScope,
     ),

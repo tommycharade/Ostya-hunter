@@ -33,6 +33,46 @@ describe("architecture snapshot comparison", () => {
     ).toEqual(["coverage", "coverage"]);
   });
 
+  it("records a tracing change only when both scans saved the value", () => {
+    const earlier = parseArchitectureEvidence(structuredClone(sample));
+    earlier.source.services.push("lambda");
+    earlier.coverage.push({
+      id: "lambda-read",
+      region: "eu-west-2",
+      service: "lambda",
+      source: "provider",
+      operation: "ListFunctions",
+      status: "collected",
+    });
+    earlier.evidence.push({
+      id: "lambda-fact",
+      readId: "lambda-read",
+      digest: "a".repeat(64),
+    });
+    const lambda = {
+      id: "lambda-fixture",
+      accountId: earlier.source.accountId,
+      region: "eu-west-2",
+      service: "lambda",
+      kind: "function",
+      nativeId: "fixture-trace-anchor",
+      evidence: ["lambda-fact"],
+      tracingMode: "active" as const,
+    };
+    earlier.resources.push(lambda);
+    const later = structuredClone(earlier);
+    later.resources[later.resources.length - 1].tracingMode = "pass-through";
+
+    expect(compareEvidenceSnapshots(earlier, later)?.resources).toMatchObject([
+      { id: lambda.id, outcome: "changed" },
+    ]);
+
+    delete earlier.resources[earlier.resources.length - 1].tracingMode;
+    expect(compareEvidenceSnapshots(earlier, later)?.resources).toMatchObject([
+      { id: lambda.id, outcome: "coverage" },
+    ]);
+  });
+
   it("rejects unrelated connections and classifies changes by stable edge identity", () => {
     const earlier = parseArchitectureEvidence(structuredClone(sample));
     const changed = structuredClone(earlier);

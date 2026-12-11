@@ -14,6 +14,10 @@ const changeLabels = {
   coverage: "Coverage difference",
 } as const;
 const limit = 60;
+const tracingLabels = {
+  active: "Active",
+  "pass-through": "Pass-through",
+} as const;
 
 export default async function CompareArchitectureScans({
   params,
@@ -84,7 +88,7 @@ export default async function CompareArchitectureScans({
               </CardHeader>
               <CardContent>
                 {!comparison.resources.length && (
-                  <p>Resource placement and identities match.</p>
+                  <p>Recorded resources match.</p>
                 )}
                 <ul className="divide-border-neutral-secondary divide-y">
                   {comparison.resources.slice(0, limit).map((change) => (
@@ -92,10 +96,27 @@ export default async function CompareArchitectureScans({
                       key={change.id}
                       className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
                     >
-                      <p className="break-all">
-                        {changeLabels[change.outcome]} ·{" "}
-                        {resourceLabel(change.after ?? change.before!)}
-                      </p>
+                      <div className="min-w-0">
+                        <p className="break-words">
+                          {changeLabels[change.outcome]} ·{" "}
+                          {resourceLabel(change.after ?? change.before!)}
+                        </p>
+                        {change.before &&
+                          change.after &&
+                          change.before.tracingMode !==
+                            change.after.tracingMode && (
+                            <p className="text-text-neutral-secondary">
+                              Tracing mode ·{" "}
+                              {change.before.tracingMode
+                                ? tracingLabels[change.before.tracingMode]
+                                : "Unrecorded"}{" "}
+                              →{" "}
+                              {change.after.tracingMode
+                                ? tracingLabels[change.after.tracingMode]
+                                : "Unrecorded"}
+                            </p>
+                          )}
+                      </div>
                       <span className="flex gap-2">
                         {change.before && (
                           <Link
