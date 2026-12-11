@@ -18,3 +18,7 @@ README.md
 scripts/setup-git-hooks.js
 
 .env*
+
+architect-canvas/node_modules
+architect-canvas/dist
+public/architect-canvas

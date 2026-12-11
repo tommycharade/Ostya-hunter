@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -8,6 +8,7 @@ import {
   getEditableDesign,
 } from "@/actions/architecture/designs";
 import { getScanArchitectureEvidence } from "@/actions/architecture/evidence";
+import type { CanvasPayload } from "@/architect-canvas/protocol";
 import { parseArchitectureEvidence } from "@/lib/architecture/evidence";
 import sample from "@/lib/architecture/sample-v1.json";
 
@@ -26,6 +27,13 @@ vi.mock("@/actions/architecture/design-runs", () => ({
 }));
 vi.mock("@/actions/architecture/profiles", () => ({
   listArchitectureProfiles: vi.fn().mockResolvedValue([]),
+}));
+const received = vi.fn<(payload: CanvasPayload) => void>();
+vi.mock("@/components/architecture/native-architect-canvas", () => ({
+  NativeArchitectCanvas: ({ payload }: { payload: CanvasPayload }) => {
+    received(payload);
+    return <div aria-label="Ostya Architect canvas" />;
+  },
 }));
 vi.mock("@/components/architecture/design-chat-form", () => ({
   DesignChatForm: () => null,
@@ -107,6 +115,7 @@ async function renderDesign(
         id: version,
         number: 1,
         digest,
+        inserted_at: "2026-12-11T00:00:00Z",
         payload: {
           name: "Order workload",
           goal: "Review saved routes",
@@ -142,42 +151,37 @@ describe("editable design routes", () => {
   it("distinguishes active, inactive and proposed paths and resolves their pinned evidence", async () => {
     await renderDesign({ id: version, digest, evidence });
 
-    const active = screen.getByRole("button", { name: "Inspect GET /orders" });
-    const standby = screen.getByRole("button", {
-      name: "Inspect Zero-weight target group",
-    });
-    const disabled = screen.getByRole("button", {
-      name: "Inspect mapping/example",
-    });
-    const proposal = screen.getByRole("button", {
-      name: "Inspect proposed delivery",
-    });
-
-    expect(active.querySelector("polyline[marker-end]")).not.toHaveAttribute(
-      "stroke-dasharray",
+    expect(received).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: {
+          scanId: scan,
+          snapshotId: version,
+          sourceDigest: digest,
+          revisionId: version,
+          revisionDigest: digest,
+        },
+        design: expect.objectContaining({
+          awsTopology: expect.objectContaining({ supportingEdges: [1, 2] }),
+          graph: expect.objectContaining({
+            edges: [
+              expect.objectContaining({ label: "GET /orders" }),
+              expect.objectContaining({ label: "Zero-weight target group" }),
+              expect.anything(),
+              expect.objectContaining({
+                label: "Proposed · proposed delivery",
+              }),
+            ],
+          }),
+        }),
+      }),
     );
-    for (const edge of [standby, disabled, proposal]) {
-      expect(edge.querySelector("polyline[marker-end]")).toHaveAttribute(
-        "stroke-dasharray",
-        "5 4",
-      );
-    }
-    expect(standby.querySelector("text")).toBeNull();
-    expect(disabled.querySelector("text")).toBeNull();
-
-    fireEvent.keyDown(active, { key: "Enter" });
-    expect(
-      within(screen.getByRole("list", { name: "Source evidence" })).getByText(
-        "ListQueues · eu-west-2 · provider",
-      ),
-    ).toBeVisible();
     expect(getScanArchitectureEvidence).toHaveBeenCalledWith(scan, version);
-
-    fireEvent.keyDown(proposal, { key: "Enter" });
     expect(
-      screen.getByText("Proposed relationship", { exact: true }),
-    ).toBeVisible();
-    expect(screen.queryByRole("list", { name: "Source evidence" })).toBeNull();
+      screen.getByRole("link", { name: "Open source evidence" }),
+    ).toHaveAttribute("href", `/scans/${scan}/architecture?version=${version}`);
+    expect(
+      screen.getAllByText("ListQueues · eu-west-2 · provider").length,
+    ).toBeGreaterThan(0);
   });
 
   it.each([
@@ -189,15 +193,10 @@ describe("editable design routes", () => {
   ])("retains saved references when $case", async ({ snapshot }) => {
     await renderDesign(snapshot);
 
-    fireEvent.keyDown(
-      screen.getByRole("button", { name: "Inspect GET /orders" }),
-      { key: "Enter" },
-    );
-    expect(
-      within(screen.getByRole("list", { name: "Source evidence" })).getByText(
-        "queue-evidence",
-      ),
-    ).toBeVisible();
+    expect(screen.getAllByText("queue-evidence").length).toBeGreaterThan(0);
     expect(screen.queryByText("ListQueues · eu-west-2 · provider")).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Open source evidence" }),
+    ).toHaveAttribute("href", `/scans/${scan}/architecture?version=${version}`);
   });
 });

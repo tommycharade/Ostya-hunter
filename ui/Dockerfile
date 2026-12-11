@@ -33,11 +33,20 @@ ENV NODE_OPTIONS=--max-old-space-size=4096
 RUN corepack install && pnpm install --frozen-lockfile
 
 
+# Compile the first-party Architect canvas with its pinned npm lockfile.
+FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS architect-canvas
+WORKDIR /canvas
+COPY architect-canvas/package.json architect-canvas/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY architect-canvas ./
+RUN npm run build
+
 # Rebuild the source code only when needed
 FROM base AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+COPY --from=architect-canvas /canvas/dist ./public/architect-canvas
 # Install pinned pnpm so build uses the exact version from package.json.
 # Alternative: move COPY package.json + corepack install to base stage to avoid
 # re-downloading, at the cost of invalidating all stages on any package.json change.

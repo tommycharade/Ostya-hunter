@@ -109,6 +109,7 @@ export function DesignChatForm({
       <label className="flex flex-col gap-1">
         Architect request
         <textarea
+          id="design-architect-request"
           name="message"
           required
           rows={3}

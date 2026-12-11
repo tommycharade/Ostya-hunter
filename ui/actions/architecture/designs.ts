@@ -98,6 +98,7 @@ const revision = z.object({
   id: z.string().regex(uuid),
   number: z.number().int(),
   digest: z.string(),
+  inserted_at: z.iso.datetime({ offset: true }),
   payload: z.object({
     name: z.string(),
     goal: z.string(),

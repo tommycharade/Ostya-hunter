@@ -11,10 +11,13 @@ import { getScanArchitectureEvidence } from "@/actions/architecture/evidence";
 import { listArchitectureProfiles } from "@/actions/architecture/profiles";
 import { DesignChatForm } from "@/components/architecture/design-chat-form";
 import { EditDesignForm } from "@/components/architecture/edit-design-form";
-import { EvidenceCanvas } from "@/components/architecture/evidence-canvas";
+import { NativeArchitectCanvas } from "@/components/architecture/native-architect-canvas";
 import { Button, Card, CardContent, CardHeader } from "@/components/shadcn";
 import { ContentLayout } from "@/components/shadcn/content-layout";
-import { buildCanvasLayout } from "@/lib/architecture/canvas-layout";
+import {
+  canvasServiceLabels,
+  nativeCanvasPayload,
+} from "@/lib/architecture/native-canvas";
 import {
   evidenceSourceLabels,
   evidenceView,
@@ -71,15 +74,22 @@ export default async function EditableArchitecturePage({
     resources: nodes,
     relationships: graph.relationships.map(({ source }) => source),
   });
-  const layout = buildCanvasLayout(
-    view,
-    new Map(nodes.map((node) => [node.id, node])),
-  );
   const sourceLabels =
     snapshot?.digest === source.source_digest
       ? evidenceSourceLabels(snapshot.evidence, view)
       : {};
   const readOnly = selected.id !== current.id;
+  const canvas = nativeCanvasPayload(
+    design.id,
+    selected,
+    readOnly,
+    {
+      scanId: source.source_scan_id,
+      snapshotId: source.source_snapshot_id,
+      sourceDigest: source.source_digest,
+    },
+    sourceLabels,
+  );
   return (
     <ContentLayout title="Editable design" icon={<Network />}>
       <div className="flex min-w-0 flex-col gap-4">
@@ -106,20 +116,19 @@ export default async function EditableArchitecturePage({
                 </Link>
               )}
             </div>
-            <EvidenceCanvas
-              key={selected.id}
-              layout={layout}
-              title={name}
-              scan={source.source_scan_id}
-              version={selected.id}
-              account={graph.accountId}
-              sourceLabels={sourceLabels}
-              assessments={[]}
-              assessmentCoverage={undefined}
-              proposed={[...graph.resources, ...graph.relationships]
-                .filter((item) => item.state === "proposed")
-                .map((item) => item.id)}
-            />
+            {canvas ? (
+              <NativeArchitectCanvas
+                key={selected.id}
+                payload={canvas}
+                serviceLabels={canvasServiceLabels(graph)}
+              />
+            ) : (
+              <p className="text-sm" role="status">
+                This revision is outside the canvas’s size or connection limits.
+                Use Design details and Open source evidence to inspect the saved
+                data.
+              </p>
+            )}
           </CardContent>
         </Card>
         <div className="grid min-w-0 gap-4 xl:grid-cols-2">
@@ -133,7 +142,7 @@ export default async function EditableArchitecturePage({
                   key={resource.id}
                   className="border-border-neutral-secondary rounded-md border px-3 py-2 text-sm"
                 >
-                  <summary className="cursor-pointer font-medium break-all">
+                  <summary className="cursor-pointer break-all font-medium">
                     {resourceLabel(resource.source)}
                   </summary>
                   <p className="mt-2 break-all">
@@ -152,13 +161,55 @@ export default async function EditableArchitecturePage({
                     .map((item, index) => (
                       <div key={index} className="my-2 break-words">
                         <p>Confirmed behaviour · {item.behavior}</p>
-                        <p className="text-text-neutral-secondary text-xs break-all">
+                        <p className="text-text-neutral-secondary break-all text-xs">
                           {item.authorId} · {item.recordedAt}
                         </p>
                       </div>
                     ))}
                 </details>
               ))}
+              {view.relationships.length > 0 && (
+                <details className="text-sm">
+                  <summary className="cursor-pointer font-medium">
+                    Connections · {view.relationships.length}
+                  </summary>
+                  <div className="mt-2 space-y-2">
+                    {view.relationships.map(
+                      ({ caption, primary, evidence: edge }, index) => (
+                        <details
+                          key={edge.id}
+                          className="border-border-neutral-secondary rounded-md border px-3 py-2"
+                        >
+                          <summary className="cursor-pointer break-words">
+                            {caption}
+                          </summary>
+                          <p className="mt-2">
+                            {graph.relationships[index].state === "proposed"
+                              ? "Proposed relationship"
+                              : primary
+                                ? "Observed path"
+                                : "Operational link"}
+                          </p>
+                          {edge.evidence.length > 0 && (
+                            <ul
+                              aria-label="Source evidence"
+                              className="mt-1 list-disc break-words pl-5"
+                            >
+                              {edge.evidence.map((id) => (
+                                <li key={id}>
+                                  {Object.hasOwn(sourceLabels, id)
+                                    ? sourceLabels[id]
+                                    : id}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </details>
+                      ),
+                    )}
+                  </div>
+                </details>
+              )}
               {graph.questions.length > 0 && (
                 <details className="text-sm">
                   <summary className="cursor-pointer">
@@ -175,7 +226,9 @@ export default async function EditableArchitecturePage({
           </Card>
           <Card variant="base" padding="lg">
             <CardHeader>
-              <h2>Revision history</h2>
+              <h2 id="design-revision-history" tabIndex={-1}>
+                Revision history
+              </h2>
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
               <section aria-label="Architectural profile" className="space-y-2">
@@ -202,7 +255,7 @@ export default async function EditableArchitecturePage({
                         )}
                         <p>{finding.detail}</p>
                         {finding.resourceId && (
-                          <p className="text-text-neutral-secondary text-xs break-all">
+                          <p className="text-text-neutral-secondary break-all text-xs">
                             {finding.resourceId}
                           </p>
                         )}
