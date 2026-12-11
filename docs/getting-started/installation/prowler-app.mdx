@@ -98,7 +98,7 @@ Refer to the [Prowler Cloud guide](/user-guide/tutorials/prowler-app) for detail
     set -a \
     source .env \
     cd src/backend \
-    python -m celery -A config.celery beat -l info --scheduler django_celery_beat.schedulers:DatabaseScheduler
+    python -m celery -A config.celery beat -l info
     ```
 
     _Commands to run the UI_:

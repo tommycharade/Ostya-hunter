@@ -1,10 +1,13 @@
 import json
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 import pytest
 from api.exceptions import ConflictException
 from api.models import Scan
+from config.celery import celery_app
 from django_celery_beat.models import IntervalSchedule, PeriodicTask
+from kombu.utils.imports import symbol_by_name
 from tasks.beat import schedule_provider_scan
 
 
@@ -74,3 +77,24 @@ class TestScheduleProviderScan:
         # Assert the scan still exists but its scheduler_task is set to None
         # Otherwise, Scan.DoesNotExist would be raised
         assert Scan.objects.get(id=scan.id).scheduler_task is None
+
+
+def test_beat_reloads_when_the_first_schedule_marker_appears(monkeypatch):
+    scheduler_class = symbol_by_name(celery_app.conf.beat_scheduler)
+    scheduler = scheduler_class(app=celery_app, lazy=True)
+    first_change = datetime(2026, 12, 11, tzinfo=UTC)
+    next_change = first_change + timedelta(seconds=1)
+    timestamps = iter((None, first_change, first_change, next_change))
+
+    monkeypatch.setattr(scheduler.Changes, "last_change", lambda: next(timestamps))
+    monkeypatch.setattr(
+        "django_celery_beat.schedulers.close_old_connections", lambda: None
+    )
+    monkeypatch.setattr(
+        "django_celery_beat.schedulers.transaction.commit", lambda: None
+    )
+
+    assert scheduler.schedule_changed() is False
+    assert scheduler.schedule_changed() is True
+    assert scheduler.schedule_changed() is False
+    assert scheduler.schedule_changed() is True

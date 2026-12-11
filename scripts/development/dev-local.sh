@@ -246,8 +246,7 @@ beat_run() {
   log "Starting Celery beat (DatabaseScheduler)"
   cd api/src/backend
   exec uv run python -m celery -A config.celery beat \
-    -l "${DJANGO_LOGGING_LEVEL}" \
-    --scheduler django_celery_beat.schedulers:DatabaseScheduler
+    -l "${DJANGO_LOGGING_LEVEL}"
 }
 
 TMUX_SESSION="prowler-dev-${COMPOSE_PROJECT_NAME}"
