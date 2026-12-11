@@ -74,10 +74,11 @@ export default async function EditableArchitecturePage({
     resources: nodes,
     relationships: graph.relationships.map(({ source }) => source),
   });
-  const sourceLabels =
-    snapshot?.digest === source.source_digest
-      ? evidenceSourceLabels(snapshot.evidence, view)
-      : {};
+  const pinnedEvidence =
+    snapshot?.digest === source.source_digest ? snapshot.evidence : undefined;
+  const sourceLabels = pinnedEvidence
+    ? evidenceSourceLabels(pinnedEvidence, view)
+    : {};
   const readOnly = selected.id !== current.id;
   const canvas = nativeCanvasPayload(
     design.id,
@@ -89,6 +90,7 @@ export default async function EditableArchitecturePage({
       sourceDigest: source.source_digest,
     },
     sourceLabels,
+    pinnedEvidence?.resources,
   );
   return (
     <ContentLayout title="Editable design" icon={<Network />}>
@@ -190,6 +192,12 @@ export default async function EditableArchitecturePage({
                                 ? "Observed path"
                                 : "Operational link"}
                           </p>
+                          {typeof edge.settings?.priority === "number" && (
+                            <p>Rule priority {edge.settings.priority}</p>
+                          )}
+                          {typeof edge.settings?.weight === "number" && (
+                            <p>Target group weight {edge.settings.weight}</p>
+                          )}
                           {edge.evidence.length > 0 && (
                             <ul
                               aria-label="Source evidence"

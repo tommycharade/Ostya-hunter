@@ -111,6 +111,72 @@ describe("native Architect projection", () => {
     expect(revision).toEqual(original);
   });
 
+  it("resolves frozen AWS subnet references outside the selected design", () => {
+    const revision = savedRevision();
+    const node = revision.payload.graph.resources[1].source;
+    node.placement = { vpc: "r-vpc", subnets: ["r-az-a", "r-az-b"] };
+    const inventory = [
+      {
+        ...node,
+        id: "r-vpc",
+        service: "ec2",
+        nativeId: "vpc-fixture",
+        kind: "vpc",
+        placement: undefined,
+      },
+      {
+        ...node,
+        id: "r-az-a",
+        service: "ec2",
+        nativeId: "subnet-fixture-a",
+        kind: "subnet",
+        placement: { vpc: "r-vpc", zone: "eu-west-1a" },
+      },
+      {
+        ...node,
+        id: "r-az-b",
+        service: "ec2",
+        nativeId: "subnet-fixture-b",
+        kind: "subnet",
+        placement: { vpc: "r-vpc", zone: "eu-west-1b" },
+      },
+    ];
+
+    const payload = nativeCanvasPayload(
+      "design",
+      revision,
+      false,
+      source,
+      {},
+      inventory,
+    );
+
+    expect(payload).toMatchObject({
+      design: {
+        graph: { nodes: [expect.anything(), expect.anything()] },
+        awsTopology: {
+          boundaries: expect.arrayContaining([
+            expect.objectContaining({ kind: "vpc", label: "vpc-fixture" }),
+            expect.objectContaining({ kind: "az", label: "eu-west-1a" }),
+            expect.objectContaining({ kind: "az", label: "eu-west-1b" }),
+            expect.objectContaining({
+              kind: "subnet",
+              label: "subnet-fixture-a",
+            }),
+            expect.objectContaining({
+              kind: "subnet",
+              label: "subnet-fixture-b",
+            }),
+          ]),
+          placements: [
+            { spans: [] },
+            { spans: [expect.any(String), expect.any(String)] },
+          ],
+        },
+      },
+    });
+  });
+
   it("uses the original Azure icons and groups for Prowler Resource Manager identifiers", () => {
     const revision = savedRevision();
     const { graph } = revision.payload;
@@ -118,13 +184,22 @@ describe("native Architect projection", () => {
     const [sourceNode, targetNode] = graph.resources.map((item) => item.source);
     sourceNode.service = "microsoft.web";
     sourceNode.kind = "function-app";
-    sourceNode.placement = { resourceGroup: "fulfilment" };
+    sourceNode.placement = { resourceGroup: "r-fulfilment" };
     targetNode.service = "microsoft.storage";
     targetNode.kind = "storage-account";
-    targetNode.placement = { resourceGroup: "fulfilment" };
+    targetNode.placement = { resourceGroup: "r-fulfilment" };
+    const group = {
+      ...sourceNode,
+      id: "r-fulfilment",
+      region: "global",
+      service: "arm",
+      kind: "resource-group",
+      nativeId: "/subscriptions/fixture/resourcegroups/fulfilment",
+      placement: undefined,
+    };
 
     expect(
-      nativeCanvasPayload("design", revision, false, source, {}),
+      nativeCanvasPayload("design", revision, false, source, {}, [group]),
     ).toMatchObject({
       provider: "Azure",
       design: {

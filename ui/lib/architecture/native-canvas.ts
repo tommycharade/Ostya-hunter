@@ -49,7 +49,35 @@ const idFor = (key: string) =>
 const bounded = (value: string, max: number) =>
   value.replace(/\s+/g, " ").trim().slice(0, max).trimEnd();
 
-function awsPlacements(graph: Graph) {
+type PlacementLookup = (
+  reference: string,
+  owner: Resource,
+) => Resource | undefined;
+
+function placementLookup(inventory: readonly Resource[]): PlacementLookup {
+  const byId = new Map(inventory.map((resource) => [resource.id, resource]));
+  const nameKey = (account: string, region: string, nativeId: string) =>
+    JSON.stringify([account, region, nativeId]);
+  const byNativeId = new Map(
+    inventory.map((resource) => [
+      nameKey(resource.accountId, resource.region, resource.nativeId),
+      resource,
+    ]),
+  );
+
+  return (reference, owner) => {
+    const candidate = byId.get(reference);
+    if (
+      candidate?.accountId === owner.accountId &&
+      (candidate.region === owner.region || candidate.kind === "resource-group")
+    )
+      return candidate;
+
+    return byNativeId.get(nameKey(owner.accountId, owner.region, reference));
+  };
+}
+
+function awsPlacements(graph: Graph, lookup: PlacementLookup) {
   const boundaries = new Map<string, Boundary>();
   function add(
     kind: Boundary["kind"],
@@ -66,16 +94,6 @@ function awsPlacements(graph: Graph) {
       tier: kind === "subnet" ? "other" : null,
     });
     return id;
-  }
-
-  const subnets = new Map<string, Resource>();
-  for (const { source } of graph.resources) {
-    if (source.kind === "subnet") {
-      subnets.set(
-        JSON.stringify([source.accountId, source.region, source.nativeId]),
-        source,
-      );
-    }
   }
 
   const placements = graph.resources.map(({ source, state }) => {
@@ -99,7 +117,11 @@ function awsPlacements(graph: Graph) {
         ? ["Proposed resource"]
         : ["Observed in the saved Prowler scan"];
     if (regional && placement?.vpc) {
-      boundaryId = add("vpc", placement.vpc, placement.vpc, regional);
+      const vpcResource = lookup(placement.vpc, source);
+      const vpcKey = vpcResource?.id ?? placement.vpc;
+      const vpcLabel =
+        vpcResource?.nativeId ?? (vpcKey.startsWith("r-") ? "VPC" : vpcKey);
+      boundaryId = add("vpc", vpcKey, vpcLabel, regional);
       const vpc = boundaryId;
       const subnetIds = Array.from(
         new Set([
@@ -108,36 +130,32 @@ function awsPlacements(graph: Graph) {
         ]),
       );
       for (const subnetId of subnetIds) {
-        const subnet = subnets.get(
-          JSON.stringify([accountId, region, subnetId]),
-        );
+        const subnet = lookup(subnetId, source);
+        if (subnet && subnet.kind !== "subnet") continue;
+        const subnetVpc = subnet?.placement?.vpc;
+        const subnetVpcKey = subnetVpc
+          ? (lookup(subnetVpc, source)?.id ?? subnetVpc)
+          : undefined;
+        if (subnetVpcKey && subnetVpcKey !== vpcKey) continue;
         const zone =
-          subnet?.placement?.vpc === placement.vpc
-            ? subnet?.placement?.zone
-            : placement.subnet === subnetId
-              ? placement.zone
-              : undefined;
-        if (zone) {
-          const az = add("az", zone, zone, vpc);
-          spans.push(add("subnet", subnetId, subnetId, az));
-        }
+          subnet?.placement?.zone ??
+          (placement.subnet === subnetId ? placement.zone : undefined);
+        if (!zone) continue;
+
+        const az = add("az", zone, zone, vpc);
+        const key = subnet?.id ?? subnetId;
+        const label =
+          subnet?.nativeId ?? (key.startsWith("r-") ? "Subnet" : key);
+        const boundary = add("subnet", key, label, az);
+        if (!spans.includes(boundary)) spans.push(boundary);
       }
-      if (spans.length === 1 && subnetIds.length === 1 && placement.subnet) {
-        boundaryId = spans.pop()!;
-      }
-      if (
-        spans.length > 8 ||
-        (subnetIds.length &&
-          !placement.subnet &&
-          spans.length < subnetIds.length) ||
-        (placement.subnet &&
-          !placement.zone &&
-          !subnets.get(JSON.stringify([accountId, region, placement.subnet]))
-            ?.placement?.zone)
-      ) {
+      if (spans.length > 8 || spans.length < subnetIds.length) {
         notes.push(
           "Some subnet placement is available only in the source evidence.",
         );
+      }
+      if (spans.length === 1 && subnetIds.length === 1 && placement.subnet) {
+        boundaryId = spans.pop()!;
       }
     }
 
@@ -166,6 +184,7 @@ export function nativeCanvasPayload(
   historical: boolean,
   source: Omit<CanvasPayload["source"], "revisionId" | "revisionDigest">,
   labels: Record<string, string>,
+  sourceResources: readonly Resource[] = [],
 ): CanvasPayload | null {
   const { graph, name, goal } = selected.payload;
   const aws = graph.cloud === "aws";
@@ -197,13 +216,24 @@ export function nativeCanvasPayload(
     regions.length > 1
       ? "Multiple regions"
       : bounded(regions[0] ?? "Global", 80);
+  const lookup = placementLookup([...sourceResources, ...resources]);
   const groups = new Map<string, string>();
 
   const nodes = graph.resources.map(({ source: resource, state }) => {
-    const label = resource.placement?.resourceGroup;
+    const reference = resource.placement?.resourceGroup;
     const group =
-      !aws && label ? idFor(JSON.stringify([resource.accountId, label])) : null;
-    if (group && label) groups.set(group, bounded(label, 100));
+      !aws && reference
+        ? idFor(JSON.stringify([resource.accountId, reference]))
+        : null;
+    if (group && reference) {
+      const groupResource = lookup(reference, resource);
+      const label = groupResource
+        ? resourceLabel(groupResource)
+        : reference.startsWith("r-")
+          ? "Resource group"
+          : reference;
+      groups.set(group, bounded(label, 100));
+    }
     const scope = `${resource.service}/${resource.kind}`;
     const iconKey = aws ? resource.service : scope;
     const icons = aws ? awsIcons : azureIconByType;
@@ -266,7 +296,7 @@ export function nativeCanvasPayload(
     ];
   });
 
-  const placement = aws ? awsPlacements(graph) : null;
+  const placement = aws ? awsPlacements(graph, lookup) : null;
   if (placement && placement.boundaries.length > 40) return null;
   const awsTopology = placement
     ? {
@@ -302,7 +332,12 @@ export function nativeCanvasPayload(
         placement?.zone,
         placement?.subnet,
         ...(placement?.subnets ?? []),
-      ].filter(Boolean);
+      ].flatMap((reference) => {
+        if (!reference) return [];
+        const placed = lookup(reference, resource);
+        if (placed) return [resourceLabel(placed)];
+        return reference.startsWith("r-") ? [] : [reference];
+      });
       return {
         nodeId: idFor(resource.id),
         role: bounded(
