@@ -8,11 +8,10 @@ The component, CSS, service artwork, layout engine, and associated code in `upst
 - `diagram-layout-editor.tsx` makes the standalone layout chat optional. Manual layout tools stay available.
 - `diagram-layout-store.ts` binds manual layout geometry to the selected Hunter revision. Geometry preferences persist in this browser. Hunter's API remains the source of truth for saved designs.
 - `aws-topology.ts` accepts observed Prowler placements so scanned resources never receive a Planned badge.
+- `aws-topology-renderer.ts` keeps fallback connection captions in the diagram description and omits the visible numbered markers and Connection Key.
 - `mermaid-renderer.ts` has its trailing blank line removed for the fork’s whitespace check.
 
 Hunter defaults to ELK Layered. Explicit renderer preferences and the renderer attached to a saved manual layout are preserved.
-
-The Security tab uses Ostya’s design-security rules. AWS designs also show the original SOC 2 and Technical review panels. The reviewers use the selected canvas revision and run in the browser with the vendored rule catalogues. They do not run live configuration scans, refresh AWS documentation, or write review records to the design. The original evaluator imports use a browser SHA-256 implementation so their report bindings remain reproducible without a server.
 
 The frame loads after application sign-in and receives data only from its own same-origin host. The frame's response policy blocks network connections and allows framing by that origin. Raw observations and the original scan link remain available in the surrounding Hunter page. A revision outside the native canvas's node, edge, or boundary limits remains available through Design details and its source link.
 

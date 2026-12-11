@@ -1,4 +1,3 @@
-import { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { Toaster } from "sonner";
 
@@ -19,8 +18,6 @@ import {
 import "./upstream/src/index.css";
 import "./upstream/src/app.css";
 import "./embed.css";
-
-const HunterCanvasReview = lazy(() => import("./hunter-canvas-review").then(module => ({ default: module.HunterCanvasReview })));
 
 const root = createRoot(document.getElementById("root")!);
 const origin = window.location.origin;
@@ -79,18 +76,6 @@ function showCanvas(data: CanvasPayload) {
         accountSecurity={emptyAccountSecurity()}
         architecturalProfile={null}
         embeddedSource={data.source}
-        renderEmbeddedReview={(tab, onDiagram) => (
-          <Suspense fallback={<p className="canvas-message" role="status">Opening the saved revision review…</p>}>
-            <HunterCanvasReview
-              tab={tab}
-              project={project}
-              revision={revision}
-              historical={data.historical}
-              onLatest={() => post({ type: "latest" })}
-              onDiagram={onDiagram}
-            />
-          </Suspense>
-        )}
         onLatest={() => post({ type: "latest" })}
         onHistory={() => post({ type: "history" })}
         onAskService={({ serviceId }, intent) =>

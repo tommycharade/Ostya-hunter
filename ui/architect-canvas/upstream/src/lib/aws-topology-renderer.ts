@@ -1623,7 +1623,7 @@ function renderTopology(input: Input, source: string, journeyRows: boolean, rout
       if (box) return { box, lines };
     }
   }
-  const numbered: { id: string; relatedIds: string; number: string; caption: string; endpoints: string }[] = [];
+  const fallbackCaptions: { id: string; caption: string; endpoints: string }[] = [];
   const routeById = new Map(connections.map(connection => [connection.id, connection.points]));
   function markerOnRoute(points: Point[], badgeWidth: number, edgeId: string) {
     for (let i = 1; i < points.length; i++) {
@@ -1660,41 +1660,12 @@ function renderTopology(input: Input, source: string, journeyRows: boolean, rout
       labels.push(`<g class="edgeLabel"${peers.length > 1 ? ` data-related-edges="${relatedIds}"` : ""}><g data-id="${id}">${leader}${runs}</g></g>`);
       continue;
     }
-    const number = String(numbered.length + 1);
-    const badgeWidth = number.length === 1 ? 18 : 24;
+    const badgeWidth = fallbackCaptions.length < 9 ? 18 : 24;
     const marker = routes.map(points => captionPosition(points, badgeWidth, 16, id) || markerOnRoute(points, badgeWidth, id)).find(Boolean);
-    if (marker) {
-      labelBounds.push(marker);
-      labels.push(`<g class="edgeLabel" data-connection-marker="${number}"${peers.length > 1 ? ` data-related-edges="${relatedIds}"` : ""}><g data-id="${id}">${rect(marker, "#edf4fb", "#6483a0", 'rx="4"')}${text(marker.x + 5, marker.y + 12, number, 11.5, color, 700)}</g></g>`);
-    }
+    // Preserve label placement and routing scores for captions without room inline.
+    if (marker) labelBounds.push(marker);
     const names = (side: "from" | "to") => [...new Set(peers.map(i => graph.edges[i][side]))].map(node => byId.get(node)?.title || node).join(", ");
-    numbered.push({ id, relatedIds, number, caption, endpoints: `${names("from")} → ${names("to")}` });
-  }
-  let fullHeight = height;
-  let keySvg = "";
-  if (numbered.length) {
-    const columns = width >= 1550 ? 4 : width >= 990 ? 3 : width >= 610 ? 2 : 1;
-    const gap = 18;
-    const columnWidth = (width - 68 - gap * (columns - 1)) / columns;
-    let y = height + 45;
-    const entries: string[] = [];
-    for (let start = 0; start < numbered.length; start += columns) {
-      const row = numbered.slice(start, start + columns).map(item => ({
-        ...item,
-        captions: wrap(item.caption, columnWidth - 33, 13.5, Infinity),
-        addresses: wrap(item.endpoints, columnWidth - 33, 12, Infinity),
-      }));
-      for (const [column, item] of row.entries()) {
-        const x = 35 + column * (columnWidth + gap);
-        const caption = item.captions.map((line, index) => text(x + 30, y + index * 16, line, 13.5, ink, 600)).join("");
-        const endpoints = item.addresses.map((line, index) => text(x + 30, y + item.captions.length * 16 + index * 14, line, 12, muted)).join("");
-        entries.push(`<g class="edgeLabel" data-connection-key="${item.number}"${item.relatedIds === item.id ? "" : ` data-related-edges="${item.relatedIds}"`}><g data-id="${item.id}">${rect({ x, y: y - 13, width: 22, height: 17 }, "#edf4fb", "#6483a0", 'rx="4"')}${text(x + 5, y, item.number, 11.5, ink, 700)}${caption}${endpoints}</g></g>`);
-      }
-      y += Math.max(...row.map(item => item.captions.length * 16 + item.addresses.length * 14)) + 13;
-    }
-    fullHeight = y + 10;
-    keySvg = rect({ x: 22, y: height + 4, width: width - 44, height: fullHeight - height - 16 }, "#f7f9fc", "#cad5e3", 'rx="4"') +
-      text(35, height + 25, "Connection key", 15, ink, 700) + entries.join("");
+    fallbackCaptions.push({ id, caption, endpoints: `${names("from")} → ${names("to")}` });
   }
   const routeColours = { ...colours, ...(hasFlows ? Object.fromEntries(journeyColours.map((color, index) => ["journey-" + index, color])) : {}) };
   const markers = Object.entries(routeColours).map(([id, color]) =>
@@ -1709,8 +1680,8 @@ function renderTopology(input: Input, source: string, journeyRows: boolean, rout
   const captionMask = artworkFrames.some(frame => frame.zonePeers) && labelBounds.length
     ? ` mask="url(#${maskId})"` : "";
   const captionClearance = captionMask
-    ? `<mask id="${maskId}" maskUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${fullHeight}">` +
-      rect({ x: 0, y: 0, width, height: fullHeight }, "white", "none") +
+    ? `<mask id="${maskId}" maskUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}">` +
+      rect({ x: 0, y: 0, width, height: height }, "white", "none") +
       labelBounds.map(box => rect({ x: box.x - 2, y: box.y - 2, width: box.width + 4, height: box.height + 4 }, "black", "none")).join("") +
       "</mask>" : "";
   const frameArt = artworkFrames.map(frame => {
@@ -1722,7 +1693,7 @@ function renderTopology(input: Input, source: string, journeyRows: boolean, rout
       ? markup.replace("<g ", '<g data-aws-operational-frame="true" ') : markup;
   });
   const spansDescription = frames.flatMap(frame => frame.subnetSpan ? [frame.subnetSpan.description] : []).join(". ");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${fullHeight}" viewBox="0 0 ${width} ${fullHeight}" data-aws-topology="1" font-family="Arial, sans-serif"><title>${xml(graph.title)}</title><desc>${xml(graph.description)}${spansDescription ? xml(" Subnet placement. " + spansDescription + ".") : ""}${numbered.length ? xml(" Connection key. " + numbered.map(item => item.endpoints + ": " + item.caption).join(". ")) : ""}</desc><defs>${markers}${captionClearance}</defs>${legend}${frameArt.join("")}${awsZoneDividers(artworkFrames, [...labelBounds, ...layoutText, ...drawingCards])}${operations}${routes.join("")}${cardArt.join("")}${labels.join("")}${keySvg}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" data-aws-topology="1" font-family="Arial, sans-serif"><title>${xml(graph.title)}</title><desc>${xml(graph.description)}${spansDescription ? xml(" Subnet placement. " + spansDescription + ".") : ""}${fallbackCaptions.length ? xml(" Connection details. " + fallbackCaptions.map(item => item.endpoints + ": " + item.caption).join(". ")) : ""}</desc><defs>${markers}${captionClearance}</defs>${legend}${frameArt.join("")}${awsZoneDividers(artworkFrames, [...labelBounds, ...layoutText, ...drawingCards])}${operations}${routes.join("")}${cardArt.join("")}${labels.join("")}</svg>`;
   const firstPrimary = graph.edges.find((_, index) => !quiet.has(index));
   const initial = firstPrimary && byId.get(firstPrimary.from) || drawingCards[0];
   const firstDestination = firstPrimary && byId.get(firstPrimary.to);
@@ -1731,7 +1702,7 @@ function renderTopology(input: Input, source: string, journeyRows: boolean, rout
     y: initial.y + initial.height / 2,
   };
   return {
-    svg, source, width, height: fullHeight, connections,
+    svg, source, width, height, connections,
     minimumReadableScale: 13 / captionSize,
     readingOrigin: origin && firstDestination ? {
       x: Math.max(origin.x, (origin.x + firstDestination.x + firstDestination.width / 2) / 2),
@@ -1740,7 +1711,7 @@ function renderTopology(input: Input, source: string, journeyRows: boolean, rout
     url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
     services: drawingCards.map(({ id, x, y, width, height }) => ({ id, x, y, width, height })),
     clarity: { ...measureDiagramClarity(labelBounds, primaryRoutes, hasFlows), ...(hasFlows ? {
-      requiredLabelsInKey: numbered.filter(item => flowHints.get(Number(item.id.slice(5)))?.required).length,
+      requiredLabelsInKey: fallbackCaptions.filter(item => flowHints.get(Number(item.id.slice(5)))?.required).length,
       ...(input.rendererVersion === flowPlacementRendererVersion ? { prioritizeFlowClarity: true } : {}),
     } : {}) },
   };
