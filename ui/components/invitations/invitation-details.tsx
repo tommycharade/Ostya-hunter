@@ -1,10 +1,9 @@
-"use client";
-
 import Link from "next/link";
 
 import { CodeSnippet } from "@/components/shadcn/code-snippet/code-snippet";
 import { DateWithTime } from "@/components/shadcn/entities";
 import { buildInvitationAcceptLink } from "@/lib/invitations/accept-link";
+import { readEnv } from "@/lib/runtime-env";
 
 import { AddIcon } from "../icons";
 import { Button, Card, CardContent, CardHeader } from "../shadcn";
@@ -49,13 +48,11 @@ const InfoField = ({
 );
 
 export const InvitationDetails = ({ attributes }: InvitationDetailsProps) => {
-  // window.location.origin to get the current base URL
-  const baseUrl =
-    typeof window !== "undefined"
-      ? window.location.origin
-      : "http://localhost:3000";
-
-  const invitationLink = buildInvitationAcceptLink(attributes.token, baseUrl);
+  const authUrl = readEnv("AUTH_URL");
+  const invitationLink = buildInvitationAcceptLink(
+    attributes.token,
+    authUrl ? new URL(authUrl).origin : "",
+  );
 
   return (
     <div className="flex flex-col gap-x-4 gap-y-8">

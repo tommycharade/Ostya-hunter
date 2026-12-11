@@ -58,6 +58,7 @@ jobs:
           alerts/unsubscribe lib/external-urls.test.ts lib/invitations/accept-link.test.ts
           lib/architecture actions/architecture
           components/shadcn/entities/date-with-time.test.tsx lib/date-utils.test.ts
+          components/invitations/invitation-details.test.tsx
       - run: TZ=America/Los_Angeles pnpm exec vitest run --project unit components/graphs/line-chart.test.tsx
 
   stack:
