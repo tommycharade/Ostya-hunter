@@ -26,6 +26,13 @@ const resourceTypes: Readonly<Record<string, string>> = {
   "stepfunctions/wait": "Workflow wait state",
   "stepfunctions/succeed": "Workflow success",
   "stepfunctions/fail": "Workflow failure",
+  "arm/resource-group": "Azure resource group",
+  "microsoft.network/application-gateway": "Azure Application Gateway",
+  "microsoft.network/private-endpoint": "Azure Private Endpoint",
+  "microsoft.network/subnet": "Azure subnet",
+  "microsoft.network/vnet": "Azure Virtual Network",
+  "microsoft.web/function-app": "Azure Functions",
+  "microsoft.web/web-app": "Azure App Service",
 };
 
 const planLabel = (length: number) =>

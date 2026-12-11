@@ -6,6 +6,12 @@ const relationLabels = {
   "sqs-redrive": "SQS redrive",
   "vpc-membership": "Placed in",
   "workflow-start": "Start workflow",
+  "attached-security-group": "Attached security group",
+  "configured-hostname": "Configured hostname",
+  "execution-role": "Configured execution role",
+  "resource-group-membership": "Resource group membership",
+  "vnet-membership": "Placed in virtual network",
+  "subnet-integration": "Integrated with subnet",
   next: "Next workflow state",
 } as const;
 

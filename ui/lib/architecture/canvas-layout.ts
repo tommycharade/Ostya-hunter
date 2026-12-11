@@ -1,6 +1,7 @@
 import { Graph, layout } from "@dagrejs/dagre";
 
 import icons from "./assets/aws-icons.json";
+import azureIcons from "./assets/azure-icons.json";
 import type { DeployedView } from "./deployed-planner";
 import type { ArchitectureEvidenceV1 } from "./evidence";
 import { resourceLabel } from "./workloads";
@@ -26,14 +27,32 @@ const iconByType: Record<string, keyof typeof icons> = {
   "stepfunctions/task": "step-functions",
   "stepfunctions/choice": "step-functions",
 };
+const azureIconByType: Record<string, keyof typeof azureIcons> = {
+  "microsoft.apimanagement/service": "azure-api-management",
+  "microsoft.containerservice/managed-cluster": "azure-aks",
+  "microsoft.eventgrid/topic": "azure-event-grid",
+  "microsoft.keyvault/vault": "azure-key-vault",
+  "microsoft.network/application-gateway": "azure-application-gateway",
+  "microsoft.network/private-endpoint": "azure-private-link",
+  "microsoft.network/subnet": "azure-virtual-network",
+  "microsoft.network/vnet": "azure-virtual-network",
+  "microsoft.servicebus/namespace": "azure-service-bus",
+  "microsoft.storage/storage-account": "azure-storage",
+  "microsoft.web/function-app": "azure-functions",
+  "microsoft.web/web-app": "azure-app-service",
+};
 
 function iconFor({ service, kind }: Resource) {
-  const key = iconByType[`${service}/${kind}`];
-  if (!key) return undefined;
-  const icon = icons[key];
+  const type = `${service}/${kind}`;
+  const azure = azureIconByType[type];
+  const aws = iconByType[type];
+  const icon = azure ? azureIcons[azure] : icons[aws];
+  if (!icon) return undefined;
   const markup = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${icon.width} ${icon.height}">${icon.body}</svg>`;
   return {
-    source: `/architecture/aws/${key}.svg`,
+    source: azure
+      ? `/architecture/azure/${azure}.svg`
+      : `/architecture/aws/${aws}.svg`,
     embedded: `data:image/svg+xml,${encodeURIComponent(markup)}`,
   };
 }
@@ -78,16 +97,28 @@ export function buildCanvasLayout(
   }
 
   for (const node of view.resources) {
-    let group = addGroup(
-      `region/${node.region}`,
-      node.region === "global" ? "Global" : node.region,
-      0,
-    );
+    let group =
+      node.kind === "resource-group"
+        ? addGroup("management/resource-groups", "Azure resource groups", 0)
+        : addGroup(
+            `region/${node.region}`,
+            node.region === "global" ? "Global" : node.region,
+            0,
+          );
     const placement = node.placement;
-    const vpc = node.kind === "vpc" ? node.id : placement?.vpc;
-    const vpcResource = vpc ? sourceResources.get(vpc) : undefined;
-    if (vpcResource) {
-      group = addGroup(`vpc/${vpc}`, resourceLabel(vpcResource), 1, group);
+    const network =
+      node.kind === "vpc" || node.kind === "vnet"
+        ? node.id
+        : (placement?.vpc ?? placement?.vnet);
+    const networkResource = network ? sourceResources.get(network) : undefined;
+    if (networkResource) {
+      const label = resourceLabel(networkResource);
+      group = addGroup(
+        `network/${network}`,
+        networkResource.kind === "vnet" ? `VNet · ${label}` : label,
+        1,
+        group,
+      );
     }
     if (placement?.zone) {
       group = addGroup(
@@ -138,6 +169,9 @@ export function buildCanvasLayout(
     ...position(graph.node(resource.id)),
     label: short(resourceLabel(resource), 20),
     icon: iconFor(resource),
+    resourceGroup: resource.placement?.resourceGroup
+      ? sourceResources.get(resource.placement.resourceGroup)
+      : undefined,
   }));
   const relationships = routes.map(({ link, caption, descriptor }) => {
     const geometry = graph.edge(descriptor) as Point & { points: Point[] };
@@ -150,6 +184,11 @@ export function buildCanvasLayout(
   });
 
   return {
+    cloud: Array.from(sourceResources.values()).some(
+      ({ service }) => service === "arm" || service.startsWith("microsoft."),
+    )
+      ? "azure"
+      : "aws",
     width: Math.ceil(graph.graph().width),
     height: Math.ceil(graph.graph().height) + 36,
     boundaries: boundaryFrames.sort((a, b) => a.layer - b.layer),

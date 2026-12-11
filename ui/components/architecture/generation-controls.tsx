@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 
 import {
   type ArchitectureViewJob,
@@ -10,6 +10,7 @@ import {
   startArchitectureView,
 } from "@/actions/architecture/views";
 import { Button } from "@/components/shadcn";
+import { useArchitectureJobPolling } from "@/hooks/use-architecture-job-polling";
 
 const labels = {
   queued: "The Architect view is queued.",
@@ -41,14 +42,13 @@ export function GenerationControls({
   const polling = job?.state === "running" || job?.state === "queued";
   const jobId = job?.id;
 
-  useEffect(() => {
-    if (!polling || !jobId || stalled) return;
-    const activeJob = jobId;
-    let disposed = false;
-    let timer: number;
-    async function poll() {
-      const next = await readArchitectureView(scan, activeJob);
-      if (disposed) return;
+  useArchitectureJobPolling(
+    scan,
+    polling && !stalled ? jobId : undefined,
+    1800,
+    async (scope, activeJob, elapsed, active) => {
+      const next = await readArchitectureView(scope, activeJob);
+      if (!active()) return false;
       if (!next) {
         setMessage("Could not refresh the saved job.");
       } else {
@@ -56,24 +56,23 @@ export function GenerationControls({
         setJob(next);
         if (next.state === "ready") {
           router.refresh();
-          return;
+          return false;
         }
         if (
           next.state === "running" &&
           Date.now() - new Date(next.updatedAt).valueOf() > 90_000
         ) {
           setStalled(true);
-          return;
+          return false;
         }
       }
-      timer = window.setTimeout(poll, 1800);
-    }
-    timer = window.setTimeout(poll, 1800);
-    return () => {
-      disposed = true;
-      window.clearTimeout(timer);
-    };
-  }, [jobId, polling, router, scan, stalled]);
+      if (elapsed >= 100_000) {
+        setStalled(true);
+        return false;
+      }
+      return !next || next.state === "queued" || next.state === "running";
+    },
+  );
 
   function start(regenerate: boolean) {
     transition(async () => {

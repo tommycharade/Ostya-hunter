@@ -2,6 +2,7 @@ import { ArrowDownRight, Network } from "lucide-react";
 import Link from "next/link";
 
 import { getScanArchitectureEvidence } from "@/actions/architecture/evidence";
+import { readObservation } from "@/actions/architecture/observations";
 import { readArchitectureView } from "@/actions/architecture/views";
 import { RelationshipDetails } from "@/components/architecture/relationship-details";
 import { WorkloadView } from "@/components/architecture/workload-view";
@@ -39,10 +40,13 @@ export default async function ScanArchitecturePage({
     resource?: string | string[];
     selectionPage?: string | string[];
     viewJob?: string | string[];
+    observation?: string | string[];
   }>;
 }) {
-  const [{ scanId }, { version, workload, resource, selectionPage, viewJob }] =
-    await Promise.all([params, searchParams]);
+  const [
+    { scanId },
+    { version, workload, resource, selectionPage, viewJob, observation },
+  ] = await Promise.all([params, searchParams]);
   const result = Array.isArray(version)
     ? null
     : await getScanArchitectureEvidence(scanId, version);
@@ -54,7 +58,7 @@ export default async function ScanArchitecturePage({
           <CardHeader>Evidence unavailable</CardHeader>
           <CardContent>
             <p className="text-text-neutral-secondary mb-4">
-              A connected AWS provider can collect network evidence on its next
+              A connected AWS or Azure provider can collect evidence on its next
               scan.
             </p>
             <Button asChild variant="outline">
@@ -67,10 +71,12 @@ export default async function ScanArchitecturePage({
   }
 
   const { evidence, id, digest } = result;
-  const job =
-    typeof viewJob === "string"
-      ? await readArchitectureView(scanId, viewJob)
-      : null;
+  const [job, runtimeSample] = await Promise.all([
+    typeof viewJob === "string" ? readArchitectureView(scanId, viewJob) : null,
+    typeof observation === "string"
+      ? readObservation(scanId, observation)
+      : null,
+  ]);
   const resources = new Map(
     evidence.resources.map((resource) => [resource.id, resource]),
   );
@@ -102,6 +108,7 @@ export default async function ScanArchitecturePage({
           resource={typeof resource === "string" ? [resource] : resource}
           page={typeof selectionPage === "string" ? selectionPage : undefined}
           job={job}
+          observation={runtimeSample}
         />
         <Card variant="base" padding="lg">
           <CardHeader>Recorded relationships</CardHeader>

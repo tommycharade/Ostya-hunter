@@ -9,6 +9,8 @@ from botocore.exceptions import BotoCoreError, ClientError, UnknownEndpointError
 
 _CONFIG = Config(connect_timeout=3, read_timeout=5, retries={"total_max_attempts": 1})
 _NATIVE_KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,159}")
+_SECURITY_GROUP = re.compile(r"sg-[0-9a-f]{8,17}")
+_CONFIGURED_HOSTNAME = re.compile(r"(?:\*\.)?[a-z0-9](?:[a-z0-9.-]{0,250}[a-z0-9])?")
 _ARN = re.compile(
     r"arn:[a-z0-9-]+:[a-z0-9-]+:[a-z0-9-]*:[0-9]{12}:[A-Za-z0-9_.:/-]{1,700}"
 )
@@ -154,7 +156,11 @@ class AwsEvidenceRegion:
         _, _, service, region, account, _ = arn.split(":", 5)
         return account == self.account and (
             region == self.region
-            or (self.region == "global" and service == "cloudfront" and not region)
+            or (
+                self.region == "global"
+                and service in {"cloudfront", "iam"}
+                and not region
+            )
         )
 
     def resource(self, read, native_id, service, kind, *, derived=False):
@@ -213,6 +219,52 @@ class AwsEvidenceRegion:
             resource = self.by_id[source]
             resource["placement"] = placement
             resource["evidence"].append(self._fact(read, [source, placement]))
+
+    def security_groups(self, source, group_ids):
+        known = sorted(
+            {
+                item
+                for item in group_ids
+                if isinstance(item, str) and _SECURITY_GROUP.fullmatch(item)
+            }
+        )
+        if not known:
+            return
+        read, groups = self.read(
+            "ec2",
+            "describe_security_groups",
+            "SecurityGroups",
+            scope=source,
+            paginated=False,
+            GroupIds=known[:COLLECTION_PAGE_SIZE],
+        )
+        remaining = set(known[:COLLECTION_PAGE_SIZE])
+        for group in groups:
+            identity = group.get("GroupId")
+            if identity not in remaining or group.get("OwnerId") != self.account:
+                continue
+            remaining.remove(identity)
+            target = self.resource(
+                read, identity, "ec2", "security-group", derived=True
+            )
+            self.place(read, target, group.get("VpcId"), [])
+            self.binding(
+                read, source, target, "configuration", "attached-security-group"
+            )
+        if remaining:
+            self.gap(read, "unresolved-target", source)
+        if len(known) > COLLECTION_PAGE_SIZE:
+            self.gap(read, "coverage-limit", source)
+
+    def configured_hostname(self, read, source, value):
+        if not isinstance(value, str):
+            return
+        hostname = value.lower().rstrip(".")
+        if "." not in hostname or not _CONFIGURED_HOSTNAME.fullmatch(hostname):
+            self.gap(read, "unsupported-configuration", source)
+            return
+        target = self.resource(read, hostname, "dns", "hostname", derived=True)
+        self.binding(read, source, target, "configuration", "configured-hostname")
 
     def _fact(self, read, fields):
         digest = content_digest(fields)

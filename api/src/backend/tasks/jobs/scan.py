@@ -49,6 +49,8 @@ from api.v1.serializers import ScanTaskSerializer
 from architecture_evidence.aws_event_routes import capture_event_routes
 from architecture_evidence.aws_network import capture_aws_network
 from architecture_evidence.aws_request_routes import capture_request_routes
+from architecture_evidence.aws_workload_tags import capture_workload_tags
+from architecture_evidence.azure_topology import capture_azure_topology
 from architecture_evidence.storage import publish_snapshot
 from celery.utils.log import get_task_logger
 from config.django.base import DJANGO_FINDINGS_BATCH_SIZE
@@ -73,6 +75,7 @@ from prowler.lib.check.models import CheckMetadata
 from prowler.lib.outputs.finding import Finding as ProwlerFinding
 from prowler.lib.scan.scan import Scan as ProwlerScan
 from prowler.providers.aws.aws_provider import AwsProvider
+from prowler.providers.azure.azure_provider import AzureProvider
 from tasks.jobs.queries import (
     COMPLIANCE_UPSERT_PROVIDER_SCORE_SQL,
     COMPLIANCE_UPSERT_TENANT_SUMMARY_SQL,
@@ -1687,6 +1690,7 @@ def perform_prowler_scan(
                 for kind, collect in (
                     ("Event", capture_event_routes),
                     ("Request", capture_request_routes),
+                    ("Workload grouping", capture_workload_tags),
                 ):
                     try:
                         payload = collect(aws_session, payload)
@@ -1697,7 +1701,24 @@ def perform_prowler_scan(
                             scan_id,
                             type(error).__name__,
                         )
-            publish_snapshot(tenant_id, scan_id, payload)
+            publish_snapshot(tenant_id, scan_id, payload, include_assessments=True)
+        except Exception as error:
+            logger.warning(
+                "Architecture evidence could not be captured for scan %s (%s)",
+                scan_id,
+                type(error).__name__,
+            )
+
+    if isinstance(prowler_provider, AzureProvider):
+        try:
+            payload = capture_azure_topology(
+                prowler_provider,
+                scan_instance.pk,
+                provider_id,
+                provider_instance.uid,
+                checks=checks_to_execute,
+            )
+            publish_snapshot(tenant_id, scan_id, payload, include_assessments=True)
         except Exception as error:
             logger.warning(
                 "Architecture evidence could not be captured for scan %s (%s)",

@@ -121,6 +121,56 @@
         "$ref": "#/$defs/gap"
       },
       "maxItems": 12000
+    },
+    "assessmentCoverage": {
+      "enum": [
+        "mapped",
+        "partial"
+      ]
+    },
+    "assessments": {
+      "type": "array",
+      "maxItems": 4000,
+      "items": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "$ref": "#/$defs/id"
+          },
+          "findingId": {
+            "$ref": "#/$defs/uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "status": {
+            "enum": [
+              "PASS",
+              "FAIL",
+              "MANUAL"
+            ]
+          },
+          "severity": {
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "informational"
+            ]
+          }
+        },
+        "required": [
+          "resourceId",
+          "findingId",
+          "title",
+          "status",
+          "severity"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "required": [
@@ -356,10 +406,25 @@
         "evidence": {
           "$ref": "#/$defs/evidenceRefs"
         },
+        "workloadGroups": {
+          "type": "array",
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(application|stack)-[a-f0-9]{64}$"
+          }
+        },
         "placement": {
           "type": "object",
           "properties": {
             "vpc": {
+              "$ref": "#/$defs/id"
+            },
+            "vnet": {
+              "$ref": "#/$defs/id"
+            },
+            "resourceGroup": {
               "$ref": "#/$defs/id"
             },
             "subnet": {

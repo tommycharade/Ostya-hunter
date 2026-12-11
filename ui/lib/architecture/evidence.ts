@@ -39,8 +39,11 @@ export interface ArchitectureEvidenceV1 {
     kind: string;
     nativeId: string;
     evidence: string[];
+    workloadGroups?: string[];
     placement?: {
       vpc?: string;
+      vnet?: string;
+      resourceGroup?: string;
       subnet?: string;
       subnets?: string[];
       zone?: string;
@@ -106,11 +109,23 @@ export interface ArchitectureEvidenceV1 {
     source?: string;
     target?: string;
   }>;
+  assessmentCoverage?: "mapped" | "partial";
+  assessments?: Array<{
+    resourceId: string;
+    findingId: string;
+    title: string;
+    status: "PASS" | "FAIL" | "MANUAL";
+    severity: "critical" | "high" | "medium" | "low" | "informational";
+  }>;
 }
 
 // Run validation at the Next.js server boundary. UI components receive the
 // validated type, so schema compilation never runs under the browser's CSP.
-const checkShape = new Ajv2020().compile<ArchitectureEvidenceV1>(schema);
+const validator = new Ajv2020();
+const checkShape = validator.compile<ArchitectureEvidenceV1>(schema);
+export const isRelationshipSettings = validator.compile<
+  NonNullable<ArchitectureEvidenceV1["relationships"][number]["settings"]>
+>({ $ref: `${schema.$id}#/$defs/relationship/properties/settings` });
 
 function index<T extends { id: string }>(items: T[]) {
   const byId = new Map(items.map((item) => [item.id, item]));
@@ -195,7 +210,7 @@ export function parseArchitectureEvidence(
     ) {
       throw new Error("Resource is outside the account scope");
     }
-    for (const kind of ["vpc", "subnet"] as const) {
+    for (const kind of ["vpc", "vnet", "subnet"] as const) {
       const id = resource.placement?.[kind];
       const parent = id && resources.get(id);
       if (
@@ -203,6 +218,18 @@ export function parseArchitectureEvidence(
         (!parent || parent.kind !== kind || parent.region !== resource.region)
       ) {
         throw new Error("Unresolved resource placement");
+      }
+    }
+    const groupId = resource.placement?.resourceGroup;
+    if (groupId) {
+      const group = resources.get(groupId);
+      if (
+        source.cloud !== "azure" ||
+        group?.kind !== "resource-group" ||
+        group.region !== "global" ||
+        !resource.nativeId.startsWith(`${group.nativeId}/providers/`)
+      ) {
+        throw new Error("Unresolved Azure resource group");
       }
     }
     for (const id of resource.placement?.subnets ?? []) {
@@ -228,6 +255,9 @@ export function parseArchitectureEvidence(
     if (!reads.has(gap.readId) || (gap.source && !resources.has(gap.source))) {
       throw new Error("Unresolved evidence gap");
     }
+  }
+  if (input.assessments?.some((entry) => !resources.has(entry.resourceId))) {
+    throw new Error("Finding is outside the evidence resource scope");
   }
   return input;
 }

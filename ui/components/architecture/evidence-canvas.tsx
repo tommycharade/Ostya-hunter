@@ -1,10 +1,12 @@
 "use client";
 
 import { Download, Minus, Plus, RotateCcw } from "lucide-react";
+import Link from "next/link";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/shadcn";
 import type { buildCanvasLayout } from "@/lib/architecture/canvas-layout";
+import type { ArchitectureEvidenceV1 } from "@/lib/architecture/evidence";
 import { resourceLabel } from "@/lib/architecture/workloads";
 
 import { RelationshipDetails } from "./relationship-details";
@@ -37,6 +39,9 @@ export function EvidenceCanvas({
   version,
   account,
   sourceLabels,
+  assessments,
+  assessmentCoverage,
+  proposed,
 }: {
   layout: Layout;
   title: string;
@@ -44,12 +49,16 @@ export function EvidenceCanvas({
   version: string;
   account: string;
   sourceLabels: Record<string, string>;
+  assessments: NonNullable<ArchitectureEvidenceV1["assessments"]>;
+  assessmentCoverage: ArchitectureEvidenceV1["assessmentCoverage"];
+  proposed?: string[];
 }) {
   const [selected, setSelected] = useState<Selection | null>(null);
   const [zoom, setZoom] = useState<number | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const id = useId().replace(/:/g, "");
   const width = Math.max(layout.width, 630);
+  const proposals = new Set(proposed);
 
   const inspectedNode =
     selected?.type === "resource"
@@ -65,6 +74,23 @@ export function EvidenceCanvas({
       .nativeId;
   const references =
     inspectedNode?.evidence ?? inspectedEdge?.evidence.evidence ?? [];
+  const findings = inspectedNode
+    ? assessments.filter((item) => item.resourceId === inspectedNode.id)
+    : [];
+  const managementGroup = inspectedNode
+    ? layout.resources.find(({ resource }) => resource.id === inspectedNode.id)
+        ?.resourceGroup
+    : undefined;
+
+  function changeZoom(multiplier: number) {
+    const renderedWidth = svg.current?.getBoundingClientRect().width ?? width;
+    setZoom((value) =>
+      Math.min(
+        2,
+        Math.max(0.08, (value ?? renderedWidth / width) * multiplier),
+      ),
+    );
+  }
 
   function downloadDiagram() {
     if (!svg.current) return;
@@ -102,10 +128,8 @@ export function EvidenceCanvas({
             variant="outline"
             size="icon"
             aria-label="Zoom out"
-            onClick={() =>
-              setZoom((value) => Math.max(0.5, (value ?? 1) - 0.25))
-            }
-            disabled={zoom !== null && zoom <= 0.5}
+            onClick={() => changeZoom(0.8)}
+            disabled={zoom !== null && zoom <= 0.08}
           >
             <Minus aria-hidden="true" />
           </Button>
@@ -119,7 +143,7 @@ export function EvidenceCanvas({
             variant="outline"
             size="icon"
             aria-label="Zoom in"
-            onClick={() => setZoom((value) => Math.min(2, (value ?? 1) + 0.25))}
+            onClick={() => changeZoom(1.25)}
             disabled={zoom !== null && zoom >= 2}
           >
             <Plus aria-hidden="true" />
@@ -177,7 +201,7 @@ export function EvidenceCanvas({
             stroke="#81918d"
           />
           <text x={17} y={23} fontSize={11} fontWeight={700} fill="#334a45">
-            Account {account}
+            {layout.cloud === "azure" ? "Subscription" : "Account"} {account}
           </text>
           <defs>
             {Object.entries(edgeColors).map(([kind, color]) => (
@@ -244,7 +268,9 @@ export function EvidenceCanvas({
                   fill="none"
                   stroke={color}
                   strokeWidth={active ? 4 : 2}
-                  strokeDasharray={link.primary ? undefined : "5 4"}
+                  strokeDasharray={
+                    link.primary && !proposals.has(edge.id) ? undefined : "5 4"
+                  }
                   markerEnd={`url(#${id}-arrow-${edge.kind})`}
                   className="group-focus-visible:stroke-[4px]"
                 />
@@ -291,6 +317,9 @@ export function EvidenceCanvas({
                   fill={active ? "#e0f3ef" : "#ffffff"}
                   stroke="#496f63"
                   strokeWidth={active ? 3 : 1.2}
+                  strokeDasharray={
+                    proposals.has(node.resource.id) ? "5 4" : undefined
+                  }
                   className="group-focus-visible:stroke-[3px]"
                 />
                 {node.icon && (
@@ -318,7 +347,11 @@ export function EvidenceCanvas({
                   fontSize={10}
                   fill="#435951"
                 >
-                  {node.resource.service} · {node.resource.kind}
+                  {proposals.has(node.resource.id)
+                    ? `Proposed · ${node.resource.kind}`
+                    : node.resourceGroup
+                      ? `Group · ${resourceLabel(node.resourceGroup).slice(0, 17)}`
+                      : `${node.resource.service} · ${node.resource.kind}`}
                 </text>
               </g>
             );
@@ -346,10 +379,17 @@ export function EvidenceCanvas({
               {inspectedNode.placement?.zone
                 ? ` · ${inspectedNode.placement.zone}`
                 : ""}
-              {!inspectedNode.placement &&
+              {!inspectedNode.placement?.vpc &&
+                !inspectedNode.placement?.vnet &&
+                !["vpc", "vnet", "subnet"].includes(inspectedNode.kind) &&
                 inspectedNode.region !== "global" &&
                 " · Network placement unverified"}
             </p>
+            {managementGroup && (
+              <p className="break-all">
+                Resource group {resourceLabel(managementGroup)}
+              </p>
+            )}
           </>
         ) : inspectedEdge ? (
           <>
@@ -378,6 +418,48 @@ export function EvidenceCanvas({
               </li>
             ))}
           </ul>
+        )}
+        {inspectedNode && proposed === undefined && (
+          <section
+            aria-label="Scan findings"
+            className="border-border-neutral-secondary mt-3 space-y-2 border-t pt-3"
+          >
+            <h4 className="font-semibold">Findings from this scan</h4>
+            {findings.length ? (
+              <ul className="space-y-2">
+                {findings.slice(0, 20).map((finding) => (
+                  <li key={finding.findingId} className="break-words">
+                    <Link
+                      className="underline"
+                      href={`/findings/${finding.findingId}`}
+                    >
+                      {finding.title}
+                    </Link>
+                    <p className="text-text-neutral-secondary text-xs">
+                      {finding.severity} · {finding.status}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-text-neutral-secondary">
+                {assessmentCoverage
+                  ? "No saved check result establishes assessment coverage for this resource."
+                  : "Finding matches are unavailable for this evidence version."}
+              </p>
+            )}
+            {assessmentCoverage === "partial" && (
+              <p className="text-text-neutral-secondary text-xs">
+                The saved finding matches are partial.
+              </p>
+            )}
+            <Link
+              className="underline"
+              href={`/findings?${new URLSearchParams({ "filter[scan]": scan }).toString()}`}
+            >
+              Open all findings from this scan
+            </Link>
+          </section>
         )}
       </div>
     </div>

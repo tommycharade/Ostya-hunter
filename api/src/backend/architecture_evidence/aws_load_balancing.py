@@ -119,6 +119,8 @@ def capture_load_balancers(region):
             if zone.get("SubnetId")
         ]
         region.place(read, load_balancer, row.get("VpcId"), subnet_ids)
+        region.security_groups(load_balancer, row.get("SecurityGroups", []))
+        region.configured_hostname(read, load_balancer, row.get("DNSName"))
         listeners_read, listeners = region.read(
             _SERVICE,
             "describe_listeners",

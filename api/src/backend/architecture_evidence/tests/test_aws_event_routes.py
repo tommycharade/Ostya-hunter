@@ -14,6 +14,8 @@ DLQ = f"arn:aws:sqs:{REGION}:{ACCOUNT}:orders-dead"
 QUEUE_URL = f"https://sqs.{REGION}.amazonaws.com/{ACCOUNT}/orders"
 DLQ_URL = f"https://sqs.{REGION}.amazonaws.com/{ACCOUNT}/orders-dead"
 FUNCTION = f"arn:aws:lambda:{REGION}:{ACCOUNT}:function:process-order"
+ROLE = f"arn:aws:iam::{ACCOUNT}:role/process-order"
+SECURITY_GROUP = "sg-00000000000000001"
 BUS = f"arn:aws:events:{REGION}:{ACCOUNT}:event-bus/default"
 MACHINE = f"arn:aws:states:{REGION}:{ACCOUNT}:stateMachine:orders"
 
@@ -27,13 +29,14 @@ class FixtureSession:
         )
         self.clients = {}
         self.stubbers = {}
-        for service in ("events", "sqs", "lambda", "stepfunctions"):
+        for service in ("ec2", "events", "sqs", "lambda", "stepfunctions"):
             client = session.client(service)
             self.clients[service] = client
             self.stubbers[service] = contexts.enter_context(Stubber(client))
 
     def client(self, service, *, region_name, config):
         assert region_name == REGION
+        assert config.connect_timeout == 3
         return self.clients[service]
 
 
@@ -82,7 +85,21 @@ def test_event_routes_preserve_parallel_targets_and_distinct_failure_paths():
         )
         functions = session.stubbers["lambda"]
         functions.add_response(
-            "list_functions", {"Functions": [{"FunctionArn": FUNCTION}]}
+            "list_functions",
+            {
+                "Functions": [
+                    {
+                        "FunctionArn": FUNCTION,
+                        "Role": ROLE,
+                        "VpcConfig": {"SecurityGroupIds": [SECURITY_GROUP]},
+                    }
+                ]
+            },
+        )
+        session.stubbers["ec2"].add_response(
+            "describe_security_groups",
+            {"SecurityGroups": [{"GroupId": SECURITY_GROUP, "OwnerId": ACCOUNT}]},
+            {"GroupIds": [SECURITY_GROUP]},
         )
         functions.add_response(
             "list_event_source_mappings",
@@ -157,6 +174,12 @@ def test_event_routes_preserve_parallel_targets_and_distinct_failure_paths():
     assert edges["sqs-redrive"]["settings"]["maxReceiveCount"] == 5
     assert edges["lambda-async-failure/live"]["settings"]["maxAttempts"] == 2
     assert edges["rule/orders/primary"]["id"] != edges["rule/orders/secondary"]["id"]
+    assert edges["execution-role"]["kind"] == "configuration"
+    assert edges["attached-security-group"]["kind"] == "configuration"
+    assert any(
+        node["nativeId"] == ROLE and node["region"] == "global"
+        for node in result["resources"]
+    )
     assert {gap["reason"] for gap in result["gaps"]} == {
         "unresolved-target",
         "upstream-unverified",

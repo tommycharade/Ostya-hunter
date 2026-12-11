@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 source=api/src/backend/architecture_evidence
 consumer=ui/lib/architecture
 
-for file in evidence-v1.schema.json sample-v1.json; do
+for file in evidence-v1.schema.json sample-v1.json design-services.json; do
     if [[ "${1:-}" == --check ]]; then
         python3 - "$source/$file" "$consumer/$file" <<'PY'
 import json

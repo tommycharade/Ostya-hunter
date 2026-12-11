@@ -69,7 +69,7 @@ export async function startArchitectureView(
       `${apiBaseUrl}/scans/${scanId}/architecture-views`,
       {
         method: "POST",
-        headers: await getAuthHeaders(),
+        headers: await getAuthHeaders({ contentType: true }),
         body: JSON.stringify({
           data: {
             type: "architecture-view-jobs",

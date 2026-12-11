@@ -9,6 +9,8 @@ from api.db_utils import (
     StatusEnumField,
 )
 from api.models import (
+    ArchitectureDesign,
+    ArchitectureProfile,
     ArchitectureSnapshot,
     AttackPathsScan,
     AttackSurfaceOverview,
@@ -504,6 +506,18 @@ class ScanFilter(ProviderRelationshipFilterSet):
             "next_scan_at": ["gte", "lte"],
             "trigger": ["exact"],
         }
+
+
+class ArchitectureDesignFilter(FilterSet):
+    class Meta:
+        model = ArchitectureDesign
+        fields = {"id": ["exact", "in"], "provider": ["exact"]}
+
+
+class ArchitectureProfileFilter(FilterSet):
+    class Meta:
+        model = ArchitectureProfile
+        fields = {"cloud": ["exact"]}
 
 
 class AttackPathsScanFilter(ProviderRelationshipFilterSet):

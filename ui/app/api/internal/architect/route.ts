@@ -1,5 +1,3 @@
-import { timingSafeEqual } from "node:crypto";
-
 import { z } from "zod";
 
 import {
@@ -12,6 +10,7 @@ import {
   readBoundedJson,
   requestHostedPresentation,
 } from "@/lib/architecture/hosted-architect";
+import { authorizeArchitectWorker } from "@/lib/architecture/internal-architect-auth";
 
 export const runtime = "nodejs";
 
@@ -21,18 +20,6 @@ const requestSchema = z.strictObject({
   relationshipIds: z.array(z.string()).max(deployedPageLimits.relationships),
 });
 
-function authorized(request: Request) {
-  const expected = process.env.OSTYA_ARCHITECT_INTERNAL_TOKEN;
-  const provided = request.headers.get("authorization") ?? "";
-  if (!expected || expected.length < 32) return false;
-  const expectedBytes = Buffer.from(`Bearer ${expected}`);
-  const providedBytes = Buffer.from(provided);
-  return (
-    providedBytes.byteLength === expectedBytes.byteLength &&
-    timingSafeEqual(expectedBytes, providedBytes)
-  );
-}
-
 function reply(body: object, status: number) {
   return Response.json(body, {
     status,
@@ -41,7 +28,8 @@ function reply(body: object, status: number) {
 }
 
 export async function POST(request: Request) {
-  if (!authorized(request)) return reply({ status: "unavailable" }, 404);
+  if (!authorizeArchitectWorker(request))
+    return reply({ status: "unavailable" }, 404);
   const key = process.env.OSTYA_ARCHITECT_OPENROUTER_KEY;
   if (!key) return reply({ status: "unavailable" }, 503);
 

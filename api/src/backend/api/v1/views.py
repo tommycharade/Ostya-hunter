@@ -88,6 +88,7 @@ from api.filters import (
     UserFilter,
 )
 from api.models import (
+    ArchitectureObservation,
     ArchitectureViewJob,
     AttackPathsScan,
     AttackSurfaceOverview,
@@ -167,6 +168,10 @@ from api.v1.mixins import (
     TaskManagementMixin,
 )
 from api.v1.serializers import (
+    ArchitectureDesignCreateSerializer,
+    ArchitectureDesignSerializer,
+    ArchitectureObservationCreateSerializer,
+    ArchitectureObservationSerializer,
     ArchitectureSnapshotSerializer,
     ArchitectureViewCreateSerializer,
     ArchitectureViewJobSerializer,
@@ -265,10 +270,14 @@ from api.v1.serializers import (
     UserUpdateSerializer,
 )
 from architecture_evidence.contract import EvidenceContractError, content_digest
+from architecture_evidence.designs import (
+    create_design,
+)
 from architecture_evidence.generation import (
     cancel_architecture_view,
     start_architecture_view,
 )
+from architecture_evidence.observations import start_observation
 from botocore.exceptions import ClientError, NoCredentialsError, ParamValidationError
 from celery.result import AsyncResult
 from config.custom_logging import BackendLogger
@@ -2318,6 +2327,9 @@ class ScanViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             "architecture_evidence_version": ArchitectureSnapshotSerializer,
             "architecture_view_create": ArchitectureViewCreateSerializer,
             "architecture_view_job": ArchitectureViewJobSerializer,
+            "architecture_design_create": ArchitectureDesignCreateSerializer,
+            "architecture_observation_create": ArchitectureObservationCreateSerializer,
+            "architecture_observation": ArchitectureObservationSerializer,
             "create": ScanCreateSerializer,
             "report": ScanReportSerializer,
             "compliance": ScanComplianceReportSerializer,
@@ -2380,6 +2392,7 @@ class ScanViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             job = start_architecture_view(
                 request.tenant_id,
                 scan.pk,
+                author_id=request.user.id,
                 **serializer.validated_data,
             )
         except EvidenceContractError as error:
@@ -2412,6 +2425,69 @@ class ScanViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             cancel_architecture_view(request.tenant_id, job.pk)
             job.refresh_from_db()
         return Response(self.get_serializer(job).data)
+
+    @extend_schema(
+        request=ArchitectureDesignCreateSerializer,
+        responses={201: ArchitectureDesignSerializer},
+    )
+    @action(detail=True, methods=["post"], url_path="architecture-designs")
+    def architecture_design_create(self, request, pk=None):
+        scan = self.get_object()
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            design = create_design(
+                request.tenant_id, scan.pk, request.user.id, **serializer.validated_data
+            )
+        except EvidenceContractError as error:
+            raise ValidationError(str(error)) from None
+        response = ArchitectureDesignSerializer(
+            design, context=self.get_serializer_context()
+        )
+        return Response(response.data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(
+        request=ArchitectureObservationCreateSerializer,
+        responses={202: ArchitectureObservationSerializer},
+    )
+    @action(detail=True, methods=["post"], url_path="architecture-observations")
+    def architecture_observation_create(self, request, pk=None):
+        scan = self.get_object()
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            row = start_observation(
+                request.tenant_id, scan.pk, request.user.id, **serializer.validated_data
+            )
+        except EvidenceContractError as error:
+            raise ValidationError(str(error)) from None
+        output = ArchitectureObservationSerializer(
+            row, context=self.get_serializer_context()
+        )
+        return Response(output.data, status=status.HTTP_202_ACCEPTED)
+
+    @extend_schema(responses=ArchitectureObservationSerializer)
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path=r"architecture-observations/(?P<observation_id>[a-f0-9-]{36})",
+    )
+    def architecture_observation(self, request, pk=None, observation_id=None):
+        scan = self.get_object()
+        try:
+            identity = uuid.UUID(observation_id)
+        except ValueError:
+            raise NotFound("Observation is unavailable.") from None
+        if not scan.provider.connected:
+            raise NotFound("Observation is unavailable.")
+        row = get_object_or_404(
+            ArchitectureObservation.objects.filter(
+                tenant_id=request.tenant_id,
+                snapshot__scan_id=scan.pk,
+            ),
+            pk=identity,
+        )
+        return Response(self.get_serializer(row).data)
 
     def partial_update(self, request, *args, **kwargs):
         instance = self.get_object()

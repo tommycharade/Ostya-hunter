@@ -55,11 +55,11 @@ Sign in using the synthetic fixture account in the [upstream test guide](develop
 | Models and OAuth | The operator configures Lighthouse model credentials and any compatible API endpoint. `PROWLER_MCP_SERVER_URL` defaults to the fork-built MCP service. Configure OAuth callback URLs for the installed origin. The cloud edition is opt-in. |
 | Downloaded HTML reports | The report header and wordmark use Ostya. The interactive report loads shared libraries for Bootstrap, DataTables and Font Awesome from their existing CDNs. Links to check documentation point to Prowler Hub. |
 
-Architect design and architecture SVG export are tracked in the [Ostya backlog](ostya-hunter-user-stories.md). The existing cloud-service icons, compliance marks and references remain attributed to their publishers.
+The [Ostya backlog](ostya-hunter-user-stories.md) records the Architect release criteria. Cloud-service icons, compliance marks and references remain attributed to their publishers.
 
 ## Inspect saved architecture evidence
 
-Open **Scans**, then choose **View Architecture Evidence** for a completed AWS scan. The network view shows VPCs, subnets and their recorded placement in the regions covered by the scan. Collection coverage lists each read and its outcome. Open **Snapshot information** to pin a link to the displayed version and see its content hash.
+Open **Scans**, then choose **View Architecture Evidence** for a completed AWS or Azure scan. Collection coverage lists each read and its outcome. Open **Snapshot information** to pin a link to the displayed version and see its content hash.
 
 The API builds evidence from the scan's authenticated AWS session. The snapshot uses the same tenant and provider visibility as the scan. Its versioned content is immutable, and collection errors leave scan findings and reports available. Scoped scans that only permit specific resources record skipped account-level network reads.
 
@@ -72,14 +72,23 @@ The API builds evidence from the scan's authenticated AWS session. The snapshot 
 | API Gateway | Deployed REST and HTTP stages with supported Lambda proxy integrations. Route IDs include stage, method and path. Unresolved and dynamic targets remain visible as evidence gaps. |
 | CloudFront | Ordered path behaviours and their configured API Gateway origins. Literal viewer routes are joined only when the deployed stage and any origin path agree. Custom domains, origin groups and URI rewriting need further evidence. |
 | ELBv2 | Listener forwarding, distinct target groups, registered targets that resolve to inventoried resources, and ACM listener certificates. Unresolved targets stay visible separately. |
+| Supporting AWS configuration | Same-account Lambda execution roles, owner-verified Lambda and ELB security groups, and configured CloudFront aliases and ELB hostnames. DNS records and the permissions granted by a role require their own evidence. |
+| AWS Resource Groups Tagging API | Explicit application-tag and CloudFormation-stack membership of supported, already inventoried resources. The snapshot keeps only hashed group identities. |
+| Azure Resource Manager | Resource groups, supported regional inventory, VNet and subnet placement, App Service and Functions VNet integration, Private Endpoint targets, and simple Application Gateway rules with an unambiguous App Service backend. See the [pilot coverage map](ostya-hunter-pilot.md#azure-scope). |
 
 Event route collection runs on full AWS scans. It caps listing sizes and requests, records partial coverage and excludes workflow inputs, rule patterns and event payloads. The evidence describes deployed configuration.
 
-Open **View Architecture** from an AWS provider to find its newest eligible scan and scan history. In a saved scan, choose a workload or select resources directly, inspect a configuration relationship, and export the selected diagram as SVG. The download embeds its cloud icons and identifies the scan and diagram version.
+Open **View Architecture** from a provider to find its newest eligible scan and scan history. In a saved scan, choose a workload or select resources directly. Select a resource to view matching findings. Select a relationship to inspect its source. The SVG download embeds cloud icons and identifies the scan and diagram version. Compare two saved scans from the same provider to review deployment changes and changes in collection coverage.
 
 The **Generate Architect view** action queues a presentation job against the pinned snapshot. The worker and UI service share a private `OSTYA_ARCHITECT_INTERNAL_TOKEN` of at least 32 characters. Supply `OSTYA_ARCHITECT_OPENROUTER_KEY` to the UI service from the deployment secret store or the local launch environment. The fork uses the reviewed Azure EU route and pinned model from Ostya Architect. Configuration evidence and the existing diagram stay available when that route is unavailable.
 
+Use **Create design from this scan** to freeze the workload selection into an editable design. Open **Workloads** to find saved designs. Each edit or validated Architect response creates a revision. **Architectural profiles** sets cloud-specific defaults. Choose an explicit profile or opt out on the revision request. Confirm application behaviour in the design editor when an owner can supply it. The revision records the author, time and supporting resource evidence.
+
+**Sample AWS X-Ray** is optional. The provider role needs `xray:GetTraceSummaries` and `xray:BatchGetTraces`. Ostya queries one supported Lambda anchor within the selected Region and time window. The projection retains timestamped calls between known workload resources. The sample is stored with its source snapshot and shown alongside the configuration sequences. [AWS X-Ray permissions](https://docs.aws.amazon.com/service-authorization/latest/reference/list_awsx-ray.html)
+
 The [source schema](../api/src/backend/architecture_evidence/evidence-v1.schema.json) and synthetic examples live in the API package. After a schema change, run `scripts/ostya/sync-architecture-contract` to copy the contract to the UI. The manual verification workflow checks that both copies agree.
+
+Deleting a scan removes its snapshots, generation jobs and runtime samples. Editable designs retain their frozen baseline and the original scan identifiers. Provider disconnection or lost provider-group access hides the evidence and designs. Provider or tenant deletion removes the corresponding design records and revisions.
 
 ## Release and roll back
 
@@ -96,6 +105,8 @@ scripts/ostya/stack release up -d --wait --no-build
 ```
 
 Before promotion, keep a backup of PostgreSQL, graph data, report storage and the matching runtime secret material. Check the release's Django migrations and compatibility with the previously deployed API and worker. For an image rollback, load the earlier tested manifest and recreate the services as one set. If a migration makes the previous app incompatible, use the database rollback or restore procedure reviewed for that release.
+
+Run the [pilot acceptance procedure](ostya-hunter-pilot.md) against the selected release images and keep its evidence with the release manifest. The [story verification record](ostya-hunter-verification.md) identifies the local and live results for each story.
 
 ## Maintain the upstream fork
 

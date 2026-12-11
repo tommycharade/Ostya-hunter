@@ -716,7 +716,7 @@ export function DataTableRowActions({
               router.push(`/scans?${params.toString()}`);
             }}
           />
-          {providerType === "aws" && (
+          {(providerType === "aws" || providerType === "azure") && (
             <DropdownMenuItem asChild className="cursor-pointer rounded-lg">
               <Link href={`/providers/${providerId}/architecture`}>
                 <Network aria-hidden="true" className="size-4" />

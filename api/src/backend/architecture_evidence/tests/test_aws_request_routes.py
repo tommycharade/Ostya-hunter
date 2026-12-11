@@ -116,6 +116,7 @@ class Distribution:
                         "ARN": EDGE,
                         "Enabled": True,
                         "Status": "Deployed",
+                        "Aliases": {"Items": ["orders.example.com"]},
                         "Origins": {
                             "Items": [
                                 {
@@ -151,6 +152,7 @@ class Distribution:
 
 class FixtureSession:
     def client(self, service, *, region_name, config):
+        assert config.connect_timeout == 3
         if service == "cloudfront":
             assert region_name == "us-east-1"
             return Distribution()
@@ -223,4 +225,15 @@ def test_capture_reads_exported_stages_and_preserves_viewer_routes():
     registered = next(edge for edge in links if edge["qualifier"] == "registration")
     assert registered["source"] == listener["target"]
     assert registered["target"] == snapshot["resources"][0]["id"]
+    alias = next(
+        node
+        for node in snapshot["resources"]
+        if node["nativeId"] == "orders.example.com"
+    )
+    assert any(
+        edge["qualifier"] == "configured-hostname"
+        and edge["target"] == alias["id"]
+        and edge["kind"] == "configuration"
+        for edge in links
+    )
     assert any(gap["reason"] == "unresolved-target" for gap in snapshot["gaps"])

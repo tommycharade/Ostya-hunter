@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 
 from api.db_utils import rls_transaction
 from api.models import ArchitectureSnapshot, Scan, StateChoices
+from architecture_evidence.assessments import attach_assessments
 from architecture_evidence.cartography_network import (
     merge_graph_placement,
     read_staged_network,
@@ -14,17 +15,14 @@ from architecture_evidence.contract import (
     content_digest,
     validate_snapshot,
 )
+from django.db import DatabaseError, transaction
 from neo4j.exceptions import DriverError, Neo4jError
 
 _MAX_PAYLOAD_BYTES = 4 * 1024 * 1024
 
 
-def publish_snapshot(tenant_id, scan_id, payload):
+def publish_snapshot(tenant_id, scan_id, payload, *, include_assessments=False):
     validate_snapshot(payload)
-    if len(canonical_bytes(payload)) > _MAX_PAYLOAD_BYTES:
-        raise EvidenceContractError(
-            "Architecture evidence exceeds the snapshot size limit"
-        )
     source = payload["source"]
     with rls_transaction(tenant_id):
         scan = (
@@ -42,10 +40,25 @@ def publish_snapshot(tenant_id, scan_id, payload):
             str(scan.pk),
             str(scan.provider_id),
             scan.provider.provider,
-            scan.provider.uid,
+            scan.provider.uid.lower()
+            if source["cloud"] == "azure"
+            else scan.provider.uid,
         ):
             raise EvidenceContractError(
                 "Snapshot is outside the completed scan's scope"
+            )
+        if include_assessments and "assessments" not in payload:
+            try:
+                with transaction.atomic():
+                    assessed = attach_assessments(payload, scan)
+                    validate_snapshot(assessed)
+                if len(canonical_bytes(assessed)) <= _MAX_PAYLOAD_BYTES:
+                    payload = assessed
+            except (DatabaseError, EvidenceContractError):
+                payload = {**payload, "assessmentCoverage": "partial"}
+        if len(canonical_bytes(payload)) > _MAX_PAYLOAD_BYTES:
+            raise EvidenceContractError(
+                "Architecture evidence exceeds the snapshot size limit"
             )
         snapshot, _ = ArchitectureSnapshot.objects.get_or_create(
             tenant_id=tenant_id,

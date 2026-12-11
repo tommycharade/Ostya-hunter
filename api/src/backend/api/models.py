@@ -863,6 +863,7 @@ class ArchitectureViewJob(RowLevelSecurityProtectedModel):
     )
     selection_digest = models.CharField(max_length=64)
     selection = models.JSONField()
+    author_id = models.UUIDField(null=True)
     state = models.CharField(max_length=12, choices=State.choices, default=State.QUEUED)
     result = models.JSONField(null=True)
     failure_code = models.CharField(max_length=32, blank=True)
@@ -870,7 +871,11 @@ class ArchitectureViewJob(RowLevelSecurityProtectedModel):
     class Meta(RowLevelSecurityProtectedModel.Meta):
         db_table = "architecture_view_jobs"
         constraints = [
-            RowLevelSecurityConstraint("tenant_id", name="rls_architecture_view_jobs"),
+            RowLevelSecurityConstraint(
+                "tenant_id",
+                name="rls_architecture_view_jobs",
+                statements=["SELECT", "INSERT", "UPDATE", "DELETE"],
+            ),
             models.UniqueConstraint(
                 fields=["tenant", "snapshot", "selection_digest"],
                 condition=models.Q(state__in=["queued", "running"]),
@@ -886,6 +891,196 @@ class ArchitectureViewJob(RowLevelSecurityProtectedModel):
 
     class JSONAPIMeta:
         resource_name = "architecture-view-jobs"
+
+
+class ArchitectureObservation(RowLevelSecurityProtectedModel):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    inserted_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    snapshot = models.ForeignKey(
+        ArchitectureSnapshot, on_delete=models.CASCADE, related_name="observations"
+    )
+    author_id = models.UUIDField()
+    selection = models.JSONField()
+    region = models.CharField(max_length=40)
+    window_start = models.DateTimeField()
+    window_end = models.DateTimeField()
+    state = models.CharField(
+        max_length=12,
+        choices=ArchitectureViewJob.State.choices,
+        default=ArchitectureViewJob.State.QUEUED,
+    )
+    result = models.JSONField(null=True)
+
+    class Meta(RowLevelSecurityProtectedModel.Meta):
+        db_table = "architecture_observations"
+        constraints = [
+            RowLevelSecurityConstraint(
+                "tenant_id",
+                name="rls_architecture_observations",
+                statements=["SELECT", "INSERT", "UPDATE", "DELETE"],
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "snapshot"],
+                condition=models.Q(state__in=["queued", "running"]),
+                name="architecture_observation_active",
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "architecture-observations"
+
+
+class ArchitectureDesign(RowLevelSecurityProtectedModel):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    inserted_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    provider = models.ForeignKey(Provider, on_delete=models.CASCADE)
+    source_scan_id = models.UUIDField()
+    source_snapshot_id = models.UUIDField()
+    source_view_id = models.UUIDField()
+    source_digest = models.CharField(max_length=64)
+    creation_key = models.CharField(max_length=64)
+
+    class Meta(RowLevelSecurityProtectedModel.Meta):
+        db_table = "architecture_designs"
+        constraints = [
+            RowLevelSecurityConstraint(
+                "tenant_id",
+                name="rls_architecture_designs",
+                statements=["SELECT", "INSERT", "UPDATE", "DELETE"],
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "creation_key"],
+                name="architecture_design_creation",
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "architecture-designs"
+
+
+class ArchitectureDesignRevision(RowLevelSecurityProtectedModel):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    inserted_at = models.DateTimeField(auto_now_add=True)
+    design = models.ForeignKey(
+        ArchitectureDesign,
+        on_delete=models.CASCADE,
+        related_name="revisions",
+    )
+    number = models.PositiveIntegerField()
+    digest = models.CharField(max_length=64)
+    payload = models.JSONField()
+    author_id = models.UUIDField()
+
+    class Meta(RowLevelSecurityProtectedModel.Meta):
+        db_table = "architecture_design_revisions"
+        constraints = [
+            RowLevelSecurityConstraint(
+                "tenant_id",
+                name="rls_architecture_design_revisions",
+                statements=["SELECT", "INSERT", "DELETE"],
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "design", "number"],
+                name="architecture_design_revision_number",
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "architecture-design-revisions"
+
+
+class ArchitectureProfile(RowLevelSecurityProtectedModel):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    inserted_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    name = models.CharField(max_length=80)
+    cloud = models.CharField(max_length=8, choices=[("aws", "AWS"), ("azure", "Azure")])
+    region = models.CharField(max_length=80, blank=True)
+    compute = models.CharField(
+        max_length=12,
+        default="any",
+        choices=[
+            ("any", "Any"),
+            ("serverless", "Serverless"),
+            ("eks", "EKS"),
+            ("ecs", "ECS"),
+            ("aks", "AKS"),
+        ],
+    )
+    principles = models.JSONField(default=list)
+    is_default = models.BooleanField(default=False)
+    version = models.PositiveIntegerField(default=1)
+
+    class Meta(RowLevelSecurityProtectedModel.Meta):
+        db_table = "architecture_profiles"
+        constraints = [
+            RowLevelSecurityConstraint(
+                "tenant_id",
+                name="rls_architecture_profiles",
+                statements=["SELECT", "INSERT", "UPDATE", "DELETE"],
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "cloud", "name"], name="architecture_profile_name"
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "cloud"],
+                condition=models.Q(is_default=True),
+                name="architecture_profile_default",
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "architecture-profiles"
+
+
+class ArchitectureDesignRun(RowLevelSecurityProtectedModel):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    inserted_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    design = models.ForeignKey(
+        ArchitectureDesign, on_delete=models.CASCADE, related_name="runs"
+    )
+    base_revision = models.ForeignKey(
+        ArchitectureDesignRevision,
+        on_delete=models.CASCADE,
+        related_name="+",
+    )
+    result_revision = models.ForeignKey(
+        ArchitectureDesignRevision,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="+",
+    )
+    author_id = models.UUIDField()
+    message = models.TextField()
+    profile_choice = models.CharField(max_length=36)
+    profile = models.JSONField()
+    state = models.CharField(
+        max_length=12,
+        choices=ArchitectureViewJob.State.choices,
+        default=ArchitectureViewJob.State.QUEUED,
+    )
+    failure_code = models.CharField(max_length=32, blank=True)
+
+    class Meta(RowLevelSecurityProtectedModel.Meta):
+        db_table = "architecture_design_runs"
+        constraints = [
+            RowLevelSecurityConstraint(
+                "tenant_id",
+                name="rls_architecture_design_runs",
+                statements=["SELECT", "INSERT", "UPDATE", "DELETE"],
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "design"],
+                condition=models.Q(state__in=["queued", "running"]),
+                name="architecture_design_active_run",
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "architecture-design-runs"
 
 
 class AttackPathsScan(RowLevelSecurityProtectedModel):

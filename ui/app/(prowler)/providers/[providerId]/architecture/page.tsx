@@ -66,6 +66,40 @@ export default async function AccountArchitecturePage({
                 with a completed scan.
               </p>
             )}
+            {scans.length > 1 && (
+              <form
+                action={`/providers/${providerId}/architecture/compare`}
+                className="mb-4 flex flex-wrap items-end gap-3"
+              >
+                {(
+                  [
+                    ["older", "Earlier scan", scans[1].id],
+                    ["newer", "Later scan", scans[0].id],
+                  ] as const
+                ).map(([name, label, selected]) => (
+                  <label
+                    key={name}
+                    className="flex min-w-0 flex-1 flex-col gap-1 text-sm"
+                  >
+                    {label}
+                    <select
+                      name={name}
+                      defaultValue={selected}
+                      className="border-border-neutral-secondary bg-bg-neutral-primary text-text-neutral-primary min-w-0 rounded-md border px-2 py-2"
+                    >
+                      {scans.map((scan) => (
+                        <option key={scan.id} value={scan.id}>
+                          {scan.attributes.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+                <Button type="submit" variant="outline">
+                  Compare scans
+                </Button>
+              </form>
+            )}
             <ul className="divide-border-neutral-secondary divide-y">
               {scans.map((scan) => {
                 const label = scan.attributes.name || "Saved scan";

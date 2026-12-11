@@ -1,8 +1,10 @@
 import Link from "next/link";
 
+import type { ArchitectureObservation } from "@/actions/architecture/observations";
 import type { ArchitectureViewJob } from "@/actions/architecture/views";
 import { Button, Card, CardContent, CardHeader } from "@/components/shadcn";
 import { buildCanvasLayout } from "@/lib/architecture/canvas-layout";
+import { buildConfigurationSequences } from "@/lib/architecture/configuration-sequences";
 import {
   buildDeployedPresentation,
   deployedPageLimits,
@@ -15,8 +17,11 @@ import {
   suggestScanWorkloads,
 } from "@/lib/architecture/workloads";
 
+import { ConfigurationSequenceList } from "./configuration-sequence-list";
+import { CreateDesignForm } from "./create-design-form";
 import { EvidenceCanvas } from "./evidence-canvas";
 import { GenerationControls } from "./generation-controls";
+import { ObservedSequences } from "./observed-sequences";
 
 const selectorLimit = 48;
 const scanTime = new Intl.DateTimeFormat("en-GB", {
@@ -32,6 +37,7 @@ export function WorkloadView({
   resource,
   page = "1",
   job,
+  observation,
 }: {
   snapshot: ArchitectureEvidenceV1;
   version: string;
@@ -39,6 +45,7 @@ export function WorkloadView({
   resource?: string[];
   page?: string;
   job: ArchitectureViewJob | null;
+  observation: ArchitectureObservation | null;
 }) {
   const resources = new Map(snapshot.resources.map((node) => [node.id, node]));
   if (!resources.size) return null;
@@ -62,6 +69,12 @@ export function WorkloadView({
     JSON.stringify(job.selection.relationshipIds) ===
       JSON.stringify(relationshipIds)
       ? job
+      : null;
+  const currentSample =
+    observation?.attributes.snapshot_id === version &&
+    JSON.stringify(observation.attributes.selection.resourceIds) ===
+      JSON.stringify(resourceIds)
+      ? observation
       : null;
   const saved = currentJob?.result
     ? { id: currentJob.id, result: currentJob.result }
@@ -120,7 +133,8 @@ export function WorkloadView({
       </CardHeader>
       <CardContent className="flex min-w-0 flex-col gap-4">
         <p className="text-text-neutral-secondary text-sm">
-          Account <span translate="no">{snapshot.source.accountId}</span> ·{" "}
+          {snapshot.source.cloud === "azure" ? "Subscription" : "Account"}{" "}
+          <span translate="no">{snapshot.source.accountId}</span> ·{" "}
           <time dateTime={snapshot.window.startedAt}>
             {scanTime.format(new Date(snapshot.window.startedAt))} UTC
           </time>
@@ -221,6 +235,14 @@ export function WorkloadView({
               resourceIds={resourceIds}
               relationshipIds={relationshipIds}
             />
+            <CreateDesignForm
+              scan={snapshot.source.scanId}
+              snapshot={version}
+              sourceView={usesSavedView ? saved?.id : undefined}
+              resources={resourceIds}
+              relationships={relationshipIds}
+              initialName={view.title}
+            />
             {choice?.partial && (
               <p className="text-text-neutral-secondary text-sm">
                 This view shows part of the workload. Choose a smaller set of
@@ -235,7 +257,36 @@ export function WorkloadView({
               version={usesSavedView && saved ? saved.id : version}
               account={snapshot.source.accountId}
               sourceLabels={sourceLabels}
+              assessments={
+                snapshot.assessments?.filter((assessment) =>
+                  selectedIds.has(assessment.resourceId),
+                ) ?? []
+              }
+              assessmentCoverage={snapshot.assessmentCoverage}
             />
+            <ConfigurationSequenceList
+              sequences={buildConfigurationSequences(view)}
+              resources={resources}
+              sourceLabels={sourceLabels}
+            />
+            {snapshot.source.cloud === "aws" && (
+              <ObservedSequences
+                key={`${version}/${resourceIds.join("/")}`}
+                scan={snapshot.source.scanId}
+                snapshot={version}
+                labels={Object.fromEntries(
+                  view.resources.map((node) => [node.id, resourceLabel(node)]),
+                )}
+                regions={Array.from(
+                  new Set(
+                    view.resources
+                      .map((node) => node.region)
+                      .filter((region) => region !== "global"),
+                  ),
+                ).sort()}
+                initial={currentSample}
+              />
+            )}
           </>
         ) : (
           <p role="status" className="text-text-neutral-secondary text-sm">

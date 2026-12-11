@@ -105,8 +105,13 @@ export async function readBoundedJson(
   }
 }
 
-export async function requestHostedPresentation(
-  presentation: ReturnType<typeof buildDeployedPresentation>,
+export async function requestApprovedArchitectureModel(
+  input: {
+    instructions: string;
+    payload: object;
+    schema: object;
+    name: string;
+  },
   {
     key,
     signal,
@@ -170,12 +175,12 @@ export async function requestHostedPresentation(
         .filter((tag) => tag.startsWith(route + "/")),
     ),
   ).sort();
-  const schema = presentation.modelSchema;
+  const { schema } = input;
   const body = JSON.stringify({
     model,
     messages: [
-      { role: "system", content: deployedPlannerInstructions },
-      { role: "user", content: JSON.stringify(presentation.modelInput) },
+      { role: "system", content: input.instructions },
+      { role: "user", content: JSON.stringify(input.payload) },
     ],
     provider: {
       only: [route],
@@ -190,7 +195,7 @@ export async function requestHostedPresentation(
     [tokenLimit]: maxOutputTokens,
     response_format: {
       type: "json_schema",
-      json_schema: { name: "ostya_deployed", strict: true, schema },
+      json_schema: { name: input.name, strict: true, schema },
     },
     stream: false,
   });
@@ -205,18 +210,32 @@ export async function requestHostedPresentation(
     await readBoundedJson(response.body, 64 * 1024),
   );
   const plan: unknown = JSON.parse(result.choices[0].message.content);
-  presentation.apply(plan);
-
   return {
     plan,
     model,
     provider,
     route,
-    plannerVersion: deployedPlannerVersion,
     maxPromptBytes,
     maxOutputTokens,
     contractHash: createHash("sha256")
       .update(JSON.stringify({ eligible, approved, schema }))
       .digest("hex"),
   };
+}
+
+export async function requestHostedPresentation(
+  presentation: ReturnType<typeof buildDeployedPresentation>,
+  options: Parameters<typeof requestApprovedArchitectureModel>[1],
+) {
+  const result = await requestApprovedArchitectureModel(
+    {
+      instructions: deployedPlannerInstructions,
+      payload: presentation.modelInput,
+      schema: presentation.modelSchema,
+      name: "ostya_deployed",
+    },
+    options,
+  );
+  presentation.apply(result.plan);
+  return { ...result, plannerVersion: deployedPlannerVersion };
 }

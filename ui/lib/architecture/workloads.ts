@@ -13,6 +13,13 @@ export interface WorkloadSelection {
 }
 
 const maximumWorkloads = 24;
+const supportingLinks = new Set([
+  "attached-security-group",
+  "configured-hostname",
+  "execution-role",
+  "listener-certificate",
+  "resource-group-membership",
+]);
 
 export function resourceLabel(resource: Resource) {
   if (resource.nativeId.startsWith("workflow-state-")) {
@@ -37,7 +44,12 @@ function indexEdges(relationships: Relationship[]) {
   const outbound = new Map<string, Relationship[]>();
   const incoming = new Set<string>();
   for (const edge of relationships) {
-    if (!isJourney(edge) || edge.settings?.state === "disabled") continue;
+    if (
+      !isJourney(edge) ||
+      edge.settings?.state === "disabled" ||
+      edge.settings?.state === "other"
+    )
+      continue;
     incoming.add(edge.target);
     const related = outbound.get(edge.source) ?? [];
     related.push(edge);
@@ -70,12 +82,91 @@ export function compileSelection(
   };
 }
 
+function includeSupportingResources(
+  snapshot: ArchitectureEvidenceV1,
+  selected: Iterable<string>,
+) {
+  const ids = new Set(selected);
+  const participants = new Set(ids);
+  let partial = false;
+  for (const edge of snapshot.relationships) {
+    if (
+      edge.kind !== "configuration" ||
+      !participants.has(edge.source) ||
+      ids.has(edge.target) ||
+      (!supportingLinks.has(edge.qualifier) &&
+        !edge.qualifier.startsWith("private-link/"))
+    )
+      continue;
+    if (ids.size === deployedPageLimits.resources) {
+      partial = true;
+      continue;
+    }
+    ids.add(edge.target);
+  }
+  const selection = compileSelection(snapshot, Array.from(ids));
+  return selection
+    ? { ...selection, partial: partial || selection.partial }
+    : null;
+}
+
 export function suggestScanWorkloads(
   snapshot: ArchitectureEvidenceV1,
 ): WorkloadSelection[] {
   const { outbound, incoming } = indexEdges(snapshot.relationships);
   const suggested = new Set<string>();
   const results: WorkloadSelection[] = [];
+  const memberships = new Map<string, Resource[]>();
+  for (const node of snapshot.resources) {
+    for (const group of node.workloadGroups ?? []) {
+      const members = memberships.get(group) ?? [];
+      members.push(node);
+      memberships.set(group, members);
+    }
+  }
+  for (const [group, members] of Array.from(memberships).sort(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
+    if (results.length >= maximumWorkloads || members.length < 2) continue;
+    const membersById = members.map((node) => node.id).sort();
+    const ids = new Set(membersById.slice(0, deployedPageLimits.resources));
+    const neighbours = snapshot.relationships.filter(
+      (edge) =>
+        isJourney(edge) &&
+        edge.settings?.state !== "disabled" &&
+        edge.settings?.state !== "other",
+    );
+    let omitted = membersById.length > ids.size;
+    for (const edge of neighbours) {
+      const related = membersById.includes(edge.source)
+        ? edge.target
+        : membersById.includes(edge.target)
+          ? edge.source
+          : null;
+      if (!related || ids.has(related)) continue;
+      const node = snapshot.resources.find(
+        (resource) => resource.id === related,
+      );
+      if (node?.workloadGroups?.length) continue;
+      if (ids.size === deployedPageLimits.resources) {
+        omitted = true;
+        continue;
+      }
+      ids.add(related);
+    }
+    const selection = includeSupportingResources(snapshot, ids);
+    if (!selection) continue;
+    membersById.forEach((id) => suggested.add(id));
+    const type = group.startsWith("stack-")
+      ? "CloudFormation stack"
+      : "Tagged application";
+    results.push({
+      ...selection,
+      id: group,
+      label: `${resourceLabel(members[0])} · ${type}`,
+      partial: omitted || selection.partial,
+    });
+  }
   const entryPoints = snapshot.resources.filter(
     (node) => outbound.has(node.id) && !incoming.has(node.id),
   );
@@ -100,7 +191,7 @@ export function suggestScanWorkloads(
         queue.push(edge.target);
       }
     }
-    const selection = compileSelection(snapshot, queue);
+    const selection = includeSupportingResources(snapshot, queue);
     if (!selection) continue;
     queue.forEach((id) => suggested.add(id));
     results.push({
@@ -150,7 +241,9 @@ export function evidenceView(selection: WorkloadSelection): DeployedView {
     resources: selection.resources,
     relationships: selection.relationships.map((edge) => ({
       evidence: edge,
-      caption: edge.qualifier,
+      caption: edge.qualifier.startsWith("gateway-rule/")
+        ? "Forward to backend"
+        : edge.qualifier,
       journey: edge.kind,
       primary: isJourney(edge) && edge.settings?.state !== "disabled",
     })),

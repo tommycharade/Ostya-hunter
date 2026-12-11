@@ -108,7 +108,7 @@ def validate_snapshot(snapshot) -> None:
             raise EvidenceContractError("Resource is outside the account scope")
         _validate_native_scope(cloud, account, resource)
         placement = resource.get("placement", {})
-        for kind in ("vpc", "subnet"):
+        for kind in ("vpc", "vnet", "subnet"):
             if kind in placement:
                 parent = resources.get(placement[kind])
                 if (
@@ -117,6 +117,19 @@ def validate_snapshot(snapshot) -> None:
                     or parent["region"] != resource["region"]
                 ):
                     raise EvidenceContractError("Unresolved resource placement")
+        if "resourceGroup" in placement:
+            group = resources.get(placement["resourceGroup"])
+            if (
+                cloud != "azure"
+                or not group
+                or group["kind"] != "resource-group"
+                or group["region"] != "global"
+                or resource["id"] == group["id"]
+                or not resource["nativeId"].startswith(
+                    f"{group['nativeId']}/providers/"
+                )
+            ):
+                raise EvidenceContractError("Unresolved Azure resource group")
         for subnet in placement.get("subnets", []):
             parent = resources.get(subnet)
             if (
@@ -136,3 +149,7 @@ def validate_snapshot(snapshot) -> None:
             "source" in gap and gap["source"] not in resources
         ):
             raise EvidenceContractError("Unresolved evidence gap")
+    if any(
+        row["resourceId"] not in resources for row in snapshot.get("assessments", [])
+    ):
+        raise EvidenceContractError("Finding is outside the evidence resource scope")

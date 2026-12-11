@@ -76,7 +76,7 @@ def _capture_queues(region):
         )
 
 
-def _capture_functions(region):
+def _capture_functions(region, global_resources):
     read, functions = region.read("lambda", "list_functions", "Functions")
     mapped = {}
     for row in functions:
@@ -86,6 +86,20 @@ def _capture_functions(region):
             mapped[arn] = identity
             vpc = row.get("VpcConfig", {})
             region.place(read, identity, vpc.get("VpcId"), vpc.get("SubnetIds", []))
+            region.security_groups(identity, vpc.get("SecurityGroupIds", []))
+            role = row.get("Role")
+            if role:
+                if (
+                    global_resources.scoped_arn(role)
+                    and ":iam::" in role
+                    and ":role/" in role
+                ):
+                    target = global_resources.resource(read, role, "iam", "role")
+                    region.binding(
+                        read, identity, target, "configuration", "execution-role"
+                    )
+                else:
+                    region.gap(read, "unresolved-target", identity)
     return mapped
 
 
@@ -357,16 +371,21 @@ def capture_event_routes(session, snapshot):
     output = deepcopy(snapshot)
     budget = {"remaining": _REQUEST_BUDGET, "deadline": monotonic() + _TIME_BUDGET}
     output["source"]["services"] = sorted(
-        set(output["source"]["services"]) | set(_SERVICES)
+        set(output["source"]["services"]) | set(_SERVICES) | {"iam"}
     )
-    for name in output["source"]["regions"]:
+    globals_region = AwsEvidenceRegion(session, output, "global", budget)
+    for name in source["regions"]:
+        if name == "global":
+            continue
         region = AwsEvidenceRegion(session, output, name, budget)
         _capture_queues(region)
-        functions = _capture_functions(region)
+        functions = _capture_functions(region, globals_region)
         machines = _capture_machines(region)
         _capture_lambda_routes(region, functions)
         _capture_buses(region)
         _capture_workflows(region, machines)
+    if globals_region.resources:
+        output["source"]["regions"] = sorted(set(source["regions"]) | {"global"})
     output["window"]["endedAt"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     validate_snapshot(output)
     return output

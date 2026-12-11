@@ -22,4 +22,73 @@ describe("deployed configuration canvas", () => {
     expect(result.boundaries.map(({ label }) => label)).toEqual(["eu-west-2"]);
     expect(result.width).toBeGreaterThan(350);
   });
+
+  it("suggests explicit application membership without rewriting its paths", () => {
+    const fixture = structuredClone(sample);
+    const group = `application-${"a".repeat(64)}`;
+    const snapshot = parseArchitectureEvidence({
+      ...fixture,
+      resources: fixture.resources.map((node) => ({
+        ...node,
+        workloadGroups: [group],
+      })),
+    });
+    const views = suggestScanWorkloads(snapshot);
+    expect(views).toHaveLength(1);
+    expect(views[0].id).toBe(group);
+    expect(views[0].label).toContain("Tagged application");
+    expect(views[0].relationships).toEqual(snapshot.relationships);
+  });
+
+  it("separates Azure management membership from VNet placement", () => {
+    const [from] = parseArchitectureEvidence(structuredClone(sample)).resources;
+    const native =
+      "/subscriptions/00000000-0000-4000-a000-000000000000/resourcegroups/";
+    const group = {
+      ...from,
+      id: "management",
+      nativeId: `${native}apps`,
+      service: "arm",
+      kind: "resource-group",
+      region: "global",
+    };
+    const network = {
+      ...from,
+      id: "network",
+      nativeId: `${native}network/providers/microsoft.network/virtualnetworks/shared`,
+      service: "microsoft.network",
+      kind: "vnet",
+      region: "uksouth",
+    };
+    const app = {
+      ...from,
+      id: "app",
+      nativeId: `${native}apps/providers/microsoft.web/sites/orders`,
+      service: "microsoft.web",
+      kind: "web-app",
+      region: "uksouth",
+      placement: { vnet: network.id, resourceGroup: group.id },
+    };
+    const resources = [app, network, group];
+    const catalog = new Map(resources.map((node) => [node.id, node]));
+    const result = buildCanvasLayout(
+      {
+        title: "Azure pilot fixture",
+        direction: "LR",
+        resources,
+        relationships: [],
+      },
+      catalog,
+    );
+    expect(result.cloud).toBe("azure");
+    expect(result.boundaries.map(({ label }) => label)).toEqual([
+      "uksouth",
+      "Azure resource groups",
+      "VNet · shared",
+    ]);
+    expect(result.resources[0].resourceGroup?.id).toBe(group.id);
+    expect(result.resources[0].icon?.source).toBe(
+      "/architecture/azure/azure-app-service.svg",
+    );
+  });
 });

@@ -214,6 +214,8 @@ def _capture_cloudfront(region, api_origins):
         )
         if source is None:
             continue
+        for hostname in distribution.get("Aliases", {}).get("Items", [])[:30]:
+            region.configured_hostname(read, source, hostname)
         if not distribution.get("Enabled") or distribution.get("Status") != "Deployed":
             region.gap(read, "unsupported-configuration", source)
             continue
@@ -251,7 +253,7 @@ def capture_request_routes(session, evidence):
     budget = {"remaining": _REQUEST_BUDGET, "deadline": monotonic() + _TIME_BUDGET}
     output["source"]["services"] = sorted(
         set(source["services"])
-        | {"acm", "apigateway", "apigatewayv2", "cloudfront", "elbv2"}
+        | {"acm", "apigateway", "apigatewayv2", "cloudfront", "dns", "elbv2"}
     )
     output["source"]["regions"] = sorted(set(source["regions"]) | {"global"})
     api_origins = {}

@@ -7,16 +7,25 @@ from uuid import uuid4
 import pytest
 from api.db_utils import rls_transaction
 from api.models import (
+    ArchitectureObservation,
+    ArchitectureProfile,
     ArchitectureViewJob,
     ProviderGroupMembership,
     RoleProviderGroupRelationship,
 )
 from architecture_evidence.contract import EvidenceContractError
+from architecture_evidence.design_runs import (
+    cancel_design_run,
+    generate_design_revision,
+    start_design_run,
+)
+from architecture_evidence.designs import create_design
 from architecture_evidence.generation import (
     cancel_architecture_view,
     generate_architecture_view,
     start_architecture_view,
 )
+from architecture_evidence.observations import collect_architecture_observation
 from architecture_evidence.storage import publish_cartography_network, publish_snapshot
 from django.urls import reverse
 from tasks.jobs.scan import perform_prowler_scan
@@ -55,6 +64,31 @@ def test_publish_retains_versions_and_checks_scope(scans_fixture):
     with rls_transaction(str(scan.tenant_id)):
         initial.refresh_from_db()
     assert initial.payload["relationships"][0]["qualifier"] == "queue/dead-letter"
+
+
+def test_findings_bind_by_exact_region_and_resource_uid(
+    scans_fixture, findings_fixture, resources_fixture
+):
+    scan, _, _ = scans_fixture
+    resource = resources_fixture[0]
+    finding = findings_fixture[0]
+    payload = payload_for(scan)
+    payload["source"]["regions"].append(resource.region)
+    payload["resources"][0].update(region=resource.region, nativeId=resource.uid)
+    payload["resources"][1]["nativeId"] = payload["resources"][0]["nativeId"].replace(
+        f":{resource.region}:", ":eu-west-2:"
+    )
+
+    saved = publish_snapshot(scan.tenant_id, scan.pk, payload, include_assessments=True)
+    assert saved.payload["assessments"] == [
+        {
+            "resourceId": payload["resources"][0]["id"],
+            "findingId": str(finding.pk),
+            "title": finding.check_id,
+            "status": "FAIL",
+            "severity": "critical",
+        }
+    ]
 
 
 def test_completed_scan_retains_the_original_aws_service_scope(scans_fixture):
@@ -96,6 +130,101 @@ def test_completed_scan_retains_the_original_aws_service_scope(scans_fixture):
 
     assert capture.call_args.kwargs["resource_scoped"] is False
     assert capture.call_args.kwargs["checks"] == [check]
+
+
+def test_two_scans_in_one_worker_use_only_their_provider_session(scans_fixture):
+    manual, scheduled, _ = scans_fixture
+    check = "ec2_ebs_default_encryption"
+
+    class ActiveProvider:
+        audit_resources = []
+
+        def __init__(self, scan, region):
+            account = scan.provider.uid
+            client = Mock()
+            vpc = "vpc-00000000000000001"
+            records = {
+                "describe_vpcs": {
+                    "Vpcs": [
+                        {
+                            "VpcId": vpc,
+                            "OwnerId": account,
+                            "Tags": [
+                                {"Key": "owner", "Value": "synthetic-unexported-tag"}
+                            ],
+                        }
+                    ]
+                },
+                "describe_subnets": {
+                    "Subnets": [
+                        {
+                            "SubnetId": "subnet-00000000000000001",
+                            "VpcId": vpc,
+                            "OwnerId": account,
+                            "AvailabilityZone": f"{region}a",
+                        }
+                    ]
+                },
+            }
+            client.get_paginator.side_effect = lambda operation: Mock(
+                paginate=Mock(return_value=iter([records[operation]]))
+            )
+            self.session = SimpleNamespace(
+                current_session=Mock(client=Mock(return_value=client))
+            )
+            self.identity = SimpleNamespace(account=account)
+            self.region = region
+
+        def generate_regional_clients(self, service):
+            assert service == "ec2"
+            return {self.region: object()}
+
+    providers = {
+        scan.provider_id: ActiveProvider(scan, region)
+        for scan, region in ((manual, "eu-west-2"), (scheduled, "us-east-1"))
+    }
+
+    def scanner(**_):
+        plan = {"ec2": {check}}
+
+        def consume():
+            plan.clear()
+            return iter([])
+
+        return SimpleNamespace(service_checks_to_execute=plan, scan=consume)
+
+    with (
+        patch("tasks.jobs.scan.AwsProvider", ActiveProvider),
+        patch(
+            "tasks.jobs.scan.initialize_prowler_provider",
+            side_effect=lambda provider, _: providers[provider.pk],
+        ),
+        patch("tasks.jobs.scan.ProwlerScan", side_effect=scanner),
+    ):
+        for scan in (manual, scheduled):
+            perform_prowler_scan(
+                str(scan.tenant_id), str(scan.pk), str(scan.provider_id), [check]
+            )
+
+    snapshots = []
+    for scan in (manual, scheduled):
+        provider = providers[scan.provider_id]
+        with rls_transaction(scan.tenant_id):
+            payload = scan.architecture_snapshots.get().payload
+        snapshots.append(payload)
+        assert payload["source"]["accountId"] == provider.identity.account
+        assert payload["source"]["connectionId"] == str(scan.provider_id)
+        assert payload["source"]["regions"] == [provider.region]
+        assert payload["source"]["checks"] == [check]
+        assert len(payload["resources"]) == 2 and len(payload["relationships"]) == 1
+        assert "synthetic-unexported-tag" not in str(payload)
+        assert (
+            provider.session.current_session.client.call_args.kwargs["region_name"]
+            == provider.region
+        )
+    assert {node["id"] for node in snapshots[0]["resources"]}.isdisjoint(
+        node["id"] for node in snapshots[1]["resources"]
+    )
 
 
 def test_cartography_publishes_new_version_for_exact_scan(scans_fixture):
@@ -211,7 +340,9 @@ def test_list_architecture_scans_filters_before_pagination(
     assert authenticated_client.get(path, queries).json()["data"] == []
 
 
-def test_generation_deduplicates_and_cancelled_work_cannot_publish(scans_fixture):
+def test_generation_deduplicates_and_cancelled_work_cannot_publish(
+    authenticated_client, scans_fixture
+):
     scan, _, _ = scans_fixture
     scan.provider.connected = True
     scan.provider.save(update_fields=["connected"])
@@ -220,12 +351,28 @@ def test_generation_deduplicates_and_cancelled_work_cannot_publish(scans_fixture
     resources = [row["id"] for row in package["resources"]]
     routes = [row["id"] for row in package["relationships"]]
     args = (scan.tenant_id, scan.pk, snapshot.pk, resources, routes)
-    first = start_architecture_view(*args)
-    assert start_architecture_view(*args).pk == first.pk
+    actor = authenticated_client.user.pk
+    sorted_edges = {edge["id"]: edge for edge in package["relationships"]}
+    plan = {
+        "title": "Order queues",
+        "direction": "LR",
+        "nodes": ["n1", "n2"],
+        "connections": [
+            {"id": f"e{index + 1}", "caption": "Queue route", "journey": "Delivery"}
+            for index in range(len(routes))
+        ],
+        "primary": [
+            f"e{index + 1}"
+            for index, identity in enumerate(sorted(routes))
+            if sorted_edges[identity]["kind"] in ("request", "event")
+        ],
+    }
+    first = start_architecture_view(*args, author_id=actor)
+    assert start_architecture_view(*args, author_id=actor).pk == first.pk
 
     def cancel_before_return(*_):
         cancel_architecture_view(scan.tenant_id, first.pk)
-        return {"plan": {"title": "Late"}}, ""
+        return {"plan": plan}, ""
 
     with patch(
         "architecture_evidence.generation._request_presentation",
@@ -237,13 +384,13 @@ def test_generation_deduplicates_and_cancelled_work_cannot_publish(scans_fixture
     assert first.state == ArchitectureViewJob.State.CANCELLED
     assert first.result is None
 
-    retried = start_architecture_view(*args, regenerate=True)
+    retried = start_architecture_view(*args, author_id=actor, regenerate=True)
     assert retried.pk != first.pk
     assert retried.snapshot_id == first.snapshot_id
     assert retried.selection_digest == first.selection_digest
     with patch(
         "architecture_evidence.generation._request_presentation",
-        return_value=({"plan": {"title": "Ready"}}, ""),
+        return_value=({"plan": plan}, ""),
     ):
         generate_architecture_view.run(str(scan.tenant_id), str(retried.pk))
     with rls_transaction(scan.tenant_id):
@@ -291,6 +438,78 @@ def test_generate_view_api_binds_selection_to_scan_and_snapshot(
     assert cancelled.json()["data"]["attributes"]["state"] == "cancelled"
 
 
+def test_editable_design_preserves_source_and_rejects_stale_edits(
+    authenticated_client, scans_fixture
+):
+    original, _, _ = scans_fixture
+    original.provider.connected = True
+    original.provider.save(update_fields=["connected"])
+    payload = payload_for(original)
+    snapshot = publish_snapshot(original.tenant_id, original.pk, payload)
+    resources = [node["id"] for node in payload["resources"]]
+    relationships = [edge["id"] for edge in payload["relationships"]]
+    create_url = reverse("scan-architecture-design-create", kwargs={"pk": original.pk})
+    media = "application/vnd.api+json"
+    fields = {
+        "snapshot_id": str(snapshot.pk),
+        "resource_ids": resources,
+        "relationship_ids": relationships,
+        "name": "Orders design",
+        "goal": "Review the queue path",
+    }
+    request = json.dumps(
+        {"data": {"type": "architecture-designs", "attributes": fields}}
+    )
+    created = authenticated_client.post(create_url, request, content_type=media)
+    assert created.status_code == 201, created.json()
+    design = created.json()["data"]
+    assert (
+        authenticated_client.post(create_url, request, content_type=media).json()[
+            "data"
+        ]["id"]
+        == design["id"]
+    )
+    initial = design["attributes"]["current_revision"]
+    changes = {
+        "base_revision": initial["id"],
+        "request": "Review queue responsibility",
+        "changes": [
+            {
+                "operation": "detail",
+                "resourceId": resources[0],
+                "field": "purpose",
+                "value": "Buffer customer orders",
+            },
+            {
+                "operation": "confirm",
+                "resourceId": resources[0],
+                "value": "Orders are sent after acknowledgement.",
+            },
+        ],
+    }
+    revise_url = reverse("architecture-design-revisions", kwargs={"pk": design["id"]})
+    revision_request = json.dumps(
+        {"data": {"type": "architecture-design-revisions", "attributes": changes}}
+    )
+    revised = authenticated_client.post(
+        revise_url, revision_request, content_type=media
+    )
+    assert revised.status_code == 201, revised.json()
+    updated = revised.json()["data"]["attributes"]["payload"]
+    assert updated["graph"]["baseline"]["snapshotDigest"] == snapshot.digest
+    assert updated["graph"]["confirmations"][0]["resourceId"] == resources[0]
+    assert (
+        updated["graph"]["resources"][0]["source"]
+        == initial["payload"]["graph"]["resources"][0]["source"]
+    )
+    assert (
+        authenticated_client.post(
+            revise_url, revision_request, content_type=media
+        ).status_code
+        == 409
+    )
+
+
 def test_architecture_respects_provider_groups_and_tenant_boundaries(
     authenticated_client,
     authenticated_client_for_tenant_factory,
@@ -325,3 +544,132 @@ def test_architecture_respects_provider_groups_and_tenant_boundaries(
     assert scoped_client.get(allowed_path).status_code == 200
     assert scoped_client.get(hidden_path).status_code == 404
     assert different_tenant_client.get(allowed_path).status_code == 404
+
+
+def test_design_chat_pins_profile_and_publishes_only_a_current_authorised_run(
+    authenticated_client, scans_fixture
+):
+    scan, _, _ = scans_fixture
+    scan.provider.connected = True
+    scan.provider.save(update_fields=["connected"])
+    tenant, author = scan.tenant_id, authenticated_client.user.pk
+    evidence = payload_for(scan)
+    snapshot = publish_snapshot(tenant, scan.pk, evidence)
+    with rls_transaction(tenant):
+        profile = ArchitectureProfile.objects.create(
+            tenant_id=tenant,
+            cloud="aws",
+            name="UK production",
+            region="eu-west-2",
+            compute="serverless",
+            principles=["Record workload ownership"],
+            is_default=True,
+        )
+        design = create_design(
+            tenant,
+            scan.pk,
+            author,
+            snapshot_id=snapshot.pk,
+            resource_ids=[node["id"] for node in evidence["resources"]],
+            relationship_ids=[edge["id"] for edge in evidence["relationships"]],
+            name="Orders design",
+            goal="Review processing",
+        )
+        base = design.revisions.get(number=1)
+    finished = {
+        "model": "fixture",
+        "provider": "fixture",
+        "route": "fixture",
+        "contractHash": "fixture",
+        "plannerVersion": "fixture",
+        "plan": {
+            "message": "Added an options note.",
+            "clarification": False,
+            "edits": [
+                {
+                    "operation": "detail",
+                    "resourceId": "n1",
+                    "field": "purpose",
+                    "value": "Buffer orders",
+                },
+            ],
+        },
+    }
+    cancelled = start_design_run(
+        tenant, design.pk, author, base.pk, "Mark the queue purpose", "default"
+    )
+    cancel_design_run(tenant, cancelled.pk)
+    run = start_design_run(
+        tenant, design.pk, author, base.pk, "Mark the queue purpose", "default"
+    )
+    with rls_transaction(tenant):
+        ArchitectureProfile.objects.filter(pk=profile.pk).update(
+            region="eu-west-1", version=2
+        )
+    with patch(
+        "architecture_evidence.design_runs.request_architect",
+        return_value=(finished, ""),
+    ) as request:
+        generate_design_revision.run(str(tenant), str(cancelled.pk))
+        request.assert_not_called()
+        generate_design_revision.run(str(tenant), str(run.pk))
+        assert request.call_args.args[0]["profile"]["region"] == "eu-west-2"
+    with rls_transaction(tenant):
+        run.refresh_from_db()
+        assert run.state == "ready"
+        assert (
+            run.result_revision.payload["graph"]["baseline"]["snapshotDigest"]
+            == snapshot.digest
+        )
+        assert run.result_revision.payload["profile"]["settings"]["version"] == 1
+        assert (
+            run.result_revision.payload["profileReview"]["findings"][0]["status"]
+            == "review-required"
+        )
+        assert design.revisions.count() == 2
+        assert (
+            design.revisions.get(number=1).payload["graph"]["resources"][0]["details"]
+            == {}
+        )
+
+
+def test_observation_api_preserves_snapshot_scope_and_reports_worker_denial(
+    authenticated_client, scans_fixture
+):
+    scan, other, _ = scans_fixture
+    scan.provider.connected = True
+    scan.provider.save(update_fields=["connected"])
+    evidence = payload_for(scan)
+    snapshot = publish_snapshot(scan.tenant_id, scan.pk, evidence)
+    fields = {
+        "snapshot_id": str(snapshot.pk),
+        "resource_ids": [evidence["resources"][0]["id"]],
+        "region": "eu-west-2",
+        "minutes": 15,
+    }
+    response = authenticated_client.post(
+        reverse("scan-architecture-observation-create", kwargs={"pk": scan.pk}),
+        json.dumps(
+            {"data": {"type": "architecture-observations", "attributes": fields}}
+        ),
+        content_type="application/vnd.api+json",
+    )
+    assert response.status_code == 202, response.json()
+    row = response.json()["data"]
+    assert row["attributes"]["snapshot_id"] == str(snapshot.pk)
+    hidden = reverse(
+        "scan-architecture-observation",
+        kwargs={"pk": other.pk, "observation_id": row["id"]},
+    )
+    assert authenticated_client.get(hidden).status_code == 404
+    with (
+        patch("architecture_evidence.observations.may_manage_scan", return_value=False),
+        patch(
+            "architecture_evidence.observations.initialize_prowler_provider"
+        ) as initialize,
+    ):
+        collect_architecture_observation.run(str(scan.tenant_id), row["id"])
+        initialize.assert_not_called()
+    with rls_transaction(scan.tenant_id):
+        saved = ArchitectureObservation.objects.get(pk=row["id"])
+        assert saved.state == "failed" and saved.result == {"status": "unavailable"}
