@@ -8,14 +8,19 @@ on:
         type: boolean
         default: false
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   sdk-checks:
     if: github.repository == 'tommycharade/Ostya-hunter'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
@@ -29,10 +34,16 @@ jobs:
   ui-checks:
     if: github.repository == 'tommycharade/Ostya-hunter'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: ui
     steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
@@ -59,6 +70,10 @@ jobs:
       COMPOSE_PROJECT_NAME: ostya-hunter-ci
       OSTYA_VERSION: ${{ github.sha }}
     steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
       - name: Configure the isolated smoke stack
         shell: bash
         run: |
@@ -84,7 +99,17 @@ jobs:
           scripts/ostya/stack init
           scripts/ostya/stack build
           scripts/ostya/stack up
-          scripts/ostya/smoke
+      - name: Verify architecture API against PostgreSQL
+        shell: bash
+        run: |
+          scripts/ostya/stack exec -T -e DJANGO_SETTINGS_MODULE=config.django.testing api sh -eu <<'OSTYA_TESTS'
+            export POSTGRES_USER="$POSTGRES_ADMIN_USER"
+            export POSTGRES_PASSWORD="$POSTGRES_ADMIN_PASSWORD"
+            unset DJANGO_TOKEN_SIGNING_KEY DJANGO_TOKEN_VERIFYING_KEY
+            uv run --no-sync python -m pytest -q architecture_evidence/tests api/tests/test_architecture_snapshots.py --tb=short
+          OSTYA_TESTS
+      - name: Verify provider onboarding and fixture scan
+        run: scripts/ostya/smoke
       - name: Verify the fixture in the branded UI
         working-directory: ui
         run: pnpm exec playwright test --config=playwright.ostya.config.ts
