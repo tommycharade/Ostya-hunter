@@ -1,6 +1,11 @@
 import { BotMessageSquare } from "lucide-react";
 
 import {
+  listCostComparisons,
+  listCostConnections,
+  readCostComparison,
+} from "@/actions/architecture/cloud-cost";
+import {
   getDesignHistory,
   getEditableDesign,
   listEditableDesigns,
@@ -29,27 +34,33 @@ export default async function LighthouseAgentsPage({
     revision?: string;
     review?: string;
     proposal?: string;
+    cost?: string;
   }>;
 }) {
-  const [session, query, availability, remediation] = await Promise.all([
-    auth(),
-    searchParams,
-    threatAvailability(),
-    getRemediationInput(),
-  ]);
+  const [session, query, availability, remediation, costConnections] =
+    await Promise.all([
+      auth(),
+      searchParams,
+      threatAvailability(),
+      getRemediationInput(),
+      listCostConnections(),
+    ]);
   const { input: remediationInput, sourceIssue: remediationIssue } =
     remediation;
   const preferenceScope =
     session?.tenantId && session.userId
       ? session.tenantId + ":" + session.userId
       : null;
-  const [job, proposal, proposalHistory] = await Promise.all([
-    query.review ? readThreatReview(query.review) : null,
-    query.proposal ? readRemediationJob(query.proposal) : null,
-    remediationInput
-      ? listRemediationJobs(remediationInput.attributes.design_id)
-      : [],
-  ]);
+  const [job, proposal, proposalHistory, costJob, costHistory] =
+    await Promise.all([
+      query.review ? readThreatReview(query.review) : null,
+      query.proposal ? readRemediationJob(query.proposal) : null,
+      remediationInput
+        ? listRemediationJobs(remediationInput.attributes.design_id)
+        : [],
+      query.cost ? readCostComparison(query.cost) : null,
+      costConnections ? listCostComparisons() : [],
+    ]);
   const selected = job?.attributes.design_id ?? query.design ?? "";
   let reviewContext: ThreatReviewContext | undefined;
   if (availability.available || job) {
@@ -101,6 +112,9 @@ export default async function LighthouseAgentsPage({
         remediationIssue={remediationIssue}
         proposal={proposal}
         proposalHistory={proposalHistory}
+        costConnections={costConnections}
+        costJob={costJob}
+        costHistory={costHistory}
       />
     </ContentLayout>
   );

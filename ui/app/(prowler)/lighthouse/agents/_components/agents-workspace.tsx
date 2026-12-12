@@ -41,6 +41,7 @@ import {
   activeAgentDrawer,
   navigateAgentDrawer,
 } from "@/lib/architecture/agent-drawer";
+import type { CostConnection, CostJob } from "@/lib/architecture/cloud-cost";
 import type {
   RemediationInput,
   RemediationJob,
@@ -50,6 +51,7 @@ import { AGENT_DETAILS, AGENT_ID, type AgentId } from "../_lib/agent-routing";
 import { useAgentSettings } from "../_lib/use-agent-settings";
 
 import { AgentComposer } from "./agent-composer";
+import { CloudCostDrawer } from "./cloud-cost-drawer";
 import { RemediationDrawer } from "./remediation-drawer";
 
 const AGENT_ICONS = {
@@ -62,6 +64,7 @@ const AGENT_ICONS = {
 interface PreviewTurn {
   message: LighthouseV2Message;
   recipients: AgentId[];
+  costMention: boolean;
 }
 
 export function AgentsWorkspace({
@@ -73,6 +76,9 @@ export function AgentsWorkspace({
   remediationIssue,
   proposal,
   proposalHistory,
+  costConnections = null,
+  costJob = null,
+  costHistory = [],
 }: {
   preferenceScope: string | null;
   reviewContext?: ThreatReviewContext;
@@ -82,6 +88,9 @@ export function AgentsWorkspace({
   remediationIssue?: string;
   proposal: RemediationJob | null;
   proposalHistory: RemediationJob[];
+  costConnections?: CostConnection[] | null;
+  costJob?: CostJob | null;
+  costHistory?: CostJob[];
 }) {
   const { disabled, setAgentEnabled } = useAgentSettings(preferenceScope);
   const [turns, setTurns] = useState<PreviewTurn[]>([]);
@@ -91,10 +100,17 @@ export function AgentsWorkspace({
     remediationInput || remediationIssue || proposal,
   );
   const remediationEnabled = !disabled.includes(AGENT_ID.REMEDIATION_ENGINEER);
+  const costEnabled = !disabled.includes(AGENT_ID.CLOUD_COST_ANALYST);
   const threatEnabled = !disabled.includes(AGENT_ID.THREAT_MODELLER);
 
   function addPreviewMessage(text: string, recipients: AgentId[]) {
-    if (
+    const costMention =
+      costEnabled &&
+      recipients.includes(AGENT_ID.CLOUD_COST_ANALYST) &&
+      /(?:^|\s)@cloud-cost-analyst(?![a-z0-9_-])/i.test(text);
+    if (costMention) {
+      navigateAgentDrawer(AGENT_DRAWER.COST_ANALYST);
+    } else if (
       remediationEnabled &&
       (remediationInput || remediationIssue) &&
       recipients.includes(AGENT_ID.REMEDIATION_ENGINEER) &&
@@ -116,6 +132,7 @@ export function AgentsWorkspace({
         ...previous,
         {
           recipients,
+          costMention,
           message: {
             id,
             role: LIGHTHOUSE_V2_MESSAGE_ROLE.USER,
@@ -159,7 +176,9 @@ export function AgentsWorkspace({
               ? "Mention an agent to review a design or prepare a patch."
               : canStartReview
                 ? "Mention Threat Modeller to review a saved design."
-                : "Agent replies will appear here once the agents are connected."}
+                : costConnections?.length
+                  ? "Mention Cloud Cost Analyst to compare AWS account costs."
+                  : "Agent replies will appear here once the agents are connected."}
           </CardDescription>
           <CardAction>
             <Badge variant="lighthouse">Preview</Badge>
@@ -189,7 +208,7 @@ export function AgentsWorkspace({
                   description="Message all enabled agents, or type @ to mention a specific agent."
                 />
               ) : (
-                turns.map(({ message, recipients }) => (
+                turns.map(({ message, recipients, costMention }) => (
                   <div
                     key={message.id}
                     className="flex min-w-0 flex-col gap-1.5"
@@ -201,6 +220,29 @@ export function AgentsWorkspace({
                         .join(", ")}
                     </p>
                     <MessageBubble message={message} />
+                    {costMention && (
+                      <div className="border-border-neutral-secondary max-w-sm rounded-lg border p-3">
+                        <p className="text-sm font-medium">
+                          Cloud Cost Analyst
+                        </p>
+                        <p className="text-text-neutral-secondary text-sm">
+                          Choose an AWS billing account and two closed months to
+                          compare.
+                        </p>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="link"
+                          className="px-0"
+                          disabled={!costEnabled}
+                          onClick={() =>
+                            navigateAgentDrawer(AGENT_DRAWER.COST_ANALYST)
+                          }
+                        >
+                          Open cost comparison
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 ))
               )}
@@ -266,6 +308,18 @@ export function AgentsWorkspace({
               );
             })}
           </ul>
+          {(costConnections !== null || costJob) && (
+            <div className="px-4 py-3">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!costEnabled && !costJob}
+                onClick={() => navigateAgentDrawer(AGENT_DRAWER.COST_ANALYST)}
+              >
+                Open Cloud Cost Analyst
+              </Button>
+            </div>
+          )}
           {canOpenRemediation && (
             <div className="px-4 py-3">
               <Button
@@ -308,6 +362,16 @@ export function AgentsWorkspace({
           enabled={remediationEnabled}
         />
       )}
+      <CloudCostDrawer
+        connections={costConnections}
+        initialJob={costJob}
+        history={costHistory}
+        open={drawer === AGENT_DRAWER.COST_ANALYST}
+        enabled={costEnabled}
+        onOpenChange={(open) => {
+          if (!open) navigateAgentDrawer(null);
+        }}
+      />
       {reviewContext && (
         <ThreatReviewDrawer
           key={reviewContext.job?.id ?? reviewContext.revision}

@@ -5,9 +5,20 @@ from uuid import UUID
 from api.base_views import BaseRLSViewSet
 from api.exceptions import ConflictException
 from api.models import AgentJob, ArchitectureDesignRevision
-from api.rbac.permissions import Permissions
+from api.rbac.permissions import HasPermissions, Permissions
 from api.v1.mixins import ProviderVisibilityMixin
 from api.v1.serializers import BaseSerializerV1, RLSSerializer
+from architecture_evidence.cost_explorer import KEY as COST_KEY
+from architecture_evidence.cost_explorer import METRICS as COST_METRICS
+from architecture_evidence.cost_explorer import MODE as COST_MODE
+from architecture_evidence.cost_explorer import CostError, comparison_months
+from architecture_evidence.cost_jobs import (
+    cancel_cost_job,
+    start_cost_job,
+    visible_connections,
+)
+from architecture_evidence.cost_jobs import enabled as cost_enabled
+from architecture_evidence.cost_transport import CostStorage
 from architecture_evidence.remediation_jobs import (
     cancel_remediation_job,
     start_remediation_job,
@@ -36,13 +47,13 @@ from architecture_evidence.threat_jobs import (
 from architecture_evidence.threat_projection import ProjectionError
 from architecture_evidence.threat_storage import ThreatStorage
 from botocore.exceptions import BotoCoreError, ClientError
+from django.db.models import Q
 from django.http import JsonResponse
 from django_filters import rest_framework as filters
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound, ValidationError
-from rest_framework.permissions import SAFE_METHODS
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework_json_api import serializers
 
@@ -54,25 +65,44 @@ class AgentScopeSerializer(serializers.Serializer):
     finding_id = serializers.UUIDField(required=False)
 
 
+class CostScopeSerializer(serializers.Serializer):
+    connection_id = serializers.UUIDField()
+    baseline_month = serializers.CharField(max_length=7)
+    comparison_month = serializers.CharField(max_length=7)
+    metric = serializers.ChoiceField(choices=COST_METRICS)
+
+
 class AgentJobCreateSerializer(BaseSerializerV1):
-    agent_key = serializers.ChoiceField(choices=[AGENT_KEY, REMEDIATION_KEY])
-    mode = serializers.ChoiceField(choices=[MODE, REMEDIATION_MODE])
-    scope = AgentScopeSerializer()
+    agent_key = serializers.ChoiceField(choices=[AGENT_KEY, REMEDIATION_KEY, COST_KEY])
+    mode = serializers.ChoiceField(choices=[MODE, REMEDIATION_MODE, COST_MODE])
+    scope = serializers.DictField()
 
     def validate(self, attrs):
         if set(self.initial_data) - set(self.fields) - {"id", "type"}:
             raise ValidationError("The job request includes unsupported fields.")
-        scope = set(self.initial_data["scope"])
+        scope = attrs["scope"]
+        key = attrs["agent_key"]
+        modes = {
+            AGENT_KEY: MODE,
+            REMEDIATION_KEY: REMEDIATION_MODE,
+            COST_KEY: COST_MODE,
+        }
+        if attrs["mode"] != modes[key]:
+            raise ValidationError("Choose the mode supported by this agent.")
         base = {"design_id", "architecture_version_id"}
-        if attrs["agent_key"] == REMEDIATION_KEY:
-            if attrs["mode"] != REMEDIATION_MODE or scope != base | {"finding_id"}:
-                raise ValidationError(
-                    "Choose the cited finding for this patch proposal."
-                )
-        elif attrs["mode"] != MODE or scope - (base | {"baseline_assessment_id"}):
-            raise ValidationError(
-                "The threat review scope includes unsupported fields."
-            )
+        if key == COST_KEY:
+            required = {"connection_id", "baseline_month", "comparison_month", "metric"}
+        elif key == REMEDIATION_KEY:
+            required = base | {"finding_id"}
+        else:
+            required = base
+        optional = {"baseline_assessment_id"} if key == AGENT_KEY else set()
+        if not required <= scope.keys() <= required | optional:
+            raise ValidationError("The job scope has missing or unsupported fields.")
+        serializer = CostScopeSerializer if key == COST_KEY else AgentScopeSerializer
+        validated = serializer(data=scope)
+        validated.is_valid(raise_exception=True)
+        attrs["scope"] = validated.validated_data
         return attrs
 
     class Meta:
@@ -86,6 +116,7 @@ class AgentJobSerializer(RLSSerializer):
         source="revision.design.source_scan_id", read_only=True
     )
     baseline_id = serializers.UUIDField(read_only=True)
+    cost_connection_id = serializers.UUIDField(read_only=True)
     has_report = serializers.SerializerMethodField()
     phase = serializers.SerializerMethodField()
 
@@ -108,6 +139,7 @@ class AgentJobSerializer(RLSSerializer):
             "source_scan_id",
             "evidence_time",
             "baseline_id",
+            "cost_connection_id",
             "state",
             "inserted_at",
             "updated_at",
@@ -162,19 +194,62 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
     filterset_class = AgentJobsFilter
     ordering = ["-inserted_at"]
     ordering_fields = ["inserted_at"]
-    required_permissions = [Permissions.MANAGE_SCANS]
 
-    def set_required_permissions(self):
-        self.required_permissions = (
-            [] if self.request.method in SAFE_METHODS else [Permissions.MANAGE_SCANS]
-        )
+    def _require_scan_permission(self):
+        self.required_permissions = [Permissions.MANAGE_SCANS]
+        if not HasPermissions().has_permission(self.request, self):
+            raise PermissionDenied()
+
+    def _cost_connections(self):
+        return visible_connections(self.request.tenant_id, self.get_provider_queryset())
 
     def get_queryset(self):
-        return AgentJob.objects.select_related("revision__design").filter(
-            tenant_id=self.request.tenant_id,
-            revision__design__provider__in=self.get_provider_queryset(),
+        providers = self.get_provider_queryset()
+        visibility = Q(
+            revision__design__provider__in=providers,
             revision__design__provider__connected=True,
         )
+        if self.user_role.manage_billing:
+            visibility |= Q(cost_connection__in=self._cost_connections())
+        return AgentJob.objects.select_related("revision__design").filter(
+            visibility, tenant_id=self.request.tenant_id
+        )
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        result = super().finalize_response(request, response, *args, **kwargs)
+        result["Cache-Control"] = "private, no-store"
+        return result
+
+    def _start_cost(self, request, scope, key):
+        if not self.user_role.manage_billing:
+            raise PermissionDenied()
+        if not cost_enabled():
+            raise NotFound("Cloud Cost Analyst is unavailable.")
+        connection = self._cost_connections().filter(pk=scope["connection_id"]).first()
+        if connection is None:
+            raise NotFound("The AWS billing connection is unavailable.")
+        try:
+            periods = comparison_months(
+                scope["baseline_month"], scope["comparison_month"]
+            )
+            job = start_cost_job(
+                request.tenant_id,
+                request.user.pk,
+                connection,
+                key,
+                periods=periods,
+                metric=scope["metric"],
+            )
+        except AgentJobConflict as error:
+            raise ConflictException(str(error)) from None
+        except CostError as error:
+            if error.code == "cost-invalid-period":
+                raise ValidationError(
+                    "Choose two closed billing months in the last year.",
+                    code=error.code,
+                ) from None
+            raise NotFound("The AWS billing connection is unavailable.") from None
+        return Response(self.get_serializer(job).data, status=status.HTTP_202_ACCEPTED)
 
     @extend_schema(
         request=AgentJobCreateSerializer, responses={202: AgentJobSerializer}
@@ -190,6 +265,9 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             ) from None
 
         scope = serializer.validated_data["scope"]
+        if serializer.validated_data["agent_key"] == COST_KEY:
+            return self._start_cost(request, scope, key)
+        self._require_scan_permission()
         revision = (
             ArchitectureDesignRevision.objects.select_related("design")
             .filter(
@@ -232,7 +310,9 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
 
         baseline = None
         if baseline_id := scope.get("baseline_assessment_id"):
-            baseline = self.get_queryset().filter(pk=baseline_id).first()
+            baseline = (
+                self.get_queryset().filter(pk=baseline_id, agent_key=AGENT_KEY).first()
+            )
             if baseline is None:
                 raise NotFound("The comparison assessment is unavailable.")
         try:
@@ -244,6 +324,34 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         except ProjectionError as error:
             raise ValidationError(str(error)) from None
         return Response(self.get_serializer(job).data, status=status.HTTP_202_ACCEPTED)
+
+    @extend_schema(responses={200: dict})
+    @action(detail=False, methods=["get"], url_path="cost-connections")
+    def cost_connections(self, request):
+        if not cost_enabled() or not self.user_role.manage_billing:
+            raise NotFound("Cloud Cost Analyst is unavailable.")
+        connections = (
+            self._cost_connections()
+            .select_related("provider")
+            .order_by("provider__alias", "pk")
+        )
+        return JsonResponse(
+            {
+                "data": [
+                    {
+                        "type": "cost-connections",
+                        "id": str(item.pk),
+                        "attributes": {
+                            "account": item.account,
+                            "label": item.provider.alias or item.account,
+                        },
+                    }
+                    for item in connections
+                ],
+                "meta": {"resource_allocation": "unavailable"},
+            },
+            content_type="application/vnd.api+json",
+        )
 
     @extend_schema(responses={200: dict})
     @action(detail=False, methods=["get"], url_path="remediation-input")
@@ -287,7 +395,10 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
     def cancel(self, request, pk=None):
         job = self.get_object()
         if job.author_id != request.user.pk and not self.user_role.manage_account:
-            raise NotFound("The review is unavailable.")
+            raise NotFound("The agent job is unavailable.")
+        if job.agent_key == COST_KEY:
+            return Response(self.get_serializer(cancel_cost_job(job)).data)
+        self._require_scan_permission()
         if job.agent_key == REMEDIATION_KEY:
             return Response(self.get_serializer(cancel_remediation_job(job)).data)
         return Response(
@@ -304,7 +415,11 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         }:
             raise NotFound("The assessment artifact is unavailable.")
         try:
-            if job.agent_key == REMEDIATION_KEY:
+            if job.agent_key == COST_KEY:
+                if not cost_enabled():
+                    raise NotFound("The cost report is unavailable.")
+                location = CostStorage().report_url(job)
+            elif job.agent_key == REMEDIATION_KEY:
                 config = remediation_settings()
                 if not config:
                     raise NotFound("The proposal artifact is unavailable.")

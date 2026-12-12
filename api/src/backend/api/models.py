@@ -1083,6 +1083,28 @@ class ArchitectureDesignRun(RowLevelSecurityProtectedModel):
         resource_name = "architecture-design-runs"
 
 
+class CostConnection(RowLevelSecurityProtectedModel):
+    """An operator-managed, account-level billing connection."""
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    provider = models.OneToOneField(Provider, on_delete=models.CASCADE)
+    account = models.CharField(max_length=12)
+    role_arn = models.CharField(max_length=512)
+    external_id = models.CharField(max_length=256)
+    billing_view_arn = models.CharField(max_length=512, blank=True)
+    enabled = models.BooleanField(default=False)
+
+    class Meta(RowLevelSecurityProtectedModel.Meta):
+        db_table = "cost_connections"
+        constraints = [
+            RowLevelSecurityConstraint(
+                "tenant_id",
+                name="rls_cost_connections",
+                statements=["SELECT", "INSERT", "UPDATE", "DELETE"],
+            )
+        ]
+
+
 class AgentJob(RowLevelSecurityProtectedModel):
     """An agent assessment plus its durable dispatch record."""
 
@@ -1105,7 +1127,12 @@ class AgentJob(RowLevelSecurityProtectedModel):
     mode = models.CharField(max_length=24)
     state = models.CharField(max_length=20, choices=State.choices, default=State.QUEUED)
     author_id = models.UUIDField()
-    revision = models.ForeignKey(ArchitectureDesignRevision, on_delete=models.CASCADE)
+    revision = models.ForeignKey(
+        ArchitectureDesignRevision, on_delete=models.CASCADE, null=True
+    )
+    cost_connection = models.ForeignKey(
+        CostConnection, on_delete=models.CASCADE, null=True
+    )
     revision_digest = models.CharField(max_length=64)
     snapshot_id = models.UUIDField(null=True)
     snapshot_digest = models.CharField(max_length=64, blank=True)
@@ -1135,19 +1162,40 @@ class AgentJob(RowLevelSecurityProtectedModel):
                 name="rls_agent_jobs",
                 statements=["SELECT", "INSERT", "UPDATE", "DELETE"],
             ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        agent_key="cloud_cost_analyst",
+                        revision__isnull=True,
+                        cost_connection__isnull=False,
+                    )
+                    | (
+                        ~Q(agent_key="cloud_cost_analyst")
+                        & Q(revision__isnull=False, cost_connection__isnull=True)
+                    )
+                ),
+                name="agent_job_scope_matches_agent",
+            ),
             models.UniqueConstraint(
                 fields=["tenant", "author_id", "idempotency_key"],
                 name="agent_job_deduplicate_request",
             ),
             models.UniqueConstraint(
                 fields=["tenant", "agent_key"],
-                condition=Q(state__in=["queued", "dispatching", "running", "cancel_requested"]),
+                condition=Q(
+                    state__in=["queued", "dispatching", "running", "cancel_requested"]
+                ),
                 name="agent_job_one_active_per_agent",
             ),
         ]
         indexes = [
-            models.Index(fields=["tenant", "state", "next_reconcile_at"], name="agent_job_due"),
-            models.Index(fields=["tenant", "revision", "-inserted_at"], name="agent_job_by_revision"),
+            models.Index(
+                fields=["tenant", "state", "next_reconcile_at"], name="agent_job_due"
+            ),
+            models.Index(
+                fields=["tenant", "revision", "-inserted_at"],
+                name="agent_job_by_revision",
+            ),
         ]
 
     class JSONAPIMeta:

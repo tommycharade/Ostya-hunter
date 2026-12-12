@@ -1,6 +1,7 @@
 export const AGENT_DRAWER = {
   THREAT_REVIEW: "review",
   REMEDIATION: "proposal",
+  COST_ANALYST: "cost",
 } as const;
 
 type AgentDrawer = (typeof AGENT_DRAWER)[keyof typeof AGENT_DRAWER];
@@ -11,6 +12,7 @@ export function activeAgentDrawer(
 ) {
   if (query.has(AGENT_DRAWER.THREAT_REVIEW)) return AGENT_DRAWER.THREAT_REVIEW;
   if (query.has(AGENT_DRAWER.REMEDIATION)) return AGENT_DRAWER.REMEDIATION;
+  if (query.has(AGENT_DRAWER.COST_ANALYST)) return AGENT_DRAWER.COST_ANALYST;
   return pinnedReview && query.has("design")
     ? AGENT_DRAWER.THREAT_REVIEW
     : null;
@@ -23,7 +25,7 @@ export function navigateAgentDrawer(
   const url = new URL(window.location.href);
   if (jobId && activeAgentDrawer(url.searchParams, true) !== drawer) return;
 
-  for (const param of ["review", "proposal", "design", "revision"]) {
+  for (const param of [...Object.values(AGENT_DRAWER), "design", "revision"]) {
     if (param !== drawer) url.searchParams.delete(param);
   }
   if (drawer) url.searchParams.set(drawer, jobId ?? "");

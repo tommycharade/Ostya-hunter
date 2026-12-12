@@ -27,6 +27,10 @@ vi.mock(
   }),
 );
 vi.mock("./agent-composer", () => ({ AgentComposer: () => null }));
+vi.mock("./cloud-cost-drawer", () => ({
+  CloudCostDrawer: ({ open }: { open: boolean }) =>
+    open ? <div role="dialog" aria-label="Cloud Cost Analyst" /> : null,
+}));
 vi.mock("./remediation-drawer", () => ({
   RemediationDrawer: ({ open }: { open: boolean }) =>
     open ? <div role="dialog" aria-label="Remediation Engineer" /> : null,
@@ -109,4 +113,36 @@ it("switches from proposal to cited revision and back as the URL changes", () =>
     screen.getByRole("dialog", { name: "Remediation Engineer" }),
   ).toBeVisible();
   expect(screen.queryByRole("dialog", { name: "Threat Modeller" })).toBeNull();
+});
+
+it("opens the cost drawer and suggests a comparison when only billing is connected", () => {
+  // Given an authorised account and a link to the cost drawer.
+  route.params = new URLSearchParams({ cost: "" });
+
+  // When the workspace opens without remediation or threat review inputs.
+  render(
+    <AgentsWorkspace
+      preferenceScope={null}
+      remediationInput={null}
+      proposal={null}
+      proposalHistory={[]}
+      costConnections={[
+        {
+          id: "00000000-0000-4000-8000-000000000002",
+          type: "cost-connections",
+          attributes: { account: "000000000000", label: "Test account" },
+        },
+      ]}
+    />,
+  );
+
+  // Then the prompt and the open drawer agree on the agent.
+  expect(
+    screen.getByText(
+      "Mention Cloud Cost Analyst to compare AWS account costs.",
+    ),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("dialog", { name: "Cloud Cost Analyst" }),
+  ).toBeVisible();
 });
