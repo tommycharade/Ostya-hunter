@@ -6,21 +6,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { LighthouseIcon } from "@/components/icons/Icons";
 import { NavigationButton } from "@/components/shadcn/navigation-button";
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/shadcn/tooltip";
-import { PremiumTag } from "@/components/shared/premium-badge";
-import { PREMIUM_BADGE_TOOLTIP } from "@/lib/cloud-upgrade";
-import {
   isLighthouseChatRoute,
   LIGHTHOUSE_ROUTE,
 } from "@/lib/lighthouse-routes";
-import { useCloudUpgradeStore } from "@/store";
-import {
-  CLOUD_UPGRADE_FEATURE,
-  CLOUD_UPGRADE_SURFACE,
-} from "@/types/cloud-upgrade";
 
 import {
   useAppSidebarMode,
@@ -33,7 +21,6 @@ import {
 } from "./types";
 
 interface AppSidebarModeToggleProps {
-  chatEnabled: boolean;
   onSelect?: AppSidebarSelectionHandler;
 }
 
@@ -50,30 +37,12 @@ const MODES = [
   },
 ] as const;
 
-export function AppSidebarModeToggle({
-  chatEnabled,
-  onSelect,
-}: AppSidebarModeToggleProps) {
+export function AppSidebarModeToggle({ onSelect }: AppSidebarModeToggleProps) {
   const router = useRouter();
   const pathname = usePathname();
   const mode = useHydratedAppSidebarMode();
   const setMode = useAppSidebarMode((state) => state.setMode);
-  const openCloudUpgrade = useCloudUpgradeStore(
-    (state) => state.openCloudUpgrade,
-  );
-
   const selectMode = (nextMode: AppSidebarMode) => {
-    const isChatUpsell = nextMode === APP_SIDEBAR_MODE.CHAT && !chatEnabled;
-
-    if (isChatUpsell) {
-      openCloudUpgrade(
-        CLOUD_UPGRADE_FEATURE.LIGHTHOUSE_AI,
-        onSelect?.() ?? undefined,
-        CLOUD_UPGRADE_SURFACE.SIDEBAR,
-      );
-      return;
-    }
-
     setMode(nextMode);
     onSelect?.();
 
@@ -94,9 +63,7 @@ export function AppSidebarModeToggle({
       {MODES.map((item) => {
         const Icon = item.icon;
         const isActive = item.value === mode;
-        const isCloudUpsell =
-          item.value === APP_SIDEBAR_MODE.CHAT && !chatEnabled;
-        const button = (
+        return (
           <NavigationButton
             key={item.value}
             variant="toggle"
@@ -107,19 +74,7 @@ export function AppSidebarModeToggle({
           >
             <Icon aria-hidden="true" className="size-4 shrink-0" />
             <span>{item.label}</span>
-            {isCloudUpsell && <PremiumTag compact />}
           </NavigationButton>
-        );
-
-        if (!isCloudUpsell) return button;
-
-        return (
-          <Tooltip key={item.value} delayDuration={100}>
-            <TooltipTrigger asChild>{button}</TooltipTrigger>
-            <TooltipContent side="right">
-              Managed Lighthouse AI. {PREMIUM_BADGE_TOOLTIP}
-            </TooltipContent>
-          </Tooltip>
         );
       })}
     </div>

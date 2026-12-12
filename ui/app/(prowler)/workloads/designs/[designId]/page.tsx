@@ -9,6 +9,7 @@ import {
 } from "@/actions/architecture/designs";
 import { getScanArchitectureEvidence } from "@/actions/architecture/evidence";
 import { listArchitectureProfiles } from "@/actions/architecture/profiles";
+import { threatAvailability } from "@/actions/architecture/threat-reviews";
 import { DesignChatForm } from "@/components/architecture/design-chat-form";
 import { EditDesignForm } from "@/components/architecture/edit-design-form";
 import { NativeArchitectCanvas } from "@/components/architecture/native-architect-canvas";
@@ -60,13 +61,14 @@ export default async function EditableArchitecturePage({
 
   const source = design.attributes;
   const { name, goal, graph, messages } = selected.payload;
-  const [profiles, run, snapshot] = await Promise.all([
+  const [profiles, run, snapshot, threat] = await Promise.all([
     listArchitectureProfiles(graph.cloud),
     typeof query.run === "string" ? readDesignRun(design.id, query.run) : null,
     getScanArchitectureEvidence(
       source.source_scan_id,
       source.source_snapshot_id,
     ).catch(() => null),
+    graph.cloud === "aws" ? threatAvailability() : null,
   ]);
   const nodes = graph.resources.map(({ source }) => source);
   const view = evidenceView({
@@ -109,6 +111,15 @@ export default async function EditableArchitecturePage({
               >
                 Open source evidence
               </Link>
+              {threat?.available && (
+                <Button variant="outline" size="sm" asChild>
+                  <Link
+                    href={`/lighthouse/agents?design=${design.id}&revision=${selected.id}`}
+                  >
+                    Review threats
+                  </Link>
+                </Button>
+              )}
               {readOnly && (
                 <Link
                   className="underline"
@@ -142,9 +153,10 @@ export default async function EditableArchitecturePage({
               {graph.resources.map((resource) => (
                 <details
                   key={resource.id}
+                  id={`design-component-${resource.id}`}
                   className="border-border-neutral-secondary rounded-md border px-3 py-2 text-sm"
                 >
-                  <summary className="cursor-pointer break-all font-medium">
+                  <summary className="cursor-pointer font-medium break-all">
                     {resourceLabel(resource.source)}
                   </summary>
                   <p className="mt-2 break-all">
@@ -163,7 +175,7 @@ export default async function EditableArchitecturePage({
                     .map((item, index) => (
                       <div key={index} className="my-2 break-words">
                         <p>Confirmed behaviour · {item.behavior}</p>
-                        <p className="text-text-neutral-secondary break-all text-xs">
+                        <p className="text-text-neutral-secondary text-xs break-all">
                           {item.authorId} · {item.recordedAt}
                         </p>
                       </div>
@@ -180,6 +192,7 @@ export default async function EditableArchitecturePage({
                       ({ caption, primary, evidence: edge }, index) => (
                         <details
                           key={edge.id}
+                          id={`design-connection-${edge.id}`}
                           className="border-border-neutral-secondary rounded-md border px-3 py-2"
                         >
                           <summary className="cursor-pointer break-words">
@@ -201,7 +214,7 @@ export default async function EditableArchitecturePage({
                           {edge.evidence.length > 0 && (
                             <ul
                               aria-label="Source evidence"
-                              className="mt-1 list-disc break-words pl-5"
+                              className="mt-1 list-disc pl-5 break-words"
                             >
                               {edge.evidence.map((id) => (
                                 <li key={id}>
@@ -263,7 +276,7 @@ export default async function EditableArchitecturePage({
                         )}
                         <p>{finding.detail}</p>
                         {finding.resourceId && (
-                          <p className="text-text-neutral-secondary break-all text-xs">
+                          <p className="text-text-neutral-secondary text-xs break-all">
                             {finding.resourceId}
                           </p>
                         )}

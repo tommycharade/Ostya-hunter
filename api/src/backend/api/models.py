@@ -1083,6 +1083,76 @@ class ArchitectureDesignRun(RowLevelSecurityProtectedModel):
         resource_name = "architecture-design-runs"
 
 
+class AgentJob(RowLevelSecurityProtectedModel):
+    """An agent assessment plus its durable dispatch record."""
+
+    class State(models.TextChoices):
+        QUEUED = "queued"
+        DISPATCHING = "dispatching"
+        RUNNING = "running"
+        SUCCEEDED = "succeeded"
+        PARTIAL = "partial"
+        NEEDS_INPUT = "needs_input"
+        FAILED = "failed"
+        TIMED_OUT = "timed_out"
+        CANCEL_REQUESTED = "cancel_requested"
+        CANCELLED = "cancelled"
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    inserted_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    agent_key = models.CharField(max_length=48)
+    mode = models.CharField(max_length=24)
+    state = models.CharField(max_length=20, choices=State.choices, default=State.QUEUED)
+    author_id = models.UUIDField()
+    revision = models.ForeignKey(ArchitectureDesignRevision, on_delete=models.CASCADE)
+    revision_digest = models.CharField(max_length=64)
+    snapshot_id = models.UUIDField(null=True)
+    snapshot_digest = models.CharField(max_length=64, blank=True)
+    evidence_time = models.DateTimeField(null=True)
+    baseline = models.ForeignKey("self", null=True, on_delete=models.SET_NULL)
+    input_digest = models.CharField(max_length=64, blank=True)
+    projection = models.JSONField(default=dict)
+    source_refs = models.JSONField(default=dict)
+    result = models.JSONField(null=True)
+    report_version = models.CharField(max_length=1024, blank=True)
+    report_digest = models.CharField(max_length=64, blank=True)
+    failure_code = models.CharField(max_length=48, blank=True)
+    termination_status = models.CharField(max_length=16, default="not_required")
+    idempotency_key = models.UUIDField()
+    request_digest = models.CharField(max_length=64)
+    attempt_id = models.UUIDField(default=uuid4, editable=False)
+    deadline_at = models.DateTimeField()
+    next_reconcile_at = models.DateTimeField()
+    queue_message_id = models.CharField(max_length=100, blank=True)
+
+    class Meta(RowLevelSecurityProtectedModel.Meta):
+        db_table = "agent_jobs"
+        constraints = [
+            RowLevelSecurityConstraint(
+                "tenant_id",
+                name="rls_agent_jobs",
+                statements=["SELECT", "INSERT", "UPDATE", "DELETE"],
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "author_id", "idempotency_key"],
+                name="agent_job_deduplicate_request",
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "agent_key"],
+                condition=Q(state__in=["queued", "dispatching", "running", "cancel_requested"]),
+                name="agent_job_one_active_per_agent",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["tenant", "state", "next_reconcile_at"], name="agent_job_due"),
+            models.Index(fields=["tenant", "revision", "-inserted_at"], name="agent_job_by_revision"),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "agent-jobs"
+
+
 class AttackPathsScan(RowLevelSecurityProtectedModel):
     class SinkBackendChoices(models.TextChoices):
         NEO4J = "neo4j", "Neo4j"

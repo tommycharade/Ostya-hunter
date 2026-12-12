@@ -143,11 +143,6 @@
       "count": 1
     }
   },
-  "app/(prowler)/lighthouse/_components/chat/message-bubble.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "app/(prowler)/lighthouse/settings/(connect-llm)/layout.tsx": {
     "no-restricted-imports": {
       "count": 1

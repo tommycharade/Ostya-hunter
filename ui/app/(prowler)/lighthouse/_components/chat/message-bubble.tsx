@@ -134,7 +134,7 @@ export function MessageBubble({
             className={cn(
               "max-w-full min-w-0 rounded-[8px] px-4 py-3 text-sm",
               isUser
-                ? "bg-button-primary text-slate-950"
+                ? "bg-button-primary text-button-primary-foreground"
                 : "bg-bg-neutral-tertiary text-text-neutral-primary",
             )}
           >

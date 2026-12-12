@@ -4,10 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useUIStore } from "@/store/ui/store";
-import {
-  CLOUD_UPGRADE_FEATURE,
-  CLOUD_UPGRADE_SURFACE,
-} from "@/types/cloud-upgrade";
 
 import { AppSidebarContent } from "./app-sidebar-content";
 import { useAppSidebarMode } from "./app-sidebar-mode-store";
@@ -76,11 +72,10 @@ describe("AppSidebarContent", () => {
     vi.unstubAllEnvs();
   });
 
-  it("shares the Ostya brand and Launch Scan action", async () => {
+  it("shows the Ostya brand, Launch Scan, and Agents in Local Server", () => {
     // Given
     vi.stubEnv("UI_CLOUD_ENABLED", "false");
     vi.stubEnv("NEXT_PUBLIC_PROWLER_RELEASE_VERSION", "5.8.0");
-    const user = userEvent.setup();
 
     // When
     render(<AppSidebarContent />);
@@ -94,13 +89,10 @@ describe("AppSidebarContent", () => {
     );
     expect(screen.getByText("5.8.0")).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "Chat" }));
-    expect(openCloudUpgradeMock).toHaveBeenCalledWith(
-      CLOUD_UPGRADE_FEATURE.LIGHTHOUSE_AI,
-      undefined,
-      CLOUD_UPGRADE_SURFACE.SIDEBAR,
-    );
-    expect(screen.getAllByText("Premium").length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: "Agents" })).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Chat" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Support" })).toHaveAttribute(
       "href",
       "https://github.com/tommycharade/Ostya-hunter/issues",

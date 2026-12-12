@@ -31,6 +31,24 @@ describe("BreadcrumbNavigation", () => {
     expect(screen.getByTestId("page-icon")).toBeInTheDocument();
   });
 
+  it("renders Agents as a top-level destination", () => {
+    // Given
+    navigationMock.pathname = "/lighthouse/agents";
+
+    // When
+    render(
+      <BreadcrumbNavigation
+        title="Agents"
+        icon={<svg data-testid="agents-icon" />}
+      />,
+    );
+
+    // Then
+    expect(screen.getByRole("heading", { name: "Agents" })).toBeVisible();
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByTestId("agents-icon")).toBeInTheDocument();
+  });
+
   it("shows the bundled section icon only on the first breadcrumb", () => {
     // Given
     navigationMock.pathname = "/scans/config";

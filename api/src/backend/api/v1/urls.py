@@ -1,4 +1,5 @@
 from allauth.socialaccount.providers.saml.views import ACSView, MetadataView, SLSView
+from api.v1.agent_jobs import AgentCatalogueViewSet, AgentJobViewSet
 from api.v1.architecture_designs import (
     ArchitectureDesignViewSet,
     ArchitectureProfileViewSet,
@@ -72,6 +73,8 @@ def _blocked_endpoint(request, *args, **kwargs):
 
 
 router = routers.DefaultRouter(trailing_slash=False)
+router.register(r"agents", AgentCatalogueViewSet, basename="agent-catalogue")
+router.register(r"agent-jobs", AgentJobViewSet, basename="agent-job")
 
 router.register(r"users", UserViewSet, basename="user")
 router.register(r"tenants", TenantViewSet, basename="tenant")

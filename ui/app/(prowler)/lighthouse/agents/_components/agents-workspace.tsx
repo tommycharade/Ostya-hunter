@@ -1,0 +1,263 @@
+"use client";
+
+import {
+  BotMessageSquare,
+  ChartNoAxesCombined,
+  ScanSearch,
+  Shield,
+  Wrench,
+} from "lucide-react";
+import { useState } from "react";
+
+import {
+  Conversation,
+  ConversationContent,
+  ConversationEmptyState,
+  ConversationScrollButton,
+} from "@/app/(prowler)/lighthouse/_components/ai-elements/conversation";
+import { MessageBubble } from "@/app/(prowler)/lighthouse/_components/chat/message-bubble";
+import {
+  LIGHTHOUSE_V2_MESSAGE_ROLE,
+  LIGHTHOUSE_V2_PART_TYPE,
+  type LighthouseV2Message,
+} from "@/app/(prowler)/lighthouse/_types";
+import {
+  ThreatReviewDrawer,
+  type ThreatReviewContext,
+} from "@/components/architecture/threat-review-drawer";
+import { Badge } from "@/components/shadcn/badge/badge";
+import { Button } from "@/components/shadcn/button/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+} from "@/components/shadcn/card/card";
+import { Switch } from "@/components/shadcn/switch/switch";
+
+import { AGENT_DETAILS, AGENT_ID, type AgentId } from "../_lib/agent-routing";
+import { useAgentSettings } from "../_lib/use-agent-settings";
+
+import { AgentComposer } from "./agent-composer";
+
+const AGENT_ICONS = {
+  [AGENT_ID.THREAT_MODELLER]: Shield,
+  [AGENT_ID.REMEDIATION_ENGINEER]: Wrench,
+  [AGENT_ID.CLOUD_COST_ANALYST]: ChartNoAxesCombined,
+  [AGENT_ID.INCIDENT_INVESTIGATOR]: ScanSearch,
+};
+
+interface PreviewTurn {
+  message: LighthouseV2Message;
+  recipients: AgentId[];
+}
+
+export function AgentsWorkspace({
+  preferenceScope,
+  reviewContext,
+  canStartReview,
+  openReview,
+}: {
+  preferenceScope: string | null;
+  reviewContext?: ThreatReviewContext;
+  canStartReview?: boolean;
+  openReview?: boolean;
+}) {
+  const { disabled, setAgentEnabled } = useAgentSettings(preferenceScope);
+  const [turns, setTurns] = useState<PreviewTurn[]>([]);
+  const agents = Object.values(AGENT_ID);
+  const [reviewOpen, setReviewOpen] = useState(Boolean(openReview));
+  const threatEnabled = !disabled.includes(AGENT_ID.THREAT_MODELLER);
+
+  function addPreviewMessage(text: string, recipients: AgentId[]) {
+    if (
+      reviewContext &&
+      canStartReview &&
+      recipients.includes(AGENT_ID.THREAT_MODELLER) &&
+      /(?:^|\s)@threat-modeller(?![a-z0-9_-])/i.test(text)
+    ) {
+      setReviewOpen(true);
+    }
+    const insertedAt = new Date().toISOString();
+    setTurns((previous) => {
+      const id = "preview-turn-" + (previous.length + 1);
+      return [
+        ...previous,
+        {
+          recipients,
+          message: {
+            id,
+            role: LIGHTHOUSE_V2_MESSAGE_ROLE.USER,
+            model: null,
+            tokenUsage: null,
+            insertedAt,
+            parts: [
+              {
+                id: id + "-text",
+                type: LIGHTHOUSE_V2_PART_TYPE.TEXT,
+                content: text,
+                toolCallOutcome: null,
+                insertedAt,
+                updatedAt: null,
+              },
+            ],
+          },
+        },
+      ];
+    });
+  }
+
+  return (
+    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-5">
+      <Card
+        role="region"
+        aria-labelledby="agent-chat-title"
+        variant="base"
+        padding="none"
+        className="h-[min(38rem,calc(100dvh-7rem))] min-h-[27rem] min-w-0 gap-0 overflow-hidden lg:h-[calc(100dvh-8rem)] lg:min-h-[32rem]"
+      >
+        <CardHeader className="border-border-neutral-secondary [container-type:normal] shrink-0 gap-1 border-b px-4 py-4 sm:px-6">
+          <h2
+            id="agent-chat-title"
+            className="text-text-neutral-primary text-base font-semibold"
+          >
+            Agent chat
+          </h2>
+          <CardDescription>
+            {canStartReview
+              ? "Mention Threat Modeller to review a saved design."
+              : "Agent replies will appear here once the agents are connected."}
+          </CardDescription>
+          <CardAction>
+            <Badge variant="lighthouse">Preview</Badge>
+          </CardAction>
+          <Button
+            variant="link"
+            size="link-xs"
+            asChild
+            className="mt-1 w-fit lg:hidden"
+          >
+            <a href="#available-agents">Manage agents</a>
+          </Button>
+        </CardHeader>
+        <CardContent className="flex min-h-0 flex-1">
+          <Conversation aria-label="Agent conversation" initial="instant">
+            <ConversationContent className="mx-auto min-h-full max-w-4xl gap-5 px-4 py-5 sm:px-6">
+              {turns.length === 0 ? (
+                <ConversationEmptyState
+                  className="min-h-full flex-1 p-2 sm:p-5"
+                  icon={
+                    <BotMessageSquare
+                      aria-hidden="true"
+                      className="text-text-lighthouse size-8"
+                    />
+                  }
+                  title="Start a conversation"
+                  description="Message all enabled agents, or type @ to mention a specific agent."
+                />
+              ) : (
+                turns.map(({ message, recipients }) => (
+                  <div
+                    key={message.id}
+                    className="flex min-w-0 flex-col gap-1.5"
+                  >
+                    <p className="text-text-neutral-tertiary self-end pr-8 text-right text-xs">
+                      To{" "}
+                      {recipients
+                        .map((id) => AGENT_DETAILS[id].name)
+                        .join(", ")}
+                    </p>
+                    <MessageBubble message={message} />
+                  </div>
+                ))
+              )}
+            </ConversationContent>
+            <ConversationScrollButton />
+          </Conversation>
+        </CardContent>
+        <AgentComposer disabled={disabled} onSend={addPreviewMessage} />
+      </Card>
+
+      <Card
+        id="available-agents"
+        role="region"
+        aria-labelledby="available-agents-title"
+        tabIndex={-1}
+        variant="base"
+        padding="none"
+        className="scroll-mt-24 gap-0"
+      >
+        <CardHeader className="border-border-neutral-secondary gap-1 border-b px-4 py-4">
+          <h2
+            id="available-agents-title"
+            className="text-text-neutral-primary text-base font-semibold"
+          >
+            Available agents
+          </h2>
+          <CardDescription aria-live="polite">
+            {agents.length - disabled.length} of {agents.length} enabled
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ul className="divide-border-neutral-secondary divide-y">
+            {agents.map((id) => {
+              const Icon = AGENT_ICONS[id];
+              const agent = AGENT_DETAILS[id];
+
+              return (
+                <li key={id} className="flex items-center gap-3 px-4 py-4">
+                  <div className="bg-lighthouse-soft text-text-lighthouse flex size-9 shrink-0 items-center justify-center rounded-lg">
+                    <Icon aria-hidden="true" className="size-4" />
+                  </div>
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <label
+                      htmlFor={id}
+                      className="text-text-neutral-primary cursor-pointer text-sm leading-tight font-medium"
+                    >
+                      {agent.name}
+                    </label>
+                    <p
+                      id={id + "-description"}
+                      className="text-text-neutral-tertiary text-xs leading-snug"
+                    >
+                      {agent.description}
+                    </p>
+                  </div>
+                  <Switch
+                    id={id}
+                    aria-describedby={id + "-description"}
+                    checked={!disabled.includes(id)}
+                    onCheckedChange={(enabled) => setAgentEnabled(id, enabled)}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+          {reviewContext && (canStartReview || reviewContext.job) && (
+            <div className="px-4 pb-4">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!threatEnabled && !reviewContext.job}
+                onClick={() => setReviewOpen(true)}
+              >
+                {reviewContext.job
+                  ? "Open threat review"
+                  : "Review a saved design"}
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+      {reviewContext && (
+        <ThreatReviewDrawer
+          context={reviewContext}
+          open={reviewOpen}
+          onOpenChange={setReviewOpen}
+          canStart={Boolean(canStartReview && threatEnabled)}
+        />
+      )}
+    </div>
+  );
+}
