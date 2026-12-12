@@ -3661,6 +3661,12 @@ current-context: test-context
     ):
         provider = provider_factory(provider_type)
 
+        if (
+            provider_type == Provider.ProviderChoices.AWS
+            and secret_type == ProviderSecret.TypeChoices.ROLE
+        ):
+            secret_data = {**secret_data, "external_id": str(provider.tenant_id)}
+
         data = {
             "data": {
                 "type": "provider-secrets",

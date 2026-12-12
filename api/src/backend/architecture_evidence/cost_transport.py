@@ -8,6 +8,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import boto3
+from architecture_evidence.agent_storage import attempt_credentials
 from architecture_evidence.contract import canonical_bytes
 from architecture_evidence.cost_explorer import CostError
 from botocore.config import Config
@@ -87,7 +88,7 @@ def _controller():
             "OSTYA_COST_CONTROLLER_SESSION_FILE",
         )
     ):
-        return boto3
+        raise CostError("cost-invalid-scope")
     role = controller_arn()
     if not role:
         raise CostError("cost-invalid-scope")
@@ -107,7 +108,7 @@ def _controller():
     )
 
 
-def billing_client(connection):
+def billing_client(connection, *, omit_external_id=False):
     validate_billing_connection(connection)
     view = connection.billing_view_arn
     statements = [
@@ -121,12 +122,14 @@ def billing_client(connection):
                 "Resource": view,
             }
         )
+    if omit_external_id:
+        statements = [{"Effect": "Deny", "Action": "*", "Resource": "*"}]
     credentials = (
         _controller()
         .client("sts", region_name=_REGION, config=_IO)
         .assume_role(
             RoleArn=connection.role_arn,
-            ExternalId=connection.external_id,
+            **({} if omit_external_id else {"ExternalId": connection.external_id}),
             DurationSeconds=900,
             RoleSessionName="ostya-cost-explorer",
             Policy=json.dumps({"Version": "2012-10-17", "Statement": statements}),
@@ -145,16 +148,25 @@ def billing_client(connection):
 class CostStorage:
     def __init__(self):
         self.bucket = os.environ["OSTYA_COST_ARTIFACT_BUCKET"]
-        self.s3 = _controller().client(
+
+    def _client(self, job):
+        role = os.getenv("OSTYA_COST_WRITER_ROLE_ARN")
+        if not role:
+            raise CostError("cost-artifact-unavailable")
+        credentials = attempt_credentials(
+            _controller().client("sts", region_name=_REGION, config=_IO),
+            role,
+            self.bucket,
+            "cost",
+            job,
+        )
+        return boto3.client(
             "s3",
             region_name=_REGION,
-            config=Config(
-                connect_timeout=2,
-                read_timeout=4,
-                retries={"total_max_attempts": 1},
-                signature_version="s3v4",
-                s3={"addressing_style": "virtual"},
-            ),
+            config=_IO,
+            aws_access_key_id=credentials["AccessKeyId"],
+            aws_secret_access_key=credentials["SecretAccessKey"],
+            aws_session_token=credentials["SessionToken"],
         )
 
     def _object(self, job):
@@ -167,7 +179,7 @@ class CostStorage:
         raw = canonical_bytes(report)
         if len(raw) > MAX_REPORT_BYTES:
             raise CostError("cost-query-limit")
-        response = self.s3.put_object(
+        response = self._client(job).put_object(
             **self._object(job),
             IfNoneMatch="*",
             Body=raw,
@@ -178,17 +190,6 @@ class CostStorage:
         if not version or version == "null":
             raise CostError("cost-artifact-unavailable")
         return version
-
-    def report_url(self, job):
-        return self.s3.generate_presigned_url(
-            "get_object",
-            Params={
-                **self._object(job),
-                "VersionId": job.report_version,
-                "ResponseContentDisposition": 'attachment; filename="cost-comparison.json"',
-            },
-            ExpiresIn=60,
-        )
 
 
 def _direction(amount):

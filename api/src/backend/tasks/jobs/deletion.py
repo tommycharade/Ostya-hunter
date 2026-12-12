@@ -5,6 +5,7 @@ from api.db_utils import batch_delete, rls_transaction
 from api.models import (
     AttackPathsScan,
     Finding,
+    Membership,
     Provider,
     ProviderComplianceScore,
     Resource,
@@ -15,6 +16,7 @@ from api.models import (
 from celery.utils.log import get_task_logger
 from django.conf import settings
 from django.db import DatabaseError
+from django.db.models.deletion import Collector
 from tasks.jobs.queries import (
     COMPLIANCE_DELETE_EMPTY_TENANT_SUMMARY_SQL,
     COMPLIANCE_UPSERT_TENANT_SUMMARY_SQL,
@@ -158,6 +160,17 @@ def delete_provider(tenant_id: str, pk: str):
     return deletion_summary
 
 
+class TenantCollector(Collector):
+    """The identity transaction already removed memberships before dispatch."""
+
+    def can_fast_delete(self, objs, from_field=None):
+        # Check for remaining memberships instead of issuing an unconditional
+        # bulk DELETE on a table the evidence connection cannot mutate.
+        if getattr(objs, "model", objs) is Membership:
+            return False
+        return super().can_fast_delete(objs, from_field=from_field)
+
+
 def delete_tenant(pk: str):
     """
     Gracefully deletes an instance of a tenant along with its related data.
@@ -171,10 +184,17 @@ def delete_tenant(pk: str):
     """
     deletion_summary = {}
 
-    for provider in Provider.all_objects.using(MainRouter.admin_db).filter(
-        tenant_id=pk
-    ):
-        summary = delete_provider(pk, provider.id)
+    from architecture_evidence.agent_lifecycle import PendingCleanup, deletion_ready
+
+    if not deletion_ready(pk):
+        raise PendingCleanup
+
+    with rls_transaction(str(pk)):
+        providers = list(
+            Provider.all_objects.filter(tenant_id=pk).values_list("id", flat=True)
+        )
+    for provider_id in providers:
+        summary = delete_provider(pk, provider_id)
         deletion_summary.update(summary)
 
     try:
@@ -184,6 +204,9 @@ def delete_tenant(pk: str):
         logger.error(f"Error dropping Tenant graph database: {gdb_error}")
         raise
 
-    Tenant.objects.using(MainRouter.admin_db).filter(id=pk).delete()
+    with rls_transaction(str(pk)):
+        collector = TenantCollector(using=MainRouter.default_db)
+        collector.collect(Tenant.objects.using(MainRouter.default_db).filter(id=pk))
+        collector.delete()
 
     return deletion_summary

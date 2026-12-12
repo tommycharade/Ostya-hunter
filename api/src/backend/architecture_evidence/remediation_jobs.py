@@ -7,6 +7,7 @@ from datetime import timedelta
 from api.db_router import MainRouter
 from api.db_utils import rls_transaction
 from api.models import AgentJob, ArchitectureDesignRevision, Tenant
+from architecture_evidence import agent_access as access
 from architecture_evidence.contract import content_digest
 from architecture_evidence.remediation_scope import (
     KEY,
@@ -16,13 +17,13 @@ from architecture_evidence.remediation_scope import (
     RemediationScopeError,
     binding_still_authorised,
     digest_bytes,
-    require_current_source,
 )
 from architecture_evidence.remediation_transport import (
     RemediationTransport,
     encode_json,
     settings,
 )
+from architecture_evidence.repository_access import current as check_repository
 from architecture_evidence.threat_jobs import AgentJobConflict
 from botocore.exceptions import BotoCoreError, ClientError
 from celery import shared_task
@@ -59,6 +60,7 @@ def start_remediation_job(tenant, author, revision, key, binding, review):
     query = {"tenant_id": tenant, "author_id": author, "idempotency_key": key}
     now = timezone.now()
     with rls_transaction(tenant):
+        access.admit(tenant, author, KEY, key)
         prior = AgentJob.objects.filter(**query).first()
         if prior is not None:
             if prior.request_digest != request:
@@ -66,7 +68,7 @@ def start_remediation_job(tenant, author, revision, key, binding, review):
             return prior
         try:
             with transaction.atomic():
-                return AgentJob.objects.create(
+                return access.create_admitted_job(
                     **query,
                     agent_key=KEY,
                     mode=MODE,
@@ -82,6 +84,7 @@ def start_remediation_job(tenant, author, revision, key, binding, review):
                     input_digest=content_digest(payload),
                     projection=payload,
                     source_refs={
+                        "binding_id": binding["binding_id"],
                         "review_id": str(review.pk),
                         "finding_id": binding["scope"]["finding_id"],
                     },
@@ -95,7 +98,9 @@ def start_remediation_job(tenant, author, revision, key, binding, review):
 
 def cancel_remediation_job(job):
     with rls_transaction(str(job.tenant_id)):
-        current = AgentJob.objects.select_for_update().get(pk=job.pk, agent_key=KEY)
+        current = AgentJob.objects.select_for_update().get(
+            pk=job.pk, tenant_id=job.tenant_id, agent_key=KEY
+        )
         if current.state == _STATE.QUEUED:
             current.state = _STATE.CANCELLED
             current.termination_status = "confirmed"
@@ -111,13 +116,15 @@ def cancel_remediation_job(job):
 def _update(job, states, *, current=False, **values):
     conditions = {"deadline_at__gt": timezone.now()} if current else {}
     with rls_transaction(str(job.tenant_id)):
-        return AgentJob.objects.filter(
+        match = AgentJob.objects.filter(
             pk=job.pk,
+            tenant_id=job.tenant_id,
             agent_key=KEY,
             attempt_id=job.attempt_id,
             state__in=states,
             **conditions,
-        ).update(updated_at=timezone.now(), **values)
+        )
+        return access.transition(job, match, values)
 
 
 def _identity(job, phase):
@@ -315,7 +322,7 @@ def _finish(job, transport, execution, phase, task):
             next_reconcile_at=timezone.now(),
         )
         return
-    require_current_source(job.projection["scope"], job.projection.get("source_ref"))
+    check_repository(job.tenant_id, job.source_refs["binding_id"])
     raw = encode_json(report)
     report_version = transport.write_once(job, "report.json", raw)
     _update(
@@ -350,9 +357,7 @@ def _advance(job, transport):
         )
         return
     if not execution.get("task_arn"):
-        require_current_source(
-            job.projection["scope"], job.projection.get("source_ref")
-        )
+        check_repository(job.tenant_id, job.source_refs["binding_id"])
         arn = transport.run(job, phase, execution["manifest_url"])
         _update(
             job,
@@ -398,7 +403,7 @@ def reconcile_remediation_job(tenant_id, job_id, config):
             "design__provider"
         ).get(pk=job.revision_id, tenant_id=tenant_id)
     try:
-        _advance(job, RemediationTransport(config))
+        _advance(job, RemediationTransport(config, job))
     except RemediationScopeError as error:
         _update(
             job,

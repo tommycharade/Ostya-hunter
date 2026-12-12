@@ -1555,6 +1555,13 @@ class TenantViewSet(BaseTenantViewset):
         if not membership or membership.role != Membership.RoleChoices.OWNER:
             raise PermissionDenied("Only owners can delete a tenant.")
 
+        from architecture_evidence.agent_lifecycle import deletion_ready
+
+        if not deletion_ready(tenant_id):
+            raise PermissionDenied(
+                "Complete agent offboarding before deleting this organisation."
+            )
+
         with transaction.atomic(using=MainRouter.admin_db):
             # Collect user IDs from this tenant's memberships before deleting them
             tenant_user_ids = set(

@@ -376,7 +376,9 @@ class CustomUserManager(BaseUserManager):
         return user
 
     def get_by_natural_key(self, email):
-        return self.get(email__iexact=email)
+        from api.db_router import MainRouter
+
+        return self.using(MainRouter.admin_db).get(email__iexact=email)
 
 
 def enum_to_choices(enum_class):

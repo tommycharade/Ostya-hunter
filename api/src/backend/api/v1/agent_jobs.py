@@ -4,10 +4,11 @@ from uuid import UUID
 
 from api.base_views import BaseRLSViewSet
 from api.exceptions import ConflictException
-from api.models import AgentJob, ArchitectureDesignRevision
+from api.models import AgentEvent, AgentJob, ArchitectureDesignRevision, Role
 from api.rbac.permissions import HasPermissions, Permissions
 from api.v1.mixins import ProviderVisibilityMixin
 from api.v1.serializers import BaseSerializerV1, RLSSerializer
+from architecture_evidence import agent_access as access
 from architecture_evidence.billing_onboarding import onboard
 from architecture_evidence.cost_explorer import KEY as COST_KEY
 from architecture_evidence.cost_explorer import METRICS as COST_METRICS
@@ -23,7 +24,6 @@ from architecture_evidence.cost_jobs import (
     visible_connections,
 )
 from architecture_evidence.cost_jobs import enabled as cost_enabled
-from architecture_evidence.cost_transport import CostStorage
 from architecture_evidence.remediation_jobs import (
     cancel_remediation_job,
     start_remediation_job,
@@ -39,7 +39,6 @@ from architecture_evidence.remediation_scope import (
     resolve_binding,
     source_binding,
 )
-from architecture_evidence.remediation_transport import RemediationTransport
 from architecture_evidence.remediation_transport import settings as remediation_settings
 from architecture_evidence.threat_jobs import (
     AGENT_KEY,
@@ -50,17 +49,31 @@ from architecture_evidence.threat_jobs import (
     start_threat_job,
 )
 from architecture_evidence.threat_projection import ProjectionError
-from architecture_evidence.threat_storage import ThreatStorage
-from botocore.exceptions import BotoCoreError, ClientError
 from django.db.models import Q
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django_filters import rest_framework as filters
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.exceptions import (
+    NotFound,
+    PermissionDenied,
+    Throttled,
+    ValidationError,
+)
 from rest_framework.response import Response
 from rest_framework_json_api import serializers
+
+
+class AgentPolicyUpdateSerializer(serializers.Serializer):
+    agent_key = serializers.ChoiceField(choices=access.AGENTS)
+    enabled = serializers.BooleanField()
+    monthly_limit = serializers.IntegerField(min_value=0, max_value=access.MAX_LIMIT)
+    read_roles = serializers.ListField(child=serializers.UUIDField(), max_length=200)
+    run_roles = serializers.ListField(child=serializers.UUIDField(), max_length=200)
+    download_roles = serializers.ListField(
+        child=serializers.UUIDField(), max_length=200
+    )
 
 
 class AgentScopeSerializer(serializers.Serializer):
@@ -189,7 +202,9 @@ class AgentCatalogueViewSet(BaseRLSViewSet):
 
     @extend_schema(responses={200: dict})
     def list(self, request):
-        available = enabled_for(request.tenant_id)
+        available = enabled_for(request.tenant_id) and access.grants(
+            request.tenant_id, self.user_role, AGENT_KEY
+        )
         return Response(
             [
                 {
@@ -199,7 +214,10 @@ class AgentCatalogueViewSet(BaseRLSViewSet):
                         "agent_key": AGENT_KEY,
                         "mode": MODE,
                         "available": available,
-                        "can_start": available and self.user_role.manage_scans,
+                        "can_start": available
+                        and access.grants(
+                            request.tenant_id, self.user_role, AGENT_KEY, "run"
+                        ),
                     },
                 }
             ]
@@ -213,6 +231,97 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
     ordering = ["-inserted_at"]
     ordering_fields = ["inserted_at"]
 
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        # Reject stale tokens after membership removal, even if a role cleanup is delayed.
+        access.actor_role(request.tenant_id, request.user.pk)
+
+    def _get_request_db_alias(self, request):
+        # Never serve stale grants from a lagging replica.
+        return "default"
+
+    def handle_exception(self, exc):
+        if isinstance(exc, Throttled) and getattr(self, "admission_key", None):
+            access.record(
+                self.request.tenant_id,
+                self.request.user.pk,
+                self.admission_key,
+                "budget_denied",
+            )
+        return super().handle_exception(exc)
+
+    def _allowed(self, key, action="read"):
+        return access.grants(self.request.tenant_id, self.user_role, key, action)
+
+    @extend_schema(request=AgentPolicyUpdateSerializer, responses={200: dict})
+    @action(detail=False, methods=["get", "post"])
+    def policy(self, request):
+        if not self.user_role.manage_account:
+            raise PermissionDenied()
+        tenant = request.tenant_id
+        if request.method == "POST":
+            serializer = AgentPolicyUpdateSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            if set(request.data) - set(serializer.fields) - {"type"}:
+                raise ValidationError("Unexpected policy field.")
+            attrs = dict(serializer.validated_data)
+            access.configure(tenant, request.user.pk, attrs.pop("agent_key"), attrs)
+        policy = access.policy_for(tenant)
+        return JsonResponse(
+            {
+                "data": {
+                    "type": "agent-policies",
+                    "id": str(tenant),
+                    "attributes": {
+                        "roles": list(
+                            Role.objects.filter(tenant_id=tenant)
+                            .order_by("name")
+                            .values("id", "name", "manage_scans", "manage_billing")
+                        ),
+                        "monthly_ceiling": access.organisation_limit(),
+                        "monthly_used": access.usage(tenant),
+                        "rules": policy.rules if policy else {},
+                        "lifecycle": policy.lifecycle if policy else "active",
+                        "used": {
+                            key: access.usage(tenant, key) for key in access.AGENTS
+                        },
+                    },
+                }
+            },
+            content_type="application/vnd.api+json",
+        )
+
+    @extend_schema(responses={200: dict})
+    @action(detail=False, methods=["get"])
+    def audit(self, request):
+        if not self.user_role.manage_account:
+            raise PermissionDenied()
+        events = AgentEvent.objects.filter(tenant_id=request.tenant_id).order_by(
+            "-inserted_at", "-pk"
+        )
+        page = self.paginate_queryset(events)
+        data = [
+            {
+                "type": "agent-events",
+                "id": str(item.pk),
+                "attributes": {
+                    "actor_id": item.actor_id,
+                    "agent_key": item.agent_key,
+                    "job_id": item.job_id,
+                    "event": item.event,
+                    "units": item.units,
+                    "at": item.inserted_at,
+                },
+            }
+            for item in (page if page is not None else events[:100])
+        ]
+        return JsonResponse({"data": data}, content_type="application/vnd.api+json")
+
+    def retrieve(self, request, *args, **kwargs):
+        job = self.get_object()
+        access.record(request.tenant_id, request.user.pk, job.agent_key, "read", job.pk)
+        return Response(self.get_serializer(job).data)
+
     def _require_scan_permission(self):
         self.required_permissions = [Permissions.MANAGE_SCANS]
         if not HasPermissions().has_permission(self.request, self):
@@ -223,12 +332,25 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
 
     def get_queryset(self):
         providers = self.get_provider_queryset()
-        visibility = Q(
+        tenant = self.request.tenant_id
+        visible_design = Q(
             revision__design__provider__in=providers,
+            revision__tenant_id=tenant,
+            revision__design__tenant_id=tenant,
             revision__design__provider__connected=True,
         )
-        if self.user_role.manage_billing:
-            visibility |= Q(cost_connection__in=self._cost_connections())
+        visibility = Q(pk__in=[])
+        if self._allowed(AGENT_KEY):
+            visibility |= visible_design & Q(agent_key=AGENT_KEY)
+        if self._allowed(REMEDIATION_KEY):
+            bindings = access.visible_sources(tenant, self.user_role)
+            visibility |= visible_design & Q(
+                agent_key=REMEDIATION_KEY, source_refs__binding_id__in=bindings
+            )
+        if self._allowed(COST_KEY):
+            visibility |= Q(
+                agent_key=COST_KEY, cost_connection__in=self._cost_connections()
+            )
         return AgentJob.objects.select_related("revision__design").filter(
             visibility, tenant_id=self.request.tenant_id
         )
@@ -288,6 +410,14 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
                 "Use a UUID Idempotency-Key for the review."
             ) from None
 
+        access.require(
+            request.tenant_id,
+            request.user.pk,
+            self.user_role,
+            serializer.validated_data["agent_key"],
+            "run",
+        )
+        self.admission_key = serializer.validated_data["agent_key"]
         scope = serializer.validated_data["scope"]
         if serializer.validated_data["agent_key"] == COST_KEY:
             return self._start_cost(request, scope, key)
@@ -308,7 +438,9 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
 
         if serializer.validated_data["agent_key"] == REMEDIATION_KEY:
             try:
-                binding = source_binding(request.tenant_id)
+                binding = source_binding(
+                    request.tenant_id, self.user_role, scope["finding_id"]
+                )
                 review = resolve_binding(
                     request.tenant_id,
                     self.get_provider_queryset(),
@@ -361,7 +493,17 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         if set(request.data) - set(serializer.fields) - {"type"}:
             raise ValidationError("Unsupported billing setup fields.")
         inputs = serializer.validated_data
+        if inputs["operation"] != "disable":
+            access.require(
+                request.tenant_id, request.user.pk, self.user_role, COST_KEY, "read"
+            )
         result = onboard(request.tenant_id, self.get_provider_queryset(), **inputs)
+        access.record(
+            request.tenant_id,
+            request.user.pk,
+            COST_KEY,
+            "billing_" + inputs["operation"],
+        )
         return JsonResponse(
             {
                 "data": {
@@ -376,7 +518,7 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
     @extend_schema(responses={200: dict})
     @action(detail=False, methods=["get"], url_path="cost-connections")
     def cost_connections(self, request):
-        if not cost_enabled() or not self.user_role.manage_billing:
+        if not cost_enabled() or not self._allowed(COST_KEY):
             raise NotFound("Cloud Cost Analyst is unavailable.")
         connections = (
             self._cost_connections()
@@ -404,7 +546,14 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
     @extend_schema(responses={200: dict})
     @action(detail=False, methods=["get"], url_path="remediation-input")
     def remediation_input(self, request):
-        binding = source_binding(request.tenant_id)
+        if not self._allowed(REMEDIATION_KEY):
+            raise NotFound()
+        binding = source_binding(
+            request.tenant_id,
+            self.user_role,
+            request.query_params.get("finding_id"),
+            providers=self.get_provider_queryset(),
+        )
         if not binding or not remediation_settings():
             raise NotFound("Remediation Engineer is unavailable.")
         try:
@@ -423,7 +572,7 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
                         "design_id": binding["design_id"],
                         "revision_id": selected["revision_id"],
                         "review_id": binding["review_id"],
-                        "can_start": self.user_role.manage_scans,
+                        "can_start": self._allowed(REMEDIATION_KEY, "run"),
                         "design_name": review.revision.payload["name"],
                         "revision_number": review.revision.number,
                         "check_id": selected["check_id"],
@@ -444,6 +593,12 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         job = self.get_object()
         if job.author_id != request.user.pk and not self.user_role.manage_account:
             raise NotFound("The agent job is unavailable.")
+        access.require(
+            request.tenant_id, request.user.pk, self.user_role, job.agent_key, "run"
+        )
+        access.record(
+            request.tenant_id, request.user.pk, job.agent_key, "cancel", job.pk
+        )
         if job.agent_key == COST_KEY:
             return Response(self.get_serializer(cancel_cost_job(job)).data)
         self._require_scan_permission()
@@ -453,32 +608,26 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             self.get_serializer(cancel_threat_job(request.tenant_id, job.pk)).data
         )
 
-    @extend_schema(responses={303: None})
+    @extend_schema(responses={200: bytes})
     @action(detail=True, methods=["get"], url_path="artifact")
     def artifact(self, request, pk=None):
         job = self.get_object()
-        if not job.report_version or job.state not in {
-            AgentJob.State.PARTIAL,
-            AgentJob.State.SUCCEEDED,
-        }:
-            raise NotFound("The assessment artifact is unavailable.")
-        try:
-            if job.agent_key == COST_KEY:
-                if not cost_enabled():
-                    raise NotFound("The cost report is unavailable.")
-                location = CostStorage().report_url(job)
-            elif job.agent_key == REMEDIATION_KEY:
-                config = remediation_settings()
-                if not config:
-                    raise NotFound("The proposal artifact is unavailable.")
-                location = RemediationTransport(config).get_url(
-                    job, "report.json", job.report_version
-                )
-            else:
-                location = ThreatStorage().report_url(job)
-        except (ClientError, BotoCoreError):
-            raise NotFound("The assessment artifact is unavailable.") from None
-        return Response(
-            status=status.HTTP_303_SEE_OTHER,
-            headers={"Location": location, "Cache-Control": "private, no-store"},
+        access.require(
+            request.tenant_id,
+            request.user.pk,
+            self.user_role,
+            job.agent_key,
+            "download",
+        )
+        body = access.artifact_bytes(job)
+        access.record(
+            request.tenant_id, request.user.pk, job.agent_key, "download", job.pk
+        )
+        return HttpResponse(
+            body,
+            content_type="application/json",
+            headers={
+                "Content-Disposition": f'attachment; filename="agent-{job.pk}.json"',
+                "X-Content-Type-Options": "nosniff",
+            },
         )

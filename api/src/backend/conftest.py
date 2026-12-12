@@ -2645,3 +2645,28 @@ def pytest_unconfigure(config):
     # Stop all patches after the test session ends. This is necessary to avoid admin error when running the
     # 0004_rbac_missing_admin_roles migration
     patch.stopall()
+
+
+@pytest.fixture
+def enabled_agent_policies(
+    set_user_admin_roles_fixture, tenants_fixture, create_test_user
+):
+    """Explicit test onboarding for feature tests. New tenants start with no grants."""
+    from architecture_evidence.agent_access import AGENTS, configure
+
+    for tenant in tenants_fixture[:2]:
+        with rls_transaction(str(tenant.pk)):
+            role = Role.objects.get(tenant_id=tenant.pk, name="admin")
+            for key in AGENTS:
+                configure(
+                    tenant.pk,
+                    create_test_user.pk,
+                    key,
+                    {
+                        "enabled": True,
+                        "monthly_limit": 50,
+                        "read_roles": [role.pk],
+                        "run_roles": [role.pk],
+                        "download_roles": [role.pk],
+                    },
+                )

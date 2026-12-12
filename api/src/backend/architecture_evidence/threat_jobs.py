@@ -13,6 +13,7 @@ from api.models import (
     Finding,
     Tenant,
 )
+from architecture_evidence import agent_access as access
 from architecture_evidence.authorization import may_manage_scan
 from architecture_evidence.contract import content_digest
 from architecture_evidence.threat_projection import (
@@ -92,6 +93,7 @@ def start_threat_job(tenant_id, author, revision, idempotency_key, baseline=None
             "author_id": author,
             "idempotency_key": idempotency_key,
         }
+        access.admit(tenant_id, author, AGENT_KEY, idempotency_key)
         previous = AgentJob.objects.filter(**key).first()
         if previous is not None:
             if previous.request_digest != request_digest:
@@ -145,7 +147,7 @@ def start_threat_job(tenant_id, author, revision, idempotency_key, baseline=None
 
         try:
             with transaction.atomic():
-                return AgentJob.objects.create(
+                return access.create_admitted_job(
                     **key,
                     agent_key=AGENT_KEY,
                     mode=MODE,
@@ -199,19 +201,24 @@ def cancel_threat_job(tenant_id, job_id):
 
 def _update(job, states, *, require_current=False, **changes):
     with rls_transaction(str(job.tenant_id)):
-        return AgentJob.objects.filter(
+        match = AgentJob.objects.filter(
             pk=job.pk,
             tenant_id=job.tenant_id,
             attempt_id=job.attempt_id,
             state__in=states,
             **({"deadline_at__gt": timezone.now()} if require_current else {}),
-        ).update(updated_at=timezone.now(), **changes)
+        )
+        return access.transition(job, match, changes)
 
 
 def _authorised(job):
     with rls_transaction(str(job.tenant_id)):
-        return enabled_for(job.tenant_id) and may_manage_scan(
-            str(job.tenant_id), job.author_id, job.revision.design.provider
+        return (
+            access.worker_allowed(job)
+            and enabled_for(job.tenant_id)
+            and may_manage_scan(
+                str(job.tenant_id), job.author_id, job.revision.design.provider
+            )
         )
 
 
@@ -356,7 +363,7 @@ def reconcile_threat_job(tenant_id, job_id):
                 "design__provider"
             ).get(pk=job.revision_id, tenant_id=tenant_id)
     try:
-        _reconcile_attempt(job, ThreatStorage())
+        _reconcile_attempt(job, ThreatStorage(job))
     except (ProjectionError, ValueError, KeyError):
         _update(
             job,

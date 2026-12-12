@@ -2,6 +2,7 @@ import { UserCog } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { auth } from "@/auth.config";
 import { getRoles } from "@/actions/roles";
 import { RolesFilters } from "@/app/(prowler)/roles/_components/roles-filters";
 import { ColumnsRoles, SkeletonTableRoles } from "@/components/roles/table";
@@ -15,17 +16,27 @@ export default async function Roles({
 }: {
   searchParams: Promise<SearchParamsProps>;
 }) {
-  const resolvedSearchParams = await searchParams;
+  const [resolvedSearchParams, session] = await Promise.all([
+    searchParams,
+    auth(),
+  ]);
   const searchParamsKey = JSON.stringify(resolvedSearchParams || {});
 
   return (
     <ContentLayout title="Roles" icon={<UserCog />}>
       <div className="flex flex-col gap-6">
-        <div className="flex flex-row items-end justify-between">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <RolesFilters />
-          <Button asChild>
-            <Link href="/roles/new">Add Role</Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {session?.user?.permissions?.manage_account && (
+              <Button asChild variant="outline">
+                <Link href="/roles/agents">Agent access</Link>
+              </Button>
+            )}
+            <Button asChild>
+              <Link href="/roles/new">Add Role</Link>
+            </Button>
+          </div>
         </div>
 
         <Suspense key={searchParamsKey} fallback={<SkeletonTableRoles />}>

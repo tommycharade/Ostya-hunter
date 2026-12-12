@@ -161,7 +161,11 @@ class User(AbstractBaseUser):
     objects = CustomUserManager()
 
     def is_member_of_tenant(self, tenant_id):
-        return self.memberships.filter(tenant_id=tenant_id).exists()
+        return (
+            self.memberships.using(MainRouter.admin_db)
+            .filter(tenant_id=tenant_id)
+            .exists()
+        )
 
     def save(self, *args, **kwargs):
         if self.email:
@@ -3584,3 +3588,87 @@ class TenantComplianceSummary(RowLevelSecurityProtectedModel):
                 statements=["SELECT", "INSERT", "UPDATE", "DELETE"],
             ),
         ]
+
+
+class AgentPolicy(RowLevelSecurityProtectedModel):
+    """One locked admission and lifecycle record per organisation."""
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    inserted_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    rules = models.JSONField(default=dict)
+    lifecycle = models.CharField(max_length=16, default="active")
+    frozen_at = models.DateTimeField(null=True)
+
+    class Meta(RowLevelSecurityProtectedModel.Meta):
+        db_table = "agent_policies"
+        constraints = [
+            RowLevelSecurityConstraint(
+                "tenant_id",
+                name="rls_agent_policies",
+                statements=["SELECT", "INSERT", "UPDATE", "DELETE"],
+            ),
+            models.UniqueConstraint(
+                fields=["tenant"], name="one_agent_policy_per_tenant"
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "agent-policies"
+
+
+class AgentEvent(RowLevelSecurityProtectedModel):
+    """Non-sensitive activity record. The application may only append and read."""
+
+    # Only a database cascade on actual organisation deletion can remove the audit trail.
+    tenant = models.ForeignKey(Tenant, on_delete=models.DO_NOTHING, db_constraint=False)
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    inserted_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    actor_id = models.UUIDField(null=True)
+    job_id = models.UUIDField(null=True)
+    agent_key = models.CharField(max_length=48)
+    event = models.CharField(max_length=32)
+    units = models.PositiveIntegerField(default=0)
+
+    class Meta(RowLevelSecurityProtectedModel.Meta):
+        db_table = "agent_events"
+        constraints = [
+            RowLevelSecurityConstraint(
+                "tenant_id", name="rls_agent_events", statements=["SELECT", "INSERT"]
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "agent-events"
+
+
+class AgentSource(RowLevelSecurityProtectedModel):
+    """One versioned repository grant per finding. Tokens are never persisted."""
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    inserted_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    finding_id = models.UUIDField()
+    provider = models.ForeignKey(Provider, on_delete=models.CASCADE)
+    installation_id = models.PositiveBigIntegerField()
+    repository_id = models.PositiveBigIntegerField()
+    binding = models.JSONField()
+    read_roles = models.JSONField()
+    enabled = models.BooleanField(default=True)
+
+    class Meta(RowLevelSecurityProtectedModel.Meta):
+        db_table = "agent_sources"
+        constraints = [
+            RowLevelSecurityConstraint(
+                "tenant_id",
+                name="rls_agent_sources",
+                statements=["SELECT", "INSERT", "UPDATE", "DELETE"],
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "finding_id"], name="one_agent_source_per_finding"
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "agent-sources"

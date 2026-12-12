@@ -17,7 +17,7 @@ from architecture_evidence.threat_jobs import (
 from django.urls import reverse
 from django.utils import timezone
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("enabled_agent_policies")]
 
 
 @pytest.fixture
@@ -143,7 +143,7 @@ def test_reconcile_publishes_only_an_active_attempt(
     tenant, revision = saved_aws_revision
     storage = FakeStorage()
     monkeypatch.setattr(
-        "architecture_evidence.threat_jobs.ThreatStorage", lambda: storage
+        "architecture_evidence.threat_jobs.ThreatStorage", lambda _job: storage
     )
     monkeypatch.setattr(
         "architecture_evidence.threat_jobs.may_manage_scan", lambda *args: True

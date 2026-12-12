@@ -9,6 +9,7 @@ from api.db_router import MainRouter
 from api.db_utils import rls_transaction
 from api.models import AgentJob, CostConnection, Provider, Tenant, User
 from api.rbac.permissions import get_providers, get_role
+from architecture_evidence import agent_access as access
 from architecture_evidence.contract import content_digest
 from architecture_evidence.cost_explorer import KEY, MODE, CostError, compare_costs
 from architecture_evidence.cost_transport import (
@@ -92,6 +93,7 @@ def start_cost_job(
     query = {"tenant_id": tenant, "author_id": author, "idempotency_key": key}
     now = timezone.now()
     with rls_transaction(tenant):
+        access.admit(tenant, author, KEY, key)
         prior = AgentJob.objects.filter(**query).first()
         if prior is not None:
             if prior.request_digest != digest:
@@ -101,7 +103,7 @@ def start_cost_job(
             return prior
         try:
             with transaction.atomic():
-                return AgentJob.objects.create(
+                return access.create_admitted_job(
                     **query,
                     agent_key=KEY,
                     mode=MODE,
@@ -123,7 +125,9 @@ def start_cost_job(
 
 def cancel_cost_job(job):
     with rls_transaction(str(job.tenant_id)):
-        current = AgentJob.objects.select_for_update().get(pk=job.pk, agent_key=KEY)
+        current = AgentJob.objects.select_for_update().get(
+            pk=job.pk, tenant_id=job.tenant_id, agent_key=KEY
+        )
         if current.state in _ACTIVE:
             current.state = _STATE.CANCELLED
             current.save(update_fields=["state", "updated_at"])
@@ -131,6 +135,8 @@ def cancel_cost_job(job):
 
 
 def _authorised_connection(job):
+    if not access.worker_allowed(job):
+        return None
     author = (
         User.objects.using(MainRouter.admin_db)
         .filter(pk=job.author_id, is_active=True)
@@ -166,6 +172,7 @@ def _claim(tenant, job_id):
             AgentJob.objects.select_for_update()
             .filter(
                 pk=job_id,
+                tenant_id=tenant,
                 agent_key=KEY,
                 state__in=_ACTIVE,
                 next_reconcile_at__lte=timezone.now(),
@@ -201,16 +208,13 @@ def _current(job, **changes):
     with rls_transaction(str(job.tenant_id)):
         match = AgentJob.objects.filter(
             pk=job.pk,
+            tenant_id=job.tenant_id,
             agent_key=KEY,
             attempt_id=job.attempt_id,
             state=_STATE.RUNNING,
             deadline_at__gt=timezone.now(),
         )
-        return (
-            match.update(updated_at=timezone.now(), **changes)
-            if changes
-            else match.exists()
-        )
+        return access.transition(job, match, changes) if changes else match.exists()
 
 
 def _error(job, code, *, needs_input=False):
@@ -257,6 +261,9 @@ def reconcile_cost_job(tenant, job_id):
             month_to_date=job.projection.get("period") == "month_to_date",
         )
         if not _current(job):
+            return
+        if _authorised_connection(job) is None:
+            _error(job, "cost-scope-revoked", needs_input=True)
             return
         report["analysis"] = explain_costs(report, job.attempt_id)
         report["fetched_at"] = timezone.now().isoformat()

@@ -4,6 +4,7 @@ import json
 import os
 
 import boto3
+from architecture_evidence.agent_storage import attempt_credentials
 from architecture_evidence.contract import canonical_bytes
 from architecture_evidence.threat_projection import MAX_RESULT_BYTES
 from botocore.config import Config
@@ -22,7 +23,7 @@ def transport_config():
 
 
 class ThreatStorage:
-    def __init__(self):
+    def __init__(self, job):
         self.bucket, self.queue, role = transport_config()
         config = Config(
             connect_timeout=2,
@@ -32,18 +33,15 @@ class ThreatStorage:
             s3={"addressing_style": "virtual"},
         )
         session = boto3.Session(region_name=REGION)
-        if role:
-            assumed = session.client("sts", config=config).assume_role(
-                RoleArn=role,
-                RoleSessionName="ostya-threat-controller",
-                DurationSeconds=900,
-            )["Credentials"]
-            session = boto3.Session(
-                region_name=REGION,
-                aws_access_key_id=assumed["AccessKeyId"],
-                aws_secret_access_key=assumed["SecretAccessKey"],
-                aws_session_token=assumed["SessionToken"],
-            )
+        assumed = attempt_credentials(
+            session.client("sts", config=config), role, self.bucket, "jobs", job
+        )
+        session = boto3.Session(
+            region_name=REGION,
+            aws_access_key_id=assumed["AccessKeyId"],
+            aws_secret_access_key=assumed["SecretAccessKey"],
+            aws_session_token=assumed["SessionToken"],
+        )
         self.s3 = session.client("s3", config=config)
         self.sqs = session.client("sqs", config=config)
 
@@ -69,6 +67,13 @@ class ThreatStorage:
 
     def read(self, job, name, version=None):
         key = f"{self.prefix(job)}/{name}.json"
+        if version is None and not any(
+            item["Key"] == key
+            for item in self.s3.list_objects_v2(
+                Bucket=self.bucket, Prefix=key, MaxKeys=1
+            ).get("Contents", [])
+        ):
+            return None
         try:
             response = self.s3.get_object(
                 Bucket=self.bucket,
@@ -121,6 +126,3 @@ class ThreatStorage:
                 }
             ).decode(),
         )["MessageId"]
-
-    def report_url(self, job):
-        return self._grant(job, "report", version=job.report_version, ttl=60)

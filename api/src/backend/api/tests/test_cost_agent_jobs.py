@@ -10,7 +10,7 @@ from botocore.exceptions import ClientError
 from django.urls import reverse
 from django.utils import timezone
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("enabled_agent_policies")]
 
 
 @pytest.fixture

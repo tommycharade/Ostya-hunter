@@ -7,6 +7,7 @@ from contextlib import closing
 from dataclasses import dataclass
 
 import boto3
+from architecture_evidence.agent_storage import attempt_credentials
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
@@ -60,18 +61,18 @@ def task_token(job, phase):
 
 
 class RemediationTransport:
-    def __init__(self, config):
+    def __init__(self, config, job):
         self.config = config
         controls = Config(
             connect_timeout=4, read_timeout=8, retries={"max_attempts": 1}
         )
-        credentials = boto3.client(
-            "sts", region_name=config.region, config=controls
-        ).assume_role(
-            RoleArn=config.role,
-            RoleSessionName="ostya-remediation-controller",
-            DurationSeconds=900,
-        )["Credentials"]
+        credentials = attempt_credentials(
+            boto3.client("sts", region_name=config.region, config=controls),
+            config.role,
+            config.bucket,
+            "remediation",
+            job,
+        )
         session = boto3.Session(
             aws_access_key_id=credentials["AccessKeyId"],
             aws_secret_access_key=credentials["SecretAccessKey"],

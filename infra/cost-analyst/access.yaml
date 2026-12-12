@@ -1,5 +1,8 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: Ostya Cloud Cost Analyst controller and private reports (London)
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
 Parameters:
   ApplicationRoleArn:
     Type: String
@@ -48,6 +51,10 @@ Resources:
                 aws:SecureTransport: 'false'
   Controller:
     Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Broker customer billing sessions and issue scoped report sessions.
+        must: Do not grant direct access to stored reports.
     Properties:
       Path: /ostya-hunter/
       AssumeRolePolicyDocument:
@@ -69,14 +76,49 @@ Resources:
                 Action: sts:AssumeRole
                 Resource: 'arn:aws:iam::*:role/ostya-hunter/billing/OstyaBilling-*'
                 Condition:
-                  StringLike:
+                  StringLikeIfExists:
                     sts:ExternalId: 'ostya-cost-*'
+  ReportWriter:
+    Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Write one versioned report under the job-specific session policy.
+        must: Do not grant read, list or delete.
+    Properties:
+      Path: /ostya-hunter/
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !GetAtt Controller.Arn
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: AppendReport
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
               - Effect: Allow
-                Action:
-                  - s3:PutObject
-                  - s3:GetObjectVersion
-                Resource: !Sub '${Reports.Arn}/cost/*'
+                Action: s3:PutObject
+                Resource: !Sub '${Reports.Arn}/cost/*/report.json'
+  IssueReportSession:
+    Type: AWS::IAM::Policy
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Keep billing trust separate from storage permissions.
+        must: Restrict the target to this stack's writer role.
+    Properties:
+      PolicyName: IssueReportSession
+      Roles: [!Ref Controller]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: sts:AssumeRole
+            Resource: !GetAtt ReportWriter.Arn
 Outputs:
+  WriterRoleArn:
+    Value: !GetAtt ReportWriter.Arn
   ControllerRoleArn:
     Value: !GetAtt Controller.Arn
   ReportBucket:

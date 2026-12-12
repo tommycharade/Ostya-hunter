@@ -58,13 +58,14 @@ def _probe(connection):
     wrong = copy(connection)
     wrong.external_id = _external_id()
     try:
-        try:
-            billing_client(wrong)
-        except ClientError as error:
-            if error.response["Error"]["Code"] != "AccessDenied":
-                raise
-        else:
-            return "unsafe-trust"
+        for opts in ({}, {"omit_external_id": True}):
+            try:
+                billing_client(wrong, **opts)
+            except ClientError as error:
+                if error.response["Error"]["Code"] != "AccessDenied":
+                    raise
+            else:
+                return "unsafe-trust"
         verify_cost_access(billing_client(connection), connection.account)
     except ClientError as error:
         if error.response["Error"]["Code"] in {

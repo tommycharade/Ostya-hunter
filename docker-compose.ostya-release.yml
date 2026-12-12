@@ -1,5 +1,8 @@
 # Release images are identified by their registry manifest digests.
 services:
+  migrate:
+    image: ${OSTYA_RELEASE_API_IMAGE:?Load the Ostya release image manifest}
+    pull_policy: missing
   api:
     image: ${OSTYA_RELEASE_API_IMAGE:?Load the Ostya release image manifest}
     build: !reset null

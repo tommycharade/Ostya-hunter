@@ -58,6 +58,10 @@ export async function startThreatReview(input: z.infer<typeof idempotency>) {
       },
       key,
     );
+    if (response.status === 429)
+      return {
+        error: "Your organisation has reached this agent’s monthly run limit.",
+      } as const;
     if (response.status === 409) {
       return {
         error: "A review is already active. Open it from review history.",

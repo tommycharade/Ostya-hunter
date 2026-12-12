@@ -8,7 +8,7 @@ from api.models import CostConnection
 from botocore.exceptions import ClientError
 from django.urls import reverse
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("enabled_agent_policies")]
 
 
 @pytest.fixture
@@ -114,9 +114,9 @@ def test_verification_revoke_and_stale_setup(
 
     assert attributes(verify())["error"] == "unsafe-trust"
     client.return_value.get_cost_and_usage.assert_not_called()
-    client.side_effect = [denied(), denied()]
+    client.side_effect = [denied(), denied(), denied()]
     assert attributes(verify())["error"] == "access-denied"
-    client.side_effect = [denied(), client.return_value]
+    client.side_effect = [denied(), denied(), client.return_value]
     assert attributes(verify())["state"] == "enabled"
     assert client.return_value.get_cost_and_usage.call_args.kwargs["Filter"][
         "Dimensions"

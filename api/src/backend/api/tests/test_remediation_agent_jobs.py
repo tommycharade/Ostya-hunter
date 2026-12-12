@@ -1,4 +1,3 @@
-import subprocess
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -95,19 +94,38 @@ def test_completion_is_bound_to_the_task_definition_and_image():
     )
 
 
-def test_registered_branch_must_still_point_at_the_approved_commit(
-    monkeypatch, tmp_path
-):
+def test_registered_branch_must_still_point_at_the_approved_commit(monkeypatch):
+    from architecture_evidence import repository_access
+
     approved = "a" * 40
     ref = "refs/heads/main"
     head = Mock(return_value=approved)
 
-    def ls_remote(command, **_kwargs):
-        assert command[-1] == ref
-        return subprocess.CompletedProcess(command, 0, f"{head()}\t{ref}\n", "")
+    def github(path, token, payload=None):
+        if path == "/app/installations/11/access_tokens":
+            assert payload == {
+                "repository_ids": [22],
+                "permissions": {"contents": "read"},
+            }
+            return {
+                "repositories": [{"id": 22, "full_name": "ostya-lab/orders"}],
+                "permissions": {"contents": "read"},
+                "token": "fixture",
+            }
+        assert path == "/repos/ostya-lab/orders/git/ref/heads/main"
+        assert token == "fixture"
+        return {"object": {"sha": head()}}
 
-    monkeypatch.setenv("OSTYA_REMEDIATION_GIT_DIRECTORY", str(tmp_path))
-    monkeypatch.setattr(subprocess, "run", ls_remote)
+    def current(tenant, binding_id):
+        assert tenant == binding_id == FIXTURE_ID
+        source = SimpleNamespace(
+            installation_id=11, repository_id=22, binding=approved_source
+        )
+        repository_access.snapshot(source, head_only=True)
+
+    monkeypatch.setattr(repository_access, "app_jwt", lambda: "app")
+    monkeypatch.setattr(repository_access, "github", github)
+    monkeypatch.setattr(repository_access, "current", current)
     review = SimpleNamespace(
         revision=SimpleNamespace(
             design_id=FIXTURE_ID,
@@ -128,6 +146,7 @@ def test_registered_branch_must_still_point_at_the_approved_commit(
         "design_id": FIXTURE_ID,
         "review_id": FIXTURE_ID,
         "source_ref": ref,
+        "binding_id": FIXTURE_ID,
         "scope": {
             "revision_id": FIXTURE_ID,
             "snapshot_id": FIXTURE_ID,
@@ -136,10 +155,13 @@ def test_registered_branch_must_still_point_at_the_approved_commit(
             "resource_arn": "arn:aws:s3:::fixture-orders",
             "check_id": "s3_bucket_public_access",
             "repository": "ostya-lab/orders",
+            "template_path": "template.json",
             "base_commit": approved,
         },
     }
 
+    with pytest.raises(RemediationScopeError, match="mapping is unavailable"):
+        resolve_binding(FIXTURE_ID, object(), {**approved_source, "binding_id": None})
     assert resolve_binding(FIXTURE_ID, object(), approved_source) is review
     head.return_value = "b" * 40
     with pytest.raises(RemediationScopeError, match="branch has moved") as refused:

@@ -44,6 +44,11 @@ export const CreateTenantForm = ({
             title: "Organization created",
             description: "Switching to the new organization.",
           });
+          if (typeof BroadcastChannel === "function") {
+            const channel = new BroadcastChannel("ostya-workspace-changed");
+            channel.postMessage("changed");
+            channel.close();
+          }
           reloadPage();
         } else {
           // Create succeeded but switch failed — org exists, user can switch manually

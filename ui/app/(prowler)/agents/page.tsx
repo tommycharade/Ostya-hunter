@@ -24,6 +24,7 @@ import { auth } from "@/auth.config";
 import type { ThreatReviewContext } from "@/components/architecture/threat-review-drawer";
 import { ContentLayout } from "@/components/shadcn/content-layout";
 
+import { OrganisationBoundary } from "./_components/organisation-boundary";
 import { AgentsWorkspace } from "./_components/agents-workspace";
 
 export default async function LighthouseAgentsPage({
@@ -34,6 +35,7 @@ export default async function LighthouseAgentsPage({
     revision?: string;
     review?: string;
     proposal?: string;
+    finding?: string;
     cost?: string;
   }>;
 }) {
@@ -42,7 +44,7 @@ export default async function LighthouseAgentsPage({
       auth(),
       searchParams,
       threatAvailability(),
-      getRemediationInput(),
+      searchParams.then(({ finding }) => getRemediationInput(finding)),
       listCostConnections(),
     ]);
   const costConnections = billing === "expired" ? null : billing;
@@ -104,22 +106,24 @@ export default async function LighthouseAgentsPage({
       title="Agents"
       icon={<BotMessageSquare size={24} aria-hidden="true" />}
     >
-      <AgentsWorkspace
-        key={preferenceScope}
-        preferenceScope={preferenceScope}
-        reviewContext={reviewContext}
-        canStartReview={availability.canStart}
-        openReview={Boolean(job || reviewContext?.revision)}
-        remediationInput={remediationInput}
-        remediationIssue={remediationIssue}
-        proposal={proposal}
-        proposalHistory={proposalHistory}
-        costConnections={costConnections}
-        billingSessionExpired={billing === "expired"}
-        costJob={linkedCost}
-        costLinkUnavailable={Boolean(query.cost && !linkedCost)}
-        costHistory={costHistory ?? []}
-      />
+      <OrganisationBoundary scope={preferenceScope}>
+        <AgentsWorkspace
+          key={preferenceScope}
+          preferenceScope={preferenceScope}
+          reviewContext={reviewContext}
+          canStartReview={availability.canStart}
+          openReview={Boolean(job || reviewContext?.revision)}
+          remediationInput={remediationInput}
+          remediationIssue={remediationIssue}
+          proposal={proposal}
+          proposalHistory={proposalHistory}
+          costConnections={costConnections}
+          billingSessionExpired={billing === "expired"}
+          costJob={linkedCost}
+          costLinkUnavailable={Boolean(query.cost && !linkedCost)}
+          costHistory={costHistory ?? []}
+        />
+      </OrganisationBoundary>
     </ContentLayout>
   );
 }

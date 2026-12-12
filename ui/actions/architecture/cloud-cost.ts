@@ -90,6 +90,10 @@ export async function createCostComparison(
       return {
         error: "Your session expired. Sign in again to check AWS costs.",
       } as const;
+    if (response.status === 429)
+      return {
+        error: "Your organisation has reached this agent’s monthly run limit.",
+      } as const;
     if (response.status === 409) {
       return {
         error: "A cost comparison is already running in this workspace.",

@@ -30,9 +30,14 @@ function sourceIssue(payload: unknown) {
     : undefined;
 }
 
-export async function getRemediationInput() {
+export async function getRemediationInput(finding?: string) {
   try {
-    const response = await requestAgent("agent-jobs/remediation-input");
+    if (finding !== undefined && !reviewId.safeParse(finding).success)
+      return { input: null };
+    const response = await requestAgent(
+      "agent-jobs/remediation-input" +
+        (finding ? "?finding_id=" + finding : ""),
+    );
     const payload = await response.json();
     if (!response.ok) return { input: null, sourceIssue: sourceIssue(payload) };
     const item = remediationInput.safeParse(payload.data);
@@ -67,6 +72,10 @@ export async function submitRemediation(input: z.infer<typeof submission>) {
       },
       key,
     );
+    if (response.status === 429)
+      return {
+        error: "Your organisation has reached this agent’s monthly run limit.",
+      } as const;
     if (response.status === 409) {
       return {
         error: "A patch proposal is already active. Reopen it from history.",

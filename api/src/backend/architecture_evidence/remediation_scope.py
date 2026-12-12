@@ -1,11 +1,8 @@
-"""Resolve the authorised synthetic source binding before scheduling a patch."""
+"""Resolve the authorised customer source binding before scheduling a patch."""
 
 import hashlib
-import json
 import os
 import re
-import subprocess
-from pathlib import Path
 from uuid import UUID
 
 from api.db_utils import rls_transaction
@@ -33,129 +30,44 @@ def digest_bytes(value):
     return hashlib.sha256(value).hexdigest()
 
 
-def require_current_source(scope, ref):
-    """Read the registered branch from its source of truth without fetching code."""
-    repository = scope["repository"]
-    approved = scope["base_commit"]
-    unavailable = "The registered Git branch could not be verified."
-    if (
-        not all(isinstance(value, str) for value in (ref, repository, approved))
-        or not _REF.fullmatch(ref)
-        or not _REPOSITORY.fullmatch(repository)
-        or any(part in {".", ".."} for part in repository.split("/"))
-        or not _COMMIT.fullmatch(approved)
+def source_binding(tenant_id, role, finding_id=None, *, providers=None):
+    from api.models import AgentSource
+    from architecture_evidence import agent_access as access
+
+    if os.environ.get("OSTYA_REMEDIATION_ENABLED") != "true":
+        return None
+    if not access.grants(tenant_id, role, KEY) or not access.grants(
+        tenant_id, role, access.THREAT
     ):
-        raise RemediationScopeError(unavailable)
-
-    directory = os.getenv("OSTYA_REMEDIATION_GIT_DIRECTORY")
-    if directory:
-        # Only the operator can register an authoritative local pilot repository.
-        if not Path(directory).is_absolute():
-            raise RemediationScopeError(unavailable)
-        protocol, remote = "file", directory
-    else:
-        protocol, remote = "https", f"https://github.com/{repository}.git"
-    try:
-        result = subprocess.run(
-            [
-                "git",
-                "-c",
-                "protocol.allow=never",
-                "-c",
-                f"protocol.{protocol}.allow=always",
-                "-c",
-                "http.followRedirects=false",
-                "ls-remote",
-                "--exit-code",
-                "--refs",
-                "--",
-                remote,
-                ref,
-            ],
-            cwd="/",
-            env={
-                "PATH": "/usr/bin:/bin",
-                "GIT_CONFIG_NOSYSTEM": "1",
-                "GIT_CONFIG_GLOBAL": os.devnull,
-                "GIT_TERMINAL_PROMPT": "0",
-            },
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            encoding="utf-8",
-            errors="replace",
-            timeout=5,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        raise RemediationScopeError(unavailable) from None
-    head, _, returned_ref = result.stdout.rstrip("\n").partition("\t")
-    if result.returncode or returned_ref != ref or not _COMMIT.fullmatch(head):
-        raise RemediationScopeError(unavailable)
-    if head != approved:
-        raise RemediationScopeError(
-            "The registered Git branch has moved. Approve a new source snapshot.",
-            code=STALE_SOURCE_COMMIT,
-        )
-
-
-def source_binding(tenant_id):
-    path = os.environ.get("OSTYA_REMEDIATION_SCOPE_FILE")
-    if os.environ.get("OSTYA_REMEDIATION_ENABLED") != "true" or not path:
         return None
-    try:
-        with Path(path).open("rb") as handle:
-            raw = handle.read(2 * _MAX_SOURCE + 1)
-        if len(raw) > 2 * _MAX_SOURCE:
+    query = AgentSource.objects.filter(
+        tenant_id=tenant_id,
+        provider__tenant_id=tenant_id,
+        provider__connected=True,
+        enabled=True,
+        read_roles__contains=[str(role.pk)],
+    )
+    if providers is not None:
+        query = query.filter(provider__in=providers)
+    if finding_id is not None:
+        try:
+            query = query.filter(finding_id=UUID(str(finding_id)))
+        except ValueError:
             return None
-        data = json.loads(raw)
-        if not isinstance(data, dict) or set(data) != {
-            "tenant_id",
-            "review_id",
-            "design_id",
-            "scope",
-            "source",
-            "source_ref",
-        }:
-            return None
-        if str(tenant_id) != data["tenant_id"]:
-            return None
-        source = data["source"].encode("utf-8")
-        scope = data["scope"]
-        for value in (
-            data["tenant_id"],
-            data["review_id"],
-            data["design_id"],
-            scope["revision_id"],
-            scope["snapshot_id"],
-            scope["finding_id"],
-        ):
-            UUID(value)
-        if (
-            not {
-                "finding_state",
-                "check_id",
-                "resource_arn",
-                "template_path",
-                "repository",
-                "base_commit",
-                "logical_id",
-            }
-            <= scope.keys()
-        ):
-            return None
-        if (
-            not _REF.fullmatch(data["source_ref"])
-            or scope["source_sha256"] != digest_bytes(source)
-            or len(source) > _MAX_SOURCE
-            or scope["access_intent"] != "private"
-        ):
-            return None
-        return data
-    except (ValueError, TypeError, OSError, KeyError, AttributeError):
+    selected = list(query.order_by("-inserted_at")[:2])
+    if len(selected) != 1:
         return None
+    row = selected[0]
+    return {
+        **row.binding,
+        "binding_id": str(row.pk),
+        "provider_id": str(row.provider_id),
+    }
 
 
-def resolve_binding(tenant_id, providers, binding, *, revision=None, finding_id=None):
+def resolve_binding(
+    tenant_id, providers, binding, *, revision=None, finding_id=None, check_head=True
+):
     if binding is None:
         raise RemediationScopeError("This finding is unavailable for a patch proposal.")
     scope = binding["scope"]
@@ -175,6 +87,10 @@ def resolve_binding(tenant_id, providers, binding, *, revision=None, finding_id=
     )
     if (
         review is None
+        or (
+            binding.get("provider_id")
+            and str(review.revision.design.provider_id) != binding["provider_id"]
+        )
         or (revision and review.revision_id != revision.pk)
         or (finding_id and str(finding_id) != scope["finding_id"])
         or str(review.revision.design_id) != binding["design_id"]
@@ -201,22 +117,36 @@ def resolve_binding(tenant_id, providers, binding, *, revision=None, finding_id=
         raise RemediationScopeError(
             "The pinned finding no longer matches the source binding."
         )
-    require_current_source(scope, binding["source_ref"])
+    if check_head:
+        from architecture_evidence.repository_access import current
+
+        if not binding.get("binding_id"):
+            raise RemediationScopeError("The saved source mapping is unavailable.")
+        current(tenant_id, binding["binding_id"])
     return review
 
 
 def binding_still_authorised(job):
+    from architecture_evidence import agent_access as access
     from architecture_evidence.authorization import may_manage_scan
+    from rest_framework.exceptions import PermissionDenied
 
-    binding = source_binding(job.tenant_id)
-    if (
-        binding is None
-        or binding["scope"] != job.projection.get("scope")
-        or binding["review_id"] != job.source_refs.get("review_id")
-        or binding["source_ref"] != job.projection.get("source_ref")
-    ):
+    if not access.worker_allowed(job):
         return False
     with rls_transaction(str(job.tenant_id)):
-        return may_manage_scan(
-            str(job.tenant_id), job.author_id, job.revision.design.provider
+        try:
+            role = access.actor_role(job.tenant_id, job.author_id)
+        except PermissionDenied:
+            return False
+        binding = source_binding(job.tenant_id, role, job.source_refs.get("finding_id"))
+        return bool(
+            binding
+            and binding["binding_id"] == job.source_refs.get("binding_id")
+            and binding["scope"] == job.projection.get("scope")
+            and binding["review_id"] == job.source_refs.get("review_id")
+            and binding["source_ref"] == job.projection.get("source_ref")
+            and binding["provider_id"] == str(job.revision.design.provider_id)
+            and may_manage_scan(
+                str(job.tenant_id), job.author_id, job.revision.design.provider
+            )
         )
