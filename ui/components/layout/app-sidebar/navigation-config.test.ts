@@ -57,6 +57,7 @@ describe("getNavigationConfig", () => {
     expect(sections[1]?.items.map((item) => item.label)).toEqual([
       "Compliance",
       "Findings",
+      "Data Discovery",
       "Attack Paths",
       "Scans",
       "Resources",
