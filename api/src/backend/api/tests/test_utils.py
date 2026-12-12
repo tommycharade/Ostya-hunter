@@ -360,18 +360,36 @@ class TestDeclaredProviderSecret:
         assert str(connection.error) == STORED_SECRET_NOT_SUPPORTED_ERROR
         mock_return_prowler_provider.return_value.test_connection.assert_not_called()
 
-    def test_role_secret_keeps_every_declared_field(self):
+    @patch("api.scan_trust.boto3.client")
+    def test_role_secret_keeps_every_declared_field(self, client):
+        from uuid import uuid4
+
+        from botocore.exceptions import ClientError
+
+        tenant_id = uuid4()
         secret = {
             "role_arn": "arn:aws:iam::123456789012:role/ProwlerScan",
-            "external_id": "external-id",
+            "external_id": str(tenant_id),
             "role_session_name": "prowler",
             "session_duration": 3600,
         }
         provider = self._provider(
-            Provider.ProviderChoices.AWS.value, ProviderSecret.TypeChoices.ROLE, secret
+            Provider.ProviderChoices.AWS.value,
+            ProviderSecret.TypeChoices.ROLE,
+            secret,
+            uid="123456789012",
+        )
+        provider.tenant_id = tenant_id
+        # The delegated role must deny both missing and foreign external IDs.
+        sts = client.return_value
+        sts.assume_role.side_effect = ClientError(
+            {"Error": {"Code": "AccessDenied"}}, "AssumeRole"
         )
 
         assert get_prowler_provider_kwargs(provider) == secret
+        missing, foreign = sts.assume_role.call_args_list
+        assert "ExternalId" not in missing.kwargs
+        assert foreign.kwargs["ExternalId"] != str(tenant_id)
 
     def test_iac_access_token_still_reaches_the_provider(self):
         provider = self._provider(
