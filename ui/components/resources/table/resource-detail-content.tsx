@@ -253,14 +253,6 @@ export const ResourceDetailContent = ({
               <TooltipContent>Copy resource link to clipboard</TooltipContent>
             </Tooltip>
           </div>
-          {discovery && (
-            <NextLink
-              className="text-button-primary text-sm underline"
-              href={"/data-discovery?asset=" + resourceId}
-            >
-              Data Discovery · {discovery}
-            </NextLink>
-          )}
           <ExternalResourceLink
             providerType={providerData.provider}
             resourceUid={attributes.uid}
@@ -269,6 +261,14 @@ export const ResourceDetailContent = ({
             region={attributes.region}
             className="justify-start self-start"
           />
+          {discovery && (
+            <NextLink
+              className="text-button-primary self-start text-sm underline"
+              href={"/data-discovery?asset=" + resourceId}
+            >
+              Data Discovery · {discovery}
+            </NextLink>
+          )}
         </div>
       </div>
 
