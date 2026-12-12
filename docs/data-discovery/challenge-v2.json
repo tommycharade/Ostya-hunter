@@ -1,0 +1,97 @@
+{
+  "corpus": "challenge-v1",
+  "samples": 96,
+  "classes": {
+    "EMAIL_ADDRESS": {
+      "tp": 8,
+      "fp": 0,
+      "fn": 0,
+      "precision": [
+        1.0,
+        0.6756,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.6756,
+        1.0
+      ]
+    },
+    "UK_NINO": {
+      "tp": 8,
+      "fp": 0,
+      "fn": 0,
+      "precision": [
+        1.0,
+        0.6756,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.6756,
+        1.0
+      ]
+    },
+    "UK_POSTCODE": {
+      "tp": 8,
+      "fp": 0,
+      "fn": 0,
+      "precision": [
+        1.0,
+        0.6756,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.6756,
+        1.0
+      ]
+    },
+    "CUSTOMER_ID": {
+      "tp": 8,
+      "fp": 0,
+      "fn": 0,
+      "precision": [
+        1.0,
+        0.6756,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.6756,
+        1.0
+      ]
+    },
+    "CREDIT_CARD": {
+      "tp": 8,
+      "fp": 0,
+      "fn": 0,
+      "precision": [
+        1.0,
+        0.6756,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.6756,
+        1.0
+      ]
+    },
+    "IBAN_CODE": {
+      "tp": 8,
+      "fp": 0,
+      "fn": 0,
+      "precision": [
+        1.0,
+        0.6756,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.6756,
+        1.0
+      ]
+    }
+  },
+  "errors": []
+}

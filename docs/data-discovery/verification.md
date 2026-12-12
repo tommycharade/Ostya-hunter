@@ -6,7 +6,51 @@ This is an implementation review record. No AWS deployment, real customer access
 
 The draft PR integrates with Hunter `9e959fb30dc27ccbecaaafe30ca5c300d3ab4349`. The unreleased discovery migration now follows the Threat Modeller migrations as `0111_data_discovery`.
 
-## Local checks
+## Current Candidate
+
+The [strategy](testing-strategy.md) and [matrix](test-matrix.md) define separate integration and pilot decisions. The following results supersede the initial local counts below. The worker under test is commit `d88f7eed9`. The independent synthetic inputs and scoring contract were frozen at `5d8bc7a67` before the detector change. The [v2 image record](local-image-v2.json) binds the inputs, report hashes and local image digests. No live cloud service was used.
+
+| Cases | Observed result |
+| --- | --- |
+| D01–D04, D09, D13 | 78 PostgreSQL tests passed across Discovery, architecture snapshots, agent jobs and task views. Two dependency deprecation warnings. Includes cross-tenant cancel and verification denial, signed messages outside the time window, and inconclusive negative scans after failed tasks, time limits, throttling, byte limits and empty sources. |
+| D05–D08, D10 | 37 worker and evaluation tests passed. The Linux amd64 worker passed a cold start with networking disabled, a read-only filesystem, two CPUs and 8 GiB of memory. The packaged benchmark matched the local Python report byte for byte. |
+| D11–D12 | Five new Chromium tests passed on access, validation, overlapping jobs, budget conversion and historical scheduling. Existing assessment and resource drawer tests cover disclosure of unknown coverage. The previous branch's full UI rerun passed 4,388 unit tests and 402 browser tests. |
+| D14 | See the initial migration and template results below. An upgrade with retained history on the eventual combined release still needs rehearsal. |
+| S01–S10 | Pending. Local checks leave the live authorization, operational, performance and user acceptance decisions open. |
+
+### Matched Comparison
+
+The independent synthetic corpus contains 2,880 distinct records, balanced by class, format and polarity. Both images extracted all records. The evaluator requires the exact label, ordinal field path and Unicode start. See the full [original scores](benchmark-v1.json) and [revised scores](benchmark-v2.json) for counts, diagnostic strata, intervals and error IDs. The two report filenames identify detector versions. Both use the identical `mixed-records-v1` corpus.
+
+| Class | Positive and negative opportunities | Original precision and recall | Revised precision and recall |
+| --- | --- | --- | --- |
+| Email | 240 each | 50.16% and 66.67% | 100% and 100% |
+| UK National Insurance number | 240 each | 100% and 100% | 100% and 100% |
+| UK postcode | 240 each | 100% and 100% | 100% and 100% |
+| International bank account number | 240 each | 100% and 100% | 100% and 100% |
+| Payment card | 240 each | 100% and 100% | 100% and 100% |
+| Customer ID with LAB prefix | 240 each | 100% and 100% | 100% and 100% |
+
+The original email detector produced 160 true positives, 159 false positives and 80 misses. A wrong offset records an extra and a miss. The new profile recorded 240 true positives without extras or misses. The nominal Wilson interval for each perfect 240-of-240 result is 98.42% to 100%. Templates, shared structures and synthetic checksum examples limit what these intervals imply for real inputs. All classes remain experimental. This set is independent of the previous generators, with programmatic labels from the development team. It lacks external annotation and representative customer data. Future tuning requires a fresh holdout.
+
+The [revised 96-case result](challenge-v2.json) records eight correct email hits and no extras or misses versus the [original result](challenge-v1.json). The separate original 2,400-case generator retained identical per-format counts. The historical suites now serve as regression checks.
+
+### Automated Checks
+
+The [scanner workflow](../../.github/workflows/ostya-data-scanner.yml) checks locked dependencies, worker tests and both historical suites. It builds the image locally on the runner and runs the network-isolated cold start and benchmark. A class below the threshold, input hash mismatch, missing extraction or difference from the reviewed report fails the run. Review the aggregate evidence artifact on failure. Investigate the changed inputs or detector before approving a new reference. Do not regenerate the reference simply to pass CI.
+
+Run the [matrix commands](test-matrix.md#reproduction) locally. For the image comparison run the following in `services/data-scanner` after building the candidate image. Use the same three read-only evaluation files with the recorded historical image for the baseline. The original exits 1 because it misses the email threshold. Retain its report for comparison.
+
+```sh
+docker buildx build --platform linux/amd64 --load -t ostya-data-scanner:discovery-v2-local .
+docker run --rm --platform linux/amd64 --network none --read-only --cpus=2 --memory=8g \
+  -v "$PWD/corpus.py:/app/corpus.py:ro" -v "$PWD/evaluate.py:/app/evaluate.py:ro" \
+  -v "$PWD/benchmark.py:/app/benchmark.py:ro" --entrypoint /app/.venv/bin/python \
+  ostya-data-scanner:discovery-v2-local benchmark.py > /tmp/discovery-candidate.json
+diff -u ../../docs/data-discovery/benchmark-v2.json /tmp/discovery-candidate.json
+```
+
+## Initial Local Checks
 
 | Check | Result and scope |
 | --- | --- |
@@ -38,7 +82,7 @@ do
 done
 ```
 
-The first cold run detected an attempt to update the public suffix list. The email recogniser now uses the snapshot in tldextract 5.4.0 with networking and disk caching disabled. Include suffix updates in detector requalification. The [local image record](local-image.json) contains the OCI index, Linux image manifest and config hashes, build and test input checksums, template hashes, Python distribution versions and Debian package versions. These identifiers cover the local build only. The pilot uses `uk-english-pilot-v1` and `utf8-ordinal-v1`.
+The first cold run detected an attempt to update the public suffix list. The email recogniser now uses the snapshot in tldextract 5.4.0 with networking and disk caching disabled. Include suffix updates in detector requalification. The [local image record](local-image.json) contains the OCI index, Linux image manifest and config hashes, build and test input checksums, template hashes, Python distribution versions and Debian package versions. These identifiers cover the local build only. The original pilot used `uk-english-pilot-v1` and `utf8-ordinal-v1`.
 
 ## Hardening evidence
 
@@ -47,7 +91,7 @@ The first cold run detected an attempt to update the public suffix list. The ema
 - Two simultaneous PostgreSQL connections competed for one remaining tenant slot across distinct bindings. One request succeeded. The other was rejected. Tests covered rolling reservations, configuration errors, disabled expiry, hold, preview, scoped deletion, recent review protection, retained unresolved findings and operational alerts.
 - The Linux image was rebuilt after hardening. Its packaged detector agreed with the local interpreter on both data sets. The image smoke test uses synthetic credentials and substitutes the services. No live task identity or production role was exercised.
 
-## Detector evidence
+## Original Detector Evidence
 
 The [synthetic-v1 measurements](synthetic-v1.json) record 2,400 labelled inputs across six classes and four formats. Each class/format pair has 50 positive and 50 negative opportunities. A true positive requires the intended entity and starting offset. Extra results are false positives and a missing expected result is a false negative. The arrays give the point estimate followed by lower and upper Wilson 95% bounds. Each stratum recorded 50 true positives, zero extra hits and zero missed hits. The generator reuses patterns and test numbers, so its nominal intervals do not describe real-world performance. All detectors remain **experimental**.
 
@@ -61,9 +105,9 @@ The worker lock records Presidio Analyzer 2.2.366, spaCy 3.8.11 and en_core_web_
 
 ## Open gates
 
-1. Rebuild the release UI and scanner from a reviewed commit on the target toolchain. Record the signed registry digest, package inventory, template revision, account and source region. The local builds used an uncommitted worktree and synthetic data.
+1. Rebuild the release UI and scanner from a reviewed commit on the target toolchain. Record the signed registry digest, package inventory, template revision, account and source region. The original pilot used an uncommitted worktree. The revised local image has a recorded commit and synthetic results. Release signing remains pending.
 2. In an authorised isolated account, test missing and wrong external IDs, role revocation, neighbouring prefix denial, pinned versions, denied KMS keys, DNS, network egress, TLS callbacks, masking and regional routing. Validate real scheduler occurrences, Fargate task identity, digest, timeouts and stop reconciliation. The callback uses per-binding signing keys and an attempt UUID. The independent ECS observation has only been exercised with simulated clients.
 3. Exercise interruption before and after individual commits, API outages, expired leases, inventory removal, repeated schedules and concurrent tenants under load. The pilot retries pre-claim launch failure once. Long-lived resume from an interrupted source cursor, automatic backfill of late events and tenant-wide fair scheduling are outstanding. Per-source limits and rolling tenant reservations apply today.
-4. Validate precision and recall on independent examples, with representative negative opportunities and enough diversity per class. The proposed 95% precision and 90% recall gates remain open. Contextual names, phone numbers, NHS and driving licence identifiers, secrets, archives, documents and OCR are outside the current detector bundle.
+4. Validate precision and recall on independent examples, with representative negative opportunities and enough diversity per class. The proposed 95% precision and 90% recall targets passed on synthetic records. Representative qualification remains open. Contextual names, phone numbers, NHS and driving licence identifiers, secrets, archives, documents and OCR are outside the current detector bundle.
 5. Establish measured source load, actual and billable usage, alarm thresholds, retention and removal verification, incident owners and a pilot budget. The operator commands support status reporting and explicit expiry batches. Scheduled cleanup, production dashboards, alert routing and price estimates remain open.
 6. Verify signed-in onboarding through a completed cloud scan, user and role revocation, tenant offboarding and protected report access. Only the latest displayed history is exported. Older events remain subject to the operator retention policy. The initial adapter reads available Hunter posture snapshots. Macie and CloudWatch protection report ingestion, customer-account execution, additional source types and continuous pipelines remain future integrations.
