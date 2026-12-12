@@ -1,0 +1,612 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Isolated Ostya discovery runtime per approved connection. Requires controlled HTTPS egress from private subnets.",
+  "Metadata": {
+    "AWSToolsMetrics": {
+      "AWSAgentToolkit": "aws-cloudformation@3"
+    }
+  },
+  "Parameters": {
+    "Binding": {
+      "Type": "String",
+      "AllowedPattern": "[a-f0-9-]{36}"
+    },
+    "ApiOrigin": {
+      "Type": "String",
+      "AllowedPattern": "https://[a-zA-Z0-9.-]+"
+    },
+    "ContentRole": {
+      "Type": "String",
+      "AllowedPattern": "arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+"
+    },
+    "WorkerSecret": {
+      "Type": "String",
+      "AllowedPattern": "arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[a-zA-Z0-9/_+-]+"
+    },
+    "ScheduleSecret": {
+      "Type": "String",
+      "AllowedPattern": "arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[a-zA-Z0-9/_+-]+"
+    },
+    "RepositoryName": {
+      "Type": "String",
+      "AllowedPattern": "[a-z0-9/-]+"
+    },
+    "ImageDigest": {
+      "Type": "String",
+      "AllowedPattern": "sha256:[a-f0-9]{64}"
+    },
+    "Subnets": {
+      "Type": "List<AWS::EC2::Subnet::Id>"
+    },
+    "SecurityGroup": {
+      "Type": "AWS::EC2::SecurityGroup::Id"
+    }
+  },
+  "Resources": {
+    "Cluster": {
+      "Type": "AWS::ECS::Cluster",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Isolate task reconciliation",
+          "must": "One binding per cluster"
+        }
+      },
+      "Properties": {
+        "ClusterSettings": [
+          {
+            "Name": "containerInsights",
+            "Value": "enabled"
+          }
+        ]
+      }
+    },
+    "Telemetry": {
+      "Type": "AWS::Logs::LogGroup",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Operational telemetry",
+          "must": "No source text"
+        }
+      },
+      "Properties": {
+        "RetentionInDays": 14
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "TaskRole": {
+      "Type": "AWS::IAM::Role",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Separate ecs-tasks authority",
+          "must": "One customer content role"
+        }
+      },
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "TaskRole",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "sts:AssumeRole",
+                  "Resource": {
+                    "Ref": "ContentRole"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "ExecutionRole": {
+      "Type": "AWS::IAM::Role",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Separate ecs-tasks authority",
+          "must": "Pull only selected image repository and scoped worker secret"
+        }
+      },
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "ExecutionRole",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "ecr:GetAuthorizationToken",
+                  "Resource": "*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ecr:BatchGetImage",
+                    "ecr:GetDownloadUrlForLayer",
+                    "ecr:BatchCheckLayerAvailability"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/${RepositoryName}"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Telemetry",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "secretsmanager:GetSecretValue",
+                  "Resource": {
+                    "Ref": "WorkerSecret"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "Definition": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Run one scanner with packaged model",
+          "must": "Digest pinned, one task role, transient input"
+        }
+      },
+      "Properties": {
+        "Cpu": "2048",
+        "Memory": "8192",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE"
+        ],
+        "TaskRoleArn": {
+          "Fn::GetAtt": [
+            "TaskRole",
+            "Arn"
+          ]
+        },
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "ExecutionRole",
+            "Arn"
+          ]
+        },
+        "RuntimePlatform": {
+          "CpuArchitecture": "X86_64",
+          "OperatingSystemFamily": "LINUX"
+        },
+        "ContainerDefinitions": [
+          {
+            "Name": "scanner",
+            "Essential": true,
+            "ReadonlyRootFilesystem": true,
+            "Image": {
+              "Fn::Sub": "${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${RepositoryName}@${ImageDigest}"
+            },
+            "Environment": [
+              {
+                "Name": "CALLBACK",
+                "Value": {
+                  "Fn::Sub": "${ApiOrigin}/api/v1/internal/data-discovery/${Binding}"
+                }
+              }
+            ],
+            "Secrets": [
+              {
+                "Name": "WORKER_KEY",
+                "ValueFrom": {
+                  "Ref": "WorkerSecret"
+                }
+              }
+            ],
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "Telemetry"
+                },
+                "awslogs-region": {
+                  "Ref": "AWS::Region"
+                },
+                "awslogs-stream-prefix": "worker"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "WorkflowRole": {
+      "Type": "AWS::IAM::Role",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Separate states authority",
+          "must": "Pass only this definition's roles"
+        }
+      },
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "states.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "WorkflowRole",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "ecs:RunTask",
+                  "Resource": {
+                    "Ref": "Definition"
+                  },
+                  "Condition": {
+                    "ArnEquals": {
+                      "ecs:cluster": {
+                        "Fn::GetAtt": [
+                          "Cluster",
+                          "Arn"
+                        ]
+                      }
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ecs:DescribeTasks",
+                    "ecs:StopTask"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:task/${Cluster}/*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "iam:PassRole",
+                  "Resource": [
+                    {
+                      "Fn::GetAtt": [
+                        "TaskRole",
+                        "Arn"
+                      ]
+                    },
+                    {
+                      "Fn::GetAtt": [
+                        "ExecutionRole",
+                        "Arn"
+                      ]
+                    }
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "iam:PassedToService": "ecs-tasks.amazonaws.com"
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "events:PutTargets",
+                    "events:PutRule",
+                    "events:DescribeRule"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:events:${AWS::Region}:${AWS::AccountId}:rule/StepFunctionsGetEventsForECSTaskRule"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "Workflow": {
+      "Type": "AWS::StepFunctions::StateMachine",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Await Fargate termination",
+          "must": "Controller must independently verify manifest and ECS task identity"
+        }
+      },
+      "Properties": {
+        "StateMachineType": "STANDARD",
+        "RoleArn": {
+          "Fn::GetAtt": [
+            "WorkflowRole",
+            "Arn"
+          ]
+        },
+        "Definition": {
+          "TimeoutSeconds": 1600,
+          "StartAt": "Inspect",
+          "States": {
+            "Inspect": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::ecs:runTask.sync",
+              "TimeoutSeconds": 1550,
+              "Parameters": {
+                "LaunchType": "FARGATE",
+                "Cluster": {
+                  "Fn::GetAtt": [
+                    "Cluster",
+                    "Arn"
+                  ]
+                },
+                "TaskDefinition": {
+                  "Ref": "Definition"
+                },
+                "StartedBy.$": "$.attempt",
+                "NetworkConfiguration": {
+                  "AwsvpcConfiguration": {
+                    "AssignPublicIp": "DISABLED",
+                    "SecurityGroups": [
+                      {
+                        "Ref": "SecurityGroup"
+                      }
+                    ],
+                    "Subnets": {
+                      "Ref": "Subnets"
+                    }
+                  }
+                },
+                "Overrides": {
+                  "ContainerOverrides": [
+                    {
+                      "Name": "scanner",
+                      "Environment": [
+                        {
+                          "Name": "RUN",
+                          "Value.$": "$.run"
+                        },
+                        {
+                          "Name": "ATTEMPT",
+                          "Value.$": "$.attempt"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "ResultPath": null,
+              "End": true
+            }
+          }
+        }
+      }
+    },
+    "TickRole": {
+      "Type": "AWS::IAM::Role",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Separate lambda authority",
+          "must": "Schedule signing only"
+        }
+      },
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "TickRole",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "secretsmanager:GetSecretValue",
+                  "Resource": {
+                    "Ref": "ScheduleSecret"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "Tick": {
+      "Type": "AWS::Lambda::Function",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Deliver stable scheduled occurrence to the durable job API",
+          "must": "Never send content or role identifiers"
+        }
+      },
+      "Properties": {
+        "Runtime": "python3.13",
+        "Handler": "index.handler",
+        "Role": {
+          "Fn::GetAtt": [
+            "TickRole",
+            "Arn"
+          ]
+        },
+        "Timeout": 20,
+        "Environment": {
+          "Variables": {
+            "URL": {
+              "Fn::Sub": "${ApiOrigin}/api/v1/internal/data-discovery/${Binding}"
+            },
+            "SECRET": {
+              "Ref": "ScheduleSecret"
+            }
+          }
+        },
+        "Code": {
+          "ZipFile": "import boto3, hmac, json, os, time, urllib.request\ndef handler(event,context):\n    key=boto3.client(\"secretsmanager\").get_secret_value(SecretId=os.environ[\"SECRET\"])[\"SecretString\"].encode()\n    body=json.dumps({\"op\":\"schedule\",\"arn\":event[\"arn\"],\"time\":event[\"time\"]}).encode()\n    stamp=str(int(time.time()))\n    signature=hmac.digest(key,stamp.encode()+b\".\"+body,\"sha256\").hex()\n    req=urllib.request.Request(os.environ[\"URL\"],body,{\"Content-Type\":\"application/json\",\"Discovery-Time\":stamp,\"Discovery-Signature\":signature})\n    with urllib.request.urlopen(req,timeout=8) as response:\n        return response.status\n"
+        }
+      }
+    },
+    "TimerRole": {
+      "Type": "AWS::IAM::Role",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Separate scheduler authority",
+          "must": "No worker invocation"
+        }
+      },
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "scheduler.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "TimerRole",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "lambda:InvokeFunction",
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Tick",
+                      "Arn"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "Timer": {
+      "Type": "AWS::Scheduler::Schedule",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Hourly UTC occurrence",
+          "must": "Policy revision and cadence resolved by Hunter"
+        }
+      },
+      "Properties": {
+        "ScheduleExpression": "cron(0 * * * ? *)",
+        "FlexibleTimeWindow": {
+          "Mode": "OFF"
+        },
+        "Target": {
+          "Arn": {
+            "Fn::GetAtt": [
+              "Tick",
+              "Arn"
+            ]
+          },
+          "RoleArn": {
+            "Fn::GetAtt": [
+              "TimerRole",
+              "Arn"
+            ]
+          },
+          "RetryPolicy": {
+            "MaximumRetryAttempts": 3,
+            "MaximumEventAgeInSeconds": 900
+          },
+          "Input": "{\"arn\":\"<aws.scheduler.schedule-arn>\",\"time\":\"<aws.scheduler.scheduled-time>\"}"
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "TaskRoleArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "TaskRole",
+          "Arn"
+        ]
+      }
+    },
+    "TimerArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Timer",
+          "Arn"
+        ]
+      }
+    },
+    "ClusterArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Cluster",
+          "Arn"
+        ]
+      }
+    },
+    "TaskDefinition": {
+      "Value": {
+        "Ref": "Definition"
+      }
+    },
+    "StateMachine": {
+      "Value": {
+        "Ref": "Workflow"
+      }
+    }
+  }
+}

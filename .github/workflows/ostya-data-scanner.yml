@@ -1,0 +1,90 @@
+name: Data Discovery scanner
+
+on:
+  pull_request:
+    paths:
+      - "services/data-scanner/**"
+      - "api/src/backend/data_discovery/**"
+      - "api/src/backend/api/**/discovery*.py"
+      - "api/src/backend/api/tests/test_discovery.py"
+      - "infra/data-discovery/**"
+      - "docs/data-discovery/**"
+      - ".github/workflows/ostya-data-scanner.yml"
+  push:
+    branches: [master]
+    paths:
+      - "services/data-scanner/**"
+      - "api/src/backend/data_discovery/**"
+      - "api/src/backend/api/**/discovery*.py"
+      - "api/src/backend/api/tests/test_discovery.py"
+      - "infra/data-discovery/**"
+      - "docs/data-discovery/**"
+      - ".github/workflows/ostya-data-scanner.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: discovery-scanner-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scanner:
+    name: Offline worker and detector quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: services/data-scanner
+    env:
+      AWS_EC2_METADATA_DISABLED: "true"
+      OMP_NUM_THREADS: "2"
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          version: "0.9.26"
+          enable-cache: false
+
+      - name: Install locked worker and test dependencies
+        run: uv sync --locked --python 3.12.12
+
+      - name: Run extraction, protocol, scoring and regression tests
+        run: .venv/bin/python -m pytest -q
+
+      - name: Build the worker without publishing
+        run: docker build --platform linux/amd64 --tag discovery-worker:ci .
+
+      - name: Test the packaged worker in isolation
+        run: |
+          docker run --rm -i --read-only --network none --cpus 2 --memory 8g \
+            --entrypoint /app/.venv/bin/python discovery-worker:ci - < tests/test_offline.py
+
+      - name: Enforce the frozen benchmark on the packaged detector
+        run: |
+          docker run --rm --read-only --network none --cpus 2 --memory 8g \
+            -v "$PWD/corpus.py:/app/corpus.py:ro" \
+            -v "$PWD/evaluate.py:/app/evaluate.py:ro" \
+            -v "$PWD/benchmark.py:/app/benchmark.py:ro" \
+            --entrypoint /app/.venv/bin/python discovery-worker:ci benchmark.py > result.json
+          diff -u ../../docs/data-discovery/benchmark-v2.json result.json
+
+      - name: Keep aggregate scores for review
+        if: ${{ !cancelled() && hashFiles('services/data-scanner/result.json') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: scanner-quality-${{ github.sha }}
+          path: services/data-scanner/result.json
+          retention-days: 14
+          if-no-files-found: error

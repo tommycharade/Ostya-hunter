@@ -4,6 +4,7 @@ from api.v1.architecture_designs import (
     ArchitectureDesignViewSet,
     ArchitectureProfileViewSet,
 )
+from api.v1.discovery import DiscoveryViewSet
 from api.v1.views import (
     AttackPathsScanViewSet,
     ComplianceOverviewViewSet,
@@ -48,6 +49,7 @@ from api.v1.views import (
     UserRoleRelationshipView,
     UserViewSet,
 )
+from data_discovery.workload import callback
 from django.http import JsonResponse
 from django.urls import include, path
 from django.views.decorators.csrf import csrf_exempt
@@ -75,6 +77,7 @@ def _blocked_endpoint(request, *args, **kwargs):
 router = routers.DefaultRouter(trailing_slash=False)
 router.register(r"agents", AgentCatalogueViewSet, basename="agent-catalogue")
 router.register(r"agent-jobs", AgentJobViewSet, basename="agent-job")
+router.register(r"data-discovery", DiscoveryViewSet, basename="discovery")
 
 router.register(r"users", UserViewSet, basename="user")
 router.register(r"tenants", TenantViewSet, basename="tenant")
@@ -139,6 +142,7 @@ integrations_router.register(
 )
 
 urlpatterns = [
+    path("internal/data-discovery/<uuid:binding>", callback, name="discovery-callback"),
     path("tokens", CustomTokenObtainView.as_view(), name="token-obtain"),
     path("tokens/refresh", CustomTokenRefreshView.as_view(), name="token-refresh"),
     path("tokens/switch", CustomTokenSwitchTenantView.as_view(), name="token-switch"),

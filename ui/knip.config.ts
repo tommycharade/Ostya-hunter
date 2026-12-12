@@ -10,6 +10,9 @@ const config: KnipConfig = {
     "app/**/error.{ts,tsx}",
     "app/**/route.ts",
 
+    // Loaded explicitly by the Ostya milestone workflow.
+    "playwright.ostya.config.ts",
+
     // Auth.js configuration
     "auth.config.ts",
 
@@ -24,7 +27,9 @@ const config: KnipConfig = {
     // Build/postinstall scripts
     "scripts/*.js",
   ],
-  project: ["**/*.{ts,tsx,js,jsx}"],
+  // The embedded canvas is its own npm package with a separate Vite build.
+  // Follow imports from Hunter (including the shared canvas protocol).
+  project: ["**/*.{ts,tsx,js,jsx}", "!architect-canvas/**"],
   // Re-exports consumed only by the Prowler Cloud overlay.
   ignore: ["components/ui/**"],
   ignoreDependencies: [

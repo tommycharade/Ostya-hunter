@@ -1141,13 +1141,20 @@ class AgentJob(RowLevelSecurityProtectedModel):
             ),
             models.UniqueConstraint(
                 fields=["tenant", "agent_key"],
-                condition=Q(state__in=["queued", "dispatching", "running", "cancel_requested"]),
+                condition=Q(
+                    state__in=["queued", "dispatching", "running", "cancel_requested"]
+                ),
                 name="agent_job_one_active_per_agent",
             ),
         ]
         indexes = [
-            models.Index(fields=["tenant", "state", "next_reconcile_at"], name="agent_job_due"),
-            models.Index(fields=["tenant", "revision", "-inserted_at"], name="agent_job_by_revision"),
+            models.Index(
+                fields=["tenant", "state", "next_reconcile_at"], name="agent_job_due"
+            ),
+            models.Index(
+                fields=["tenant", "revision", "-inserted_at"],
+                name="agent_job_by_revision",
+            ),
         ]
 
     class JSONAPIMeta:
@@ -3536,3 +3543,15 @@ class TenantComplianceSummary(RowLevelSecurityProtectedModel):
                 statements=["SELECT", "INSERT", "UPDATE", "DELETE"],
             ),
         ]
+
+
+# Register tenant-scoped Data Discovery models with the API application.
+from api.discovery_models import (  # noqa: E402,F401
+    DiscoveryAttempt,
+    DiscoveryEvent,
+    DiscoveryFinding,
+    DiscoveryPolicy,
+    DiscoveryRun,
+    DiscoverySource,
+    DiscoveryUnit,
+)

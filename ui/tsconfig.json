@@ -24,7 +24,12 @@
     "strict": true,
     "target": "es5"
   },
-  "exclude": ["architect-canvas", "node_modules", "vitest.config.ts", "eslint.config.ts"],
+  "exclude": [
+    "architect-canvas",
+    "node_modules",
+    "vitest.config.ts",
+    "eslint.config.ts"
+  ],
   "include": [
     "next-env.d.ts",
     "**/*.ts",

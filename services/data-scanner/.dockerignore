@@ -1,0 +1,6 @@
+*
+!pyproject.toml
+!uv.lock
+!scanner/
+!scanner/*.py
+**/__pycache__

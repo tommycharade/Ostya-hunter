@@ -3,6 +3,13 @@
 import { useEffect, useState } from "react";
 
 import { getResourceDrawerData } from "@/actions/resources";
+import { sources } from "@/app/(prowler)/data-discovery/_actions";
+import {
+  coverageLabel,
+  date,
+  entity,
+  readable,
+} from "@/app/(prowler)/data-discovery/_lib/assessment";
 import { applyOptimisticFindingTriageRowsUpdate } from "@/lib/finding-triage";
 import { MetaDataProps } from "@/types";
 import type { UpdateFindingTriageInput } from "@/types/findings-triage";
@@ -21,6 +28,7 @@ interface UseResourceDrawerBootstrapOptions {
 }
 
 interface UseResourceDrawerBootstrapReturn {
+  discovery: string;
   findingsData: ResourceFinding[];
   findingsMetadata: MetaDataProps | null;
   findingsLoading: boolean;
@@ -40,6 +48,16 @@ export function useResourceDrawerBootstrap({
   searchQuery,
   findingsReloadNonce,
 }: UseResourceDrawerBootstrapOptions): UseResourceDrawerBootstrapReturn {
+  const discoveryKey = JSON.stringify([
+    providerId,
+    providerType,
+    resourceId,
+    resourceUid,
+  ]);
+  const [evidence, setEvidence] = useState<{
+    key: string;
+    label: string;
+  } | null>(null);
   const [findingsData, setFindingsData] = useState<ResourceFinding[]>([]);
   const [findingsMetadata, setFindingsMetadata] =
     useState<MetaDataProps | null>(null);
@@ -58,6 +76,34 @@ export function useResourceDrawerBootstrap({
 
   useEffect(() => {
     let cancelled = false;
+    const setDiscovery = (label: string) =>
+      setEvidence({ key: discoveryKey, label });
+    if (providerType === "aws" && /^arn:aws:(s3|logs):/.test(resourceUid)) {
+      void sources(resourceId)
+        .then((rows) => {
+          if (cancelled) return;
+          if (!rows) {
+            setDiscovery("Unavailable");
+            return;
+          }
+          const latest = rows
+            .flatMap((row) => row.attributes.overview.latest ?? [])
+            .sort((a, b) => b.at.localeCompare(a.at))[0];
+          setDiscovery(
+            latest
+              ? [
+                  date(latest.at),
+                  readable(latest.coverage),
+                  coverageLabel(latest.coverage, latest.summary.matches ?? {}),
+                  ...Object.keys(latest.summary.matches ?? {}).map(entity),
+                ].join(" · ")
+              : "Unassessed",
+          );
+        })
+        .catch(() => {
+          if (!cancelled) setDiscovery("Unavailable");
+        });
+    }
 
     const loadResourceDrawerData = async () => {
       setFindingsLoading(true);
@@ -102,6 +148,7 @@ export function useResourceDrawerBootstrap({
       cancelled = true;
     };
   }, [
+    discoveryKey,
     currentPage,
     findingsReloadNonce,
     pageSize,
@@ -113,6 +160,7 @@ export function useResourceDrawerBootstrap({
   ]);
 
   return {
+    discovery: evidence?.key === discoveryKey ? evidence.label : "",
     findingsData,
     findingsMetadata,
     findingsLoading,
