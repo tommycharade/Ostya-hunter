@@ -1,0 +1,83 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Ostya Cloud Cost Analyst controller and private reports (London)
+Parameters:
+  ApplicationRoleArn:
+    Type: String
+    AllowedPattern: 'arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]+'
+  ApplicationExternalId:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+    MaxLength: 64
+    AllowedPattern: '[a-f0-9]+'
+Resources:
+  Reports:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+  SecureTransport:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Reports
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt Reports.Arn
+              - !Sub '${Reports.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+  Controller:
+    Type: AWS::IAM::Role
+    Properties:
+      Path: /ostya-hunter/
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref ApplicationRoleArn
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: !Ref ApplicationExternalId
+      Policies:
+        - PolicyName: BillingAndReports
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: sts:AssumeRole
+                Resource: 'arn:aws:iam::*:role/ostya-hunter/billing/OstyaBilling-*'
+                Condition:
+                  StringLike:
+                    sts:ExternalId: 'ostya-cost-*'
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObjectVersion
+                Resource: !Sub '${Reports.Arn}/cost/*'
+Outputs:
+  ControllerRoleArn:
+    Value: !GetAtt Controller.Arn
+  ReportBucket:
+    Value: !Ref Reports

@@ -139,3 +139,66 @@ def test_does_not_follow_a_repeated_page_token():
         compare(client)
     assert failure.value.code == "cost-invalid-source"
     assert client.get_cost_and_usage.call_count == 2
+
+
+@pytest.mark.parametrize(
+    "today,prior_start,prior_end,end",
+    [
+        (date(2026, 12, 12), "2026-11-01", "2026-11-13", "2026-12-13"),
+        (date(2027, 1, 1), "2026-12-01", "2026-12-02", "2027-01-02"),
+        (date(2024, 3, 31), "2024-02-01", "2024-03-01", "2024-04-01"),
+    ],
+)
+def test_month_to_date_uses_utc_inclusive_today_and_caps_previous_month(
+    today, prior_start, prior_end, end
+):
+    from architecture_evidence.cost_explorer import month_to_date_periods
+
+    assert month_to_date_periods(today=today) == [
+        {"Start": prior_start, "End": prior_end},
+        {"Start": today.replace(day=1).isoformat(), "End": end},
+    ]
+
+
+@pytest.mark.parametrize("credit", ["-145.927370002", "-1.00"])
+def test_month_to_date_discloses_credits_only_if_reconciled(credit):
+    from architecture_evidence.cost_explorer import month_to_date_periods
+
+    periods = month_to_date_periods(today=TODAY)
+
+    def sample(index, **kwargs):
+        return page(periods[index]["Start"], periods[index]["End"], **kwargs)
+
+    client = Mock()
+    client.get_cost_and_usage.side_effect = [
+        sample(0, services=[("Compute", "90")]),
+        sample(0, total="90"),
+        sample(1, services=[("Compute", "-0.0000016265")]),
+        sample(1, total="-0.0000016265", estimated=True),
+        sample(
+            1, services=[("Usage", "145.9273683755"), ("Credit", credit), ("Tax", "0")]
+        ),
+    ]
+
+    def run():
+        return compare_costs(
+            client,
+            account=ACCOUNT,
+            billing_view=None,
+            metric=METRIC,
+            periods=periods,
+            month_to_date=True,
+        )
+
+    if credit == "-1.00":
+        with pytest.raises(CostError, match="cost-unreconciled"):
+            run()
+        return
+    report = run()
+    assert report["period"] == "month_to_date"
+    assert report["charges"]["before_credits"] == "145.9273683755"
+    assert report["charges"]["credits"] == credit
+    assert report["query_count"] == 5
+    assert client.get_cost_and_usage.call_args.kwargs["GroupBy"] == [
+        {"Type": "DIMENSION", "Key": "RECORD_TYPE"}
+    ]

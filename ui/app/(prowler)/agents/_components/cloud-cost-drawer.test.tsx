@@ -95,8 +95,12 @@ it("makes missing billing setup visible", () => {
   );
   expect(
     screen.getByText(
-      "There is no AWS billing connection available for this workspace.",
+      /There is no AWS billing connection available for this workspace/,
     ),
   ).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Providers" })).toHaveAttribute(
+    "href",
+    "/providers",
+  );
   expect(screen.queryByRole("button", { name: "Compare costs" })).toBeNull();
 });

@@ -7,13 +7,13 @@ import {
   costConnection,
   costJob,
   costSubmission,
-  pendingCost,
 } from "@/lib/architecture/cloud-cost";
 import { reviewId } from "@/lib/architecture/threat-review";
 
 export async function listCostConnections() {
   try {
     const response = await requestAgent("agent-jobs/cost-connections");
+    if (response.status === 401) return "expired" as const;
     if (!response.ok) return null;
     const parsed = z
       .array(costConnection)
@@ -31,11 +31,11 @@ export async function listCostComparisons() {
   });
   try {
     const response = await requestAgent("agent-jobs?" + query);
-    if (!response.ok) return [];
+    if (!response.ok) return null;
     const parsed = z.array(costJob).safeParse((await response.json()).data);
-    return parsed.success ? parsed.data : [];
+    return parsed.success ? parsed.data : null;
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -76,8 +76,9 @@ export async function createCostComparison(
             mode: "account_cost_comparison",
             scope: {
               connection_id: connection,
-              baseline_month: baseline,
-              comparison_month: comparison,
+              ...(validated.data.monthToDate
+                ? { period: "month_to_date" }
+                : { baseline_month: baseline, comparison_month: comparison }),
               metric,
             },
           },
@@ -85,9 +86,11 @@ export async function createCostComparison(
       },
       key,
     );
+    if (response.status === 401)
+      return {
+        error: "Your session expired. Sign in again to check AWS costs.",
+      } as const;
     if (response.status === 409) {
-      const running = (await listCostComparisons()).find(pendingCost);
-      if (running) return { job: running } as const;
       return {
         error: "A cost comparison is already running in this workspace.",
       } as const;

@@ -8,10 +8,15 @@ from api.models import AgentJob, ArchitectureDesignRevision
 from api.rbac.permissions import HasPermissions, Permissions
 from api.v1.mixins import ProviderVisibilityMixin
 from api.v1.serializers import BaseSerializerV1, RLSSerializer
+from architecture_evidence.billing_onboarding import onboard
 from architecture_evidence.cost_explorer import KEY as COST_KEY
 from architecture_evidence.cost_explorer import METRICS as COST_METRICS
 from architecture_evidence.cost_explorer import MODE as COST_MODE
-from architecture_evidence.cost_explorer import CostError, comparison_months
+from architecture_evidence.cost_explorer import (
+    CostError,
+    comparison_months,
+    month_to_date_periods,
+)
 from architecture_evidence.cost_jobs import (
     cancel_cost_job,
     start_cost_job,
@@ -65,10 +70,19 @@ class AgentScopeSerializer(serializers.Serializer):
     finding_id = serializers.UUIDField(required=False)
 
 
+class BillingOnboardingSerializer(serializers.Serializer):
+    provider_id = serializers.UUIDField()
+    operation = serializers.ChoiceField(
+        choices=["status", "prepare", "verify", "disable"]
+    )
+    setup = serializers.RegexField(r"^[0-9a-f]{64}$", required=False)
+
+
 class CostScopeSerializer(serializers.Serializer):
     connection_id = serializers.UUIDField()
-    baseline_month = serializers.CharField(max_length=7)
-    comparison_month = serializers.CharField(max_length=7)
+    baseline_month = serializers.CharField(max_length=7, required=False)
+    comparison_month = serializers.CharField(max_length=7, required=False)
+    period = serializers.ChoiceField(choices=["month_to_date"], required=False)
     metric = serializers.ChoiceField(choices=COST_METRICS)
 
 
@@ -91,7 +105,11 @@ class AgentJobCreateSerializer(BaseSerializerV1):
             raise ValidationError("Choose the mode supported by this agent.")
         base = {"design_id", "architecture_version_id"}
         if key == COST_KEY:
-            required = {"connection_id", "baseline_month", "comparison_month", "metric"}
+            required = {"connection_id", "metric"} | (
+                {"period"}
+                if "period" in scope
+                else {"baseline_month", "comparison_month"}
+            )
         elif key == REMEDIATION_KEY:
             required = base | {"finding_id"}
         else:
@@ -229,8 +247,13 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         if connection is None:
             raise NotFound("The AWS billing connection is unavailable.")
         try:
-            periods = comparison_months(
-                scope["baseline_month"], scope["comparison_month"]
+            current = scope.get("period") == "month_to_date"
+            periods = (
+                month_to_date_periods()
+                if current
+                else comparison_months(
+                    scope["baseline_month"], scope["comparison_month"]
+                )
             )
             job = start_cost_job(
                 request.tenant_id,
@@ -239,6 +262,7 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
                 key,
                 periods=periods,
                 metric=scope["metric"],
+                month_to_date=current,
             )
         except AgentJobConflict as error:
             raise ConflictException(str(error)) from None
@@ -324,6 +348,30 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         except ProjectionError as error:
             raise ValidationError(str(error)) from None
         return Response(self.get_serializer(job).data, status=status.HTTP_202_ACCEPTED)
+
+    @extend_schema(request=BillingOnboardingSerializer, responses={200: dict})
+    @action(detail=False, methods=["post"], url_path="cost-onboarding")
+    def cost_onboarding(self, request):
+        if not cost_enabled():
+            raise NotFound()
+        if not self.user_role.manage_billing or not self.user_role.manage_providers:
+            raise PermissionDenied()
+        serializer = BillingOnboardingSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        if set(request.data) - set(serializer.fields) - {"type"}:
+            raise ValidationError("Unsupported billing setup fields.")
+        inputs = serializer.validated_data
+        result = onboard(request.tenant_id, self.get_provider_queryset(), **inputs)
+        return JsonResponse(
+            {
+                "data": {
+                    "type": "cost-onboarding",
+                    "id": str(inputs["provider_id"]),
+                    "attributes": result,
+                }
+            },
+            content_type="application/vnd.api+json",
+        )
 
     @extend_schema(responses={200: dict})
     @action(detail=False, methods=["get"], url_path="cost-connections")

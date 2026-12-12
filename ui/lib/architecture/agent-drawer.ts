@@ -21,9 +21,15 @@ export function activeAgentDrawer(
 export function navigateAgentDrawer(
   drawer: AgentDrawer | null,
   jobId?: string,
+  openReport = false,
 ) {
   const url = new URL(window.location.href);
-  if (jobId && activeAgentDrawer(url.searchParams, true) !== drawer) return;
+  if (
+    jobId &&
+    !openReport &&
+    activeAgentDrawer(url.searchParams, true) !== drawer
+  )
+    return;
 
   for (const param of [...Object.values(AGENT_DRAWER), "design", "revision"]) {
     if (param !== drawer) url.searchParams.delete(param);
@@ -31,7 +37,7 @@ export function navigateAgentDrawer(
   if (drawer) url.searchParams.set(drawer, jobId ?? "");
   if (url.href === window.location.href) return;
 
-  if (drawer && !jobId) {
+  if (drawer && (!jobId || openReport)) {
     window.history.pushState(null, "", url);
   } else {
     window.history.replaceState(null, "", url);

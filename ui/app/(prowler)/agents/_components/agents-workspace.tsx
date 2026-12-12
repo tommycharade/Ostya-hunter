@@ -8,8 +8,12 @@ import {
   Wrench,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
+import {
+  createCostComparison,
+  listCostComparisons,
+} from "@/actions/architecture/cloud-cost";
 import {
   Conversation,
   ConversationContent,
@@ -48,10 +52,21 @@ import type {
 } from "@/lib/architecture/remediation";
 
 import { AGENT_DETAILS, AGENT_ID, type AgentId } from "../_lib/agent-routing";
+import {
+  costChatAction,
+  isBillingQuestion,
+  parseCostQuestion,
+} from "../_lib/cost-question";
 import { useAgentSettings } from "../_lib/use-agent-settings";
 
 import { AgentComposer } from "./agent-composer";
 import { CloudCostDrawer } from "./cloud-cost-drawer";
+import {
+  CostChatAnswer,
+  CostHistoryAnswer,
+  type CostReply,
+  SavedCostAnswer,
+} from "./cost-chat-answer";
 import { RemediationDrawer } from "./remediation-drawer";
 
 const AGENT_ICONS = {
@@ -64,7 +79,7 @@ const AGENT_ICONS = {
 interface PreviewTurn {
   message: LighthouseV2Message;
   recipients: AgentId[];
-  costMention: boolean;
+  cost?: CostReply;
 }
 
 export function AgentsWorkspace({
@@ -77,7 +92,9 @@ export function AgentsWorkspace({
   proposal,
   proposalHistory,
   costConnections = null,
+  billingSessionExpired = false,
   costJob = null,
+  costLinkUnavailable = false,
   costHistory = [],
 }: {
   preferenceScope: string | null;
@@ -89,13 +106,54 @@ export function AgentsWorkspace({
   proposal: RemediationJob | null;
   proposalHistory: RemediationJob[];
   costConnections?: CostConnection[] | null;
+  billingSessionExpired?: boolean;
   costJob?: CostJob | null;
+  costLinkUnavailable?: boolean;
   costHistory?: CostJob[];
 }) {
   const { disabled, setAgentEnabled } = useAgentSettings(preferenceScope);
   const [turns, setTurns] = useState<PreviewTurn[]>([]);
   const agents = Object.values(AGENT_ID);
-  const drawer = activeAgentDrawer(useSearchParams(), openReview);
+  const params = useSearchParams();
+  const drawer = activeAgentDrawer(params, openReview);
+  const chatJobs = turns
+    .flatMap((turn) => (turn.cost?.job ? [turn.cost.job] : []))
+    .reverse();
+  const history = [
+    ...chatJobs,
+    ...costHistory.filter((row) => !chatJobs.some((job) => job.id === row.id)),
+  ].slice(0, 10);
+  // Only explicit requests for details or the manual form open the sheet.
+  const [costDetails, setCostDetails] = useState<{
+    job: CostJob | null;
+  } | null>(null);
+  useEffect(() => {
+    if (!costDetails) return;
+    const close = () => setCostDetails(null);
+    window.addEventListener("popstate", close);
+    return () => window.removeEventListener("popstate", close);
+  }, [costDetails]);
+
+  function openCostDetails(job?: CostJob) {
+    setCostDetails({ job: job ?? null });
+    navigateAgentDrawer(AGENT_DRAWER.COST_ANALYST, job?.id, true);
+  }
+
+  function updateReply(id: string, next: CostReply) {
+    setTurns((previous) =>
+      previous.map((turn) => {
+        if (turn.message.id !== id) return turn;
+        const job = turn.cost?.job;
+        if (
+          job &&
+          (next.job?.id !== job.id ||
+            !["queued", "running"].includes(job.attributes.state))
+        )
+          return turn;
+        return { ...turn, cost: { ...turn.cost, ...next } };
+      }),
+    );
+  }
   const canOpenRemediation = Boolean(
     remediationInput || remediationIssue || proposal,
   );
@@ -104,22 +162,42 @@ export function AgentsWorkspace({
   const threatEnabled = !disabled.includes(AGENT_ID.THREAT_MODELLER);
 
   function addPreviewMessage(text: string, recipients: AgentId[]) {
+    const action = costChatAction(text);
     const costMention =
       costEnabled &&
       recipients.includes(AGENT_ID.CLOUD_COST_ANALYST) &&
-      /(?:^|\s)@cloud-cost-analyst(?![a-z0-9_-])/i.test(text);
+      (/(?:^|\s)@cloud-cost-analyst(?![a-z0-9_-])/i.test(text) ||
+        action !== undefined ||
+        isBillingQuestion(text));
+    const id = crypto.randomUUID();
+    const query =
+      costMention && !action && !billingSessionExpired
+        ? parseCostQuestion(text, costConnections)
+        : undefined;
+    let reply: CostReply | undefined;
     if (costMention) {
-      navigateAgentDrawer(AGENT_DRAWER.COST_ANALYST);
+      if (billingSessionExpired) {
+        reply = {
+          error: "Your session expired. Sign in again to check AWS costs.",
+        };
+      } else if (action === "history") {
+        reply = { history: null };
+      } else if (action === "form") {
+        openCostDetails();
+      } else if (query) {
+        reply = "error" in query ? query : { query };
+      }
     } else if (
       remediationEnabled &&
-      (remediationInput || remediationIssue) &&
+      canOpenRemediation &&
       recipients.includes(AGENT_ID.REMEDIATION_ENGINEER) &&
       /(?:^|\s)@remediation-engineer(?![a-z0-9_-])/i.test(text)
     ) {
       navigateAgentDrawer(AGENT_DRAWER.REMEDIATION);
     } else if (
+      threatEnabled &&
       reviewContext &&
-      canStartReview &&
+      (canStartReview || reviewContext.job) &&
       recipients.includes(AGENT_ID.THREAT_MODELLER) &&
       /(?:^|\s)@threat-modeller(?![a-z0-9_-])/i.test(text)
     ) {
@@ -127,12 +205,11 @@ export function AgentsWorkspace({
     }
     const insertedAt = new Date().toISOString();
     setTurns((previous) => {
-      const id = "preview-turn-" + (previous.length + 1);
       return [
         ...previous,
         {
           recipients,
-          costMention,
+          cost: reply,
           message: {
             id,
             role: LIGHTHOUSE_V2_MESSAGE_ROLE.USER,
@@ -153,6 +230,58 @@ export function AgentsWorkspace({
         },
       ];
     });
+    if (reply?.history === null) {
+      void listCostComparisons()
+        .catch(() => null)
+        .then((saved) => {
+          updateReply(
+            id,
+            saved === null || !costConnections
+              ? {
+                  history: undefined,
+                  error:
+                    "I couldn’t load saved comparisons. Check your billing access and try again.",
+                }
+              : {
+                  history: saved.filter(({ attributes }) =>
+                    costConnections.some(
+                      (connection) =>
+                        connection.id === attributes.cost_connection_id &&
+                        (!attributes.result ||
+                          attributes.result.scope.account ===
+                            connection.attributes.account),
+                    ),
+                  ),
+                },
+          );
+        });
+    } else if (query && !("error" in query)) {
+      const { connection, baseline, comparison, metric } = query;
+      void createCostComparison({
+        connection,
+        baseline,
+        comparison,
+        metric,
+        key: id,
+        ...(query.monthToDate ? { monthToDate: true } : {}),
+      })
+        .then((result) => {
+          if (
+            result.job &&
+            result.job.attributes.cost_connection_id === connection
+          )
+            updateReply(id, { job: result.job });
+          else
+            updateReply(id, {
+              error: result.error ?? "The comparison could not be verified.",
+            });
+        })
+        .catch(() =>
+          updateReply(id, {
+            error: "I couldn’t start the comparison. Try again.",
+          }),
+        );
+    }
   }
 
   return (
@@ -162,7 +291,7 @@ export function AgentsWorkspace({
         aria-labelledby="agent-chat-title"
         variant="base"
         padding="none"
-        className="h-[min(38rem,calc(100dvh-7rem))] min-h-[27rem] min-w-0 gap-0 overflow-hidden lg:h-[calc(100dvh-8rem)] lg:min-h-[32rem]"
+        className="h-[calc(100dvh-7rem)] min-h-[27rem] min-w-0 gap-0 overflow-hidden sm:h-[min(38rem,calc(100dvh-7rem))] lg:h-[calc(100dvh-8rem)] lg:min-h-[32rem]"
       >
         <CardHeader className="border-border-neutral-secondary [container-type:normal] shrink-0 gap-1 border-b px-4 py-4 sm:px-6">
           <h2
@@ -177,7 +306,7 @@ export function AgentsWorkspace({
               : canStartReview
                 ? "Mention Threat Modeller to review a saved design."
                 : costConnections?.length
-                  ? "Mention Cloud Cost Analyst to compare AWS account costs."
+                  ? "Ask about your AWS bill or mention an agent."
                   : "Agent replies will appear here once the agents are connected."}
           </CardDescription>
           <CardAction>
@@ -195,7 +324,20 @@ export function AgentsWorkspace({
         <CardContent className="flex min-h-0 flex-1">
           <Conversation aria-label="Agent conversation" initial="instant">
             <ConversationContent className="mx-auto min-h-full max-w-4xl gap-5 px-4 py-5 sm:px-6">
-              {turns.length === 0 ? (
+              {costJob ? (
+                <SavedCostAnswer
+                  key={costJob.id}
+                  initialJob={costJob}
+                  connections={costConnections}
+                  onDetails={openCostDetails}
+                />
+              ) : costLinkUnavailable ? (
+                <p role="status" className="text-sm">
+                  This saved comparison is unavailable. Ask a new question
+                  below.
+                </p>
+              ) : null}
+              {!costJob && !costLinkUnavailable && turns.length === 0 ? (
                 <ConversationEmptyState
                   className="min-h-full flex-1 p-2 sm:p-5"
                   icon={
@@ -208,7 +350,7 @@ export function AgentsWorkspace({
                   description="Message all enabled agents, or type @ to mention a specific agent."
                 />
               ) : (
-                turns.map(({ message, recipients, costMention }) => (
+                turns.map(({ message, recipients, cost }) => (
                   <div
                     key={message.id}
                     className="flex min-w-0 flex-col gap-1.5"
@@ -220,28 +362,25 @@ export function AgentsWorkspace({
                         .join(", ")}
                     </p>
                     <MessageBubble message={message} />
-                    {costMention && (
-                      <div className="border-border-neutral-secondary max-w-sm rounded-lg border p-3">
-                        <p className="text-sm font-medium">
-                          Cloud Cost Analyst
-                        </p>
-                        <p className="text-text-neutral-secondary text-sm">
-                          Choose an AWS billing account and two closed months to
-                          compare.
-                        </p>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="link"
-                          className="px-0"
-                          disabled={!costEnabled}
-                          onClick={() =>
-                            navigateAgentDrawer(AGENT_DRAWER.COST_ANALYST)
+                    {cost?.history !== undefined ? (
+                      <CostHistoryAnswer
+                        jobs={cost.history}
+                        connections={costConnections}
+                        onDetails={openCostDetails}
+                      />
+                    ) : (
+                      cost && (
+                        <CostChatAnswer
+                          reply={cost}
+                          label={
+                            costConnections?.find(
+                              (item) => item.id === cost.query?.connection,
+                            )?.attributes.label ?? "AWS account"
                           }
-                        >
-                          Open cost comparison
-                        </Button>
-                      </div>
+                          onChange={(job) => updateReply(message.id, { job })}
+                          onDetails={openCostDetails}
+                        />
+                      )
                     )}
                   </div>
                 ))
@@ -308,44 +447,6 @@ export function AgentsWorkspace({
               );
             })}
           </ul>
-          {(costConnections !== null || costJob) && (
-            <div className="px-4 py-3">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!costEnabled && !costJob}
-                onClick={() => navigateAgentDrawer(AGENT_DRAWER.COST_ANALYST)}
-              >
-                Open Cloud Cost Analyst
-              </Button>
-            </div>
-          )}
-          {canOpenRemediation && (
-            <div className="px-4 py-3">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!remediationEnabled && !proposal}
-                onClick={() => navigateAgentDrawer(AGENT_DRAWER.REMEDIATION)}
-              >
-                Open Remediation Engineer
-              </Button>
-            </div>
-          )}
-          {reviewContext && (canStartReview || reviewContext.job) && (
-            <div className="px-4 pb-4">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!threatEnabled && !reviewContext.job}
-                onClick={() => navigateAgentDrawer(AGENT_DRAWER.THREAT_REVIEW)}
-              >
-                {reviewContext.job
-                  ? "Open threat review"
-                  : "Review a saved design"}
-              </Button>
-            </div>
-          )}
         </CardContent>
       </Card>
       {canOpenRemediation && (
@@ -364,12 +465,16 @@ export function AgentsWorkspace({
       )}
       <CloudCostDrawer
         connections={costConnections}
-        initialJob={costJob}
-        history={costHistory}
-        open={drawer === AGENT_DRAWER.COST_ANALYST}
+        key={costDetails ? (costDetails.job?.id ?? "history") : "closed"}
+        initialJob={costDetails?.job ?? null}
+        history={history}
+        open={Boolean(costDetails) && drawer === AGENT_DRAWER.COST_ANALYST}
         enabled={costEnabled}
         onOpenChange={(open) => {
-          if (!open) navigateAgentDrawer(null);
+          if (!open) {
+            setCostDetails(null);
+            navigateAgentDrawer(null);
+          }
         }}
       />
       {reviewContext && (

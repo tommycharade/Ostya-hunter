@@ -32,7 +32,12 @@ def connection(scans_fixture, monkeypatch):
         )
 
 
-def create_request(client, connection, key, **scope):
+def create_request(client, connection, key, *, current=False, **scope):
+    window = (
+        {"period": "month_to_date"}
+        if current
+        else {"baseline_month": "2026-10", "comparison_month": "2026-11"}
+    )
     return client.post(
         reverse("agent-job-list"),
         data=json.dumps(
@@ -44,8 +49,7 @@ def create_request(client, connection, key, **scope):
                         "mode": "account_cost_comparison",
                         "scope": {
                             "connection_id": str(connection.pk),
-                            "baseline_month": "2026-10",
-                            "comparison_month": "2026-11",
+                            **window,
                             "metric": "UnblendedCost",
                             **scope,
                         },
@@ -113,6 +117,10 @@ def test_other_tenant_cannot_select_connection_or_read_report(
         create_test_user, tenants_fixture[1]
     )
     assert create_request(other, connection, uuid4()).status_code in (403, 404)
+    assert create_request(other, connection, uuid4(), current=True).status_code in (
+        403,
+        404,
+    )
     for route in ("agent-job-detail", "agent-job-artifact"):
         assert other.get(reverse(route, kwargs={"pk": job_id})).status_code in (
             403,
@@ -212,3 +220,32 @@ def test_billing_denial_does_not_publish_a_report(
     assert attributes["failure_code"] == "cost-access-denied"
     assert attributes["result"] is None
     storage.assert_not_called()
+
+
+def test_month_to_date_only_accepts_server_managed_window(
+    connection, authenticated_client
+):
+    from datetime import UTC, datetime
+
+    for invalid in (
+        {"period": "future"},
+        {"baseline_month": "2026-10"},
+        {"account": "other"},
+    ):
+        assert (
+            create_request(
+                authenticated_client, connection, uuid4(), current=True, **invalid
+            ).status_code
+            == 400
+        )
+    key = uuid4()
+    response = create_request(authenticated_client, connection, key, current=True)
+    assert response.status_code == 202, response.content
+    with rls_transaction(str(connection.tenant_id)):
+        job = AgentJob.objects.get(pk=response.json()["data"]["id"])
+        assert job.projection["period"] == "month_to_date"
+        assert (
+            job.projection["periods"][1]["Start"]
+            == datetime.now(UTC).date().replace(day=1).isoformat()
+        )
+    assert create_request(authenticated_client, connection, key).status_code == 409

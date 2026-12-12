@@ -28,6 +28,7 @@ import {
   remediationSourceMessage,
   remediationStateLabel,
 } from "@/lib/architecture/remediation";
+import { LIGHTHOUSE_ROUTE } from "@/lib/lighthouse-routes";
 
 function downloadPatch(patch: string) {
   const url = URL.createObjectURL(
@@ -169,7 +170,7 @@ export function RemediationDrawer({
                 </Link>
                 <Link
                   className="underline"
-                  href={"/lighthouse/agents?review=" + source.review_id}
+                  href={LIGHTHOUSE_ROUTE.AGENTS + "?review=" + source.review_id}
                 >
                   Open cited threat review
                 </Link>
@@ -288,7 +289,7 @@ export function RemediationDrawer({
                 <Link
                   className="text-sm underline"
                   key={row.id}
-                  href={"/lighthouse/agents?proposal=" + row.id}
+                  href={LIGHTHOUSE_ROUTE.AGENTS + "?proposal=" + row.id}
                 >
                   {remediationStateLabel[row.attributes.state]} ·{" "}
                   {new Date(row.attributes.inserted_at).toLocaleString("en-GB")}

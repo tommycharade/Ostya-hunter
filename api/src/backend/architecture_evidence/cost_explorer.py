@@ -1,7 +1,7 @@
-"""Exact, bounded comparisons of two closed AWS billing months."""
+"""Exact, bounded comparisons of closed AWS billing months or month-to-date windows."""
 
 import re
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, localcontext
 
 KEY = "cloud_cost_analyst"
@@ -25,6 +25,18 @@ def _month_number(year, month):
 def _first_of_month(number):
     year, month = divmod(number, 12)
     return date(year, month + 1, 1).isoformat()
+
+
+def month_to_date_periods(*, today=None):
+    """Freeze both windows at admission. Cost Explorer excludes the end date."""
+    today = today or datetime.now(UTC).date()
+    current = today.replace(day=1)
+    prior = (current - timedelta(days=1)).replace(day=1)
+    previous_end = min(current, prior + timedelta(days=today.day))
+    return [
+        {"Start": prior.isoformat(), "End": previous_end.isoformat()},
+        {"Start": current.isoformat(), "End": (today + timedelta(days=1)).isoformat()},
+    ]
 
 
 def comparison_months(baseline, comparison, *, today=None):
@@ -75,7 +87,7 @@ def _amount(metrics, key):
     return Decimal(amount), unit
 
 
-def _grouped(client, params, metric):
+def _grouped(client, params, metric, *, dimension="SERVICE"):
     services, units, request_ids = {}, set(), []
     estimated = False
     token = None
@@ -83,7 +95,7 @@ def _grouped(client, params, metric):
     for _ in range(MAX_PAGES):
         response = client.get_cost_and_usage(
             **params,
-            GroupBy=[{"Type": "DIMENSION", "Key": "SERVICE"}],
+            GroupBy=[{"Type": "DIMENSION", "Key": dimension}],
             **({"NextPageToken": token} if token else {}),
         )
         entry, aws_id = _read_page(response, params["TimePeriod"])
@@ -145,7 +157,23 @@ def _period(client, params, metric):
     )
 
 
-def compare_costs(client, *, account, billing_view, metric, periods):
+def verify_cost_access(client, account):
+    today = datetime.now(UTC).date()
+    current = _month_number(today.year, today.month)
+    period = {"Start": _first_of_month(current - 1), "End": _first_of_month(current)}
+    response = client.get_cost_and_usage(
+        TimePeriod=period,
+        Granularity="MONTHLY",
+        Metrics=["UnblendedCost"],
+        Filter={"Dimensions": {"Key": "LINKED_ACCOUNT", "Values": [account]}},
+    )
+    entry, _ = _read_page(response, period)
+    _amount(entry["Total"], "UnblendedCost")
+
+
+def compare_costs(
+    client, *, account, billing_view, metric, periods, month_to_date=False
+):
     if not re.fullmatch(r"\d{12}", account) or metric not in METRICS:
         raise CostError("cost-invalid-scope")
     params = {
@@ -185,6 +213,29 @@ def compare_costs(client, *, account, billing_view, metric, periods):
                 for name, old, new, delta in rows
             ]
             delta = format(after - before, "f")
+            extra = {}
+            ids = []
+            if month_to_date:
+                records, units, estimated, ids = _grouped(
+                    client,
+                    {**params, "TimePeriod": periods[1]},
+                    metric,
+                    dimension="RECORD_TYPE",
+                )
+                if units - {currency}:
+                    raise CostError("cost-mixed-units")
+                if sum(records.values(), ZERO) != after:
+                    raise CostError("cost-unreconciled")
+                credits = records.get("Credit", ZERO)
+                second["estimated"] = second["estimated"] or estimated
+                extra = {
+                    "period": "month_to_date",
+                    "charges": {
+                        "before_credits": format(after - credits, "f"),
+                        "credits": format(credits, "f"),
+                        "request_ids": ids,
+                    },
+                }
     except (KeyError, TypeError, IndexError, AttributeError):
         raise CostError("cost-invalid-source") from None
     return {
@@ -200,7 +251,7 @@ def compare_costs(client, *, account, billing_view, metric, periods):
         "periods": [first, second],
         "delta": delta,
         "services": services,
-        "query_count": sum(
-            len(row["grouped_request_ids"]) + 1 for row in (first, second)
-        ),
+        **extra,
+        "query_count": len(ids)
+        + sum(len(row["grouped_request_ids"]) + 1 for row in (first, second)),
     }

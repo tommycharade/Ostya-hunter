@@ -37,7 +37,7 @@ export default async function LighthouseAgentsPage({
     cost?: string;
   }>;
 }) {
-  const [session, query, availability, remediation, costConnections] =
+  const [session, query, availability, remediation, billing] =
     await Promise.all([
       auth(),
       searchParams,
@@ -45,6 +45,7 @@ export default async function LighthouseAgentsPage({
       getRemediationInput(),
       listCostConnections(),
     ]);
+  const costConnections = billing === "expired" ? null : billing;
   const { input: remediationInput, sourceIssue: remediationIssue } =
     remediation;
   const preferenceScope =
@@ -61,6 +62,7 @@ export default async function LighthouseAgentsPage({
       query.cost ? readCostComparison(query.cost) : null,
       costConnections ? listCostComparisons() : [],
     ]);
+  const linkedCost = costJob?.id === query.cost ? costJob : null;
   const selected = job?.attributes.design_id ?? query.design ?? "";
   let reviewContext: ThreatReviewContext | undefined;
   if (availability.available || job) {
@@ -113,8 +115,10 @@ export default async function LighthouseAgentsPage({
         proposal={proposal}
         proposalHistory={proposalHistory}
         costConnections={costConnections}
-        costJob={costJob}
-        costHistory={costHistory}
+        billingSessionExpired={billing === "expired"}
+        costJob={linkedCost}
+        costLinkUnavailable={Boolean(query.cost && !linkedCost)}
+        costHistory={costHistory ?? []}
       />
     </ContentLayout>
   );

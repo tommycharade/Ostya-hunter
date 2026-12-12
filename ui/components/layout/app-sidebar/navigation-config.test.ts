@@ -90,7 +90,7 @@ describe("getNavigationConfig", () => {
 
     // When
     const [primarySection] = getNavigationConfig({
-      pathname: "/lighthouse/agents",
+      pathname: "/agents",
     });
 
     // Then
@@ -98,7 +98,7 @@ describe("getNavigationConfig", () => {
       primarySection.items.find((item) => item.label === "Agents"),
     ).toEqual({
       kind: NAVIGATION_ITEM_KIND.LINK,
-      href: "/lighthouse/agents",
+      href: "/agents",
       label: "Agents",
       icon: BotMessageSquare,
       active: true,

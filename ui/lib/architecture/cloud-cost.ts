@@ -32,6 +32,7 @@ const costPeriod = z.object({
 });
 
 export const costReport = z.object({
+  fetched_at: z.iso.datetime({ offset: true }).optional(),
   source: z.literal("AWS Cost Explorer GetCostAndUsage"),
   metric: costMetric,
   currency: z.string().regex(/^[A-Z]{3}$/),
@@ -40,6 +41,8 @@ export const costReport = z.object({
     account: accountId,
     resource_allocation: z.literal("unavailable"),
   }),
+  period: z.literal("month_to_date").optional(),
+  charges: z.object({ before_credits: decimal, credits: decimal }).optional(),
   periods: z.tuple([costPeriod, costPeriod]),
   delta: decimal,
   services: z.array(
@@ -80,6 +83,7 @@ export const costJob = z.object({
 
 export const costSubmission = z.object({
   connection: reviewId,
+  monthToDate: z.boolean().optional(),
   comparison: month,
   baseline: month,
   metric: costMetric,
@@ -101,6 +105,19 @@ export function costMonthLabel(date: string) {
   return utc.format(new Date(date + "T00:00:00Z"));
 }
 
+export function costPeriodLabel(
+  period: CostReport["periods"][number],
+  kind?: CostReport["period"],
+) {
+  if (!kind) return costMonthLabel(period.start);
+  const last = new Date(period.end_exclusive + "T00:00:00Z");
+  last.setUTCDate(last.getUTCDate() - 1);
+  return (
+    (last.getUTCDate() === 1 ? "1 " : "1–" + last.getUTCDate() + " ") +
+    costMonthLabel(period.start)
+  );
+}
+
 export function closedCostMonths(now = new Date()) {
   return Array.from({ length: 12 }, (_, offset) => {
     const start = new Date(
@@ -120,7 +137,7 @@ export function costFailure(code: string) {
     case "cost-scope-revoked":
       return "Access to this billing connection changed while the comparison was running.";
     case "cost-data-unavailable":
-      return "AWS did not return billing data for the selected months. Try another pair of closed months.";
+      return "AWS hasn’t supplied billing data for the selected period. Try again later.";
     case "cost-unreconciled":
       return "The AWS service breakdown and account total differ. Run the comparison again after the billing data refreshes.";
     case "cost-mixed-units":

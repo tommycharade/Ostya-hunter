@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useRef, useState, useTransition } from "react";
 
 import {
@@ -31,7 +32,7 @@ import {
   costFailure,
   costMetric,
   costMetricLabels,
-  costMonthLabel,
+  costPeriodLabel,
   pendingCost,
   type CostConnection,
   type CostJob,
@@ -72,7 +73,9 @@ function Comparison({ report, job }: { report: CostReport; job: CostJob }) {
       aria-label="Reconciled cost comparison"
     >
       <div>
-        <h3 className="text-base font-semibold">Account cost comparison</h3>
+        <h3 className="text-base font-semibold">
+          {report.period ? "Month-to-date estimate" : "Account cost comparison"}
+        </h3>
         <p className="text-text-neutral-secondary text-sm">
           AWS account {report.scope.account} · {costMetricLabels[report.metric]}
         </p>
@@ -84,7 +87,7 @@ function Comparison({ report, job }: { report: CostReport; job: CostJob }) {
             className="border-border-neutral-secondary rounded-lg border p-3"
           >
             <dt className="text-text-neutral-secondary text-sm">
-              {costMonthLabel(period.start)}
+              {costPeriodLabel(period, report.period)}
             </dt>
             <dd className="mt-1 font-semibold break-all tabular-nums">
               {money(period.total, report.currency)}
@@ -103,6 +106,13 @@ function Comparison({ report, job }: { report: CostReport; job: CostJob }) {
           </dd>
         </div>
       </dl>
+      {report.charges && (
+        <p className="text-text-neutral-secondary text-sm">
+          {costPeriodLabel(report.periods[1], report.period)} · Before credits{" "}
+          {money(report.charges.before_credits, report.currency)} · Credits{" "}
+          {money(report.charges.credits, report.currency)}
+        </p>
+      )}
       {drivers.length > 0 && (
         <div>
           <h4 className="text-sm font-medium">Drivers of the change</h4>
@@ -134,13 +144,13 @@ function Comparison({ report, job }: { report: CostReport; job: CostJob }) {
             </summary>
             <dl className="text-text-neutral-secondary mt-2 ml-4 space-y-1 text-sm">
               <div>
-                <dt>{costMonthLabel(report.periods[0].start)}</dt>
+                <dt>{costPeriodLabel(report.periods[0], report.period)}</dt>
                 <dd className="break-all tabular-nums">
                   {money(row.baseline, report.currency)}
                 </dd>
               </div>
               <div>
-                <dt>{costMonthLabel(report.periods[1].start)}</dt>
+                <dt>{costPeriodLabel(report.periods[1], report.period)}</dt>
                 <dd className="break-all tabular-nums">
                   {money(row.comparison, report.currency)}
                 </dd>
@@ -197,10 +207,21 @@ export function CloudCostDrawer({
 }: CloudCostDrawerProps) {
   const id = useId();
   const [months] = useState(() => closedCostMonths());
-  const [connection, chooseConnection] = useState(connections?.[0]?.id ?? "");
-  const [baseline, chooseBaseline] = useState(months[1].value);
-  const [comparison, chooseComparison] = useState(months[0].value);
-  const [metric, chooseMetric] = useState<CostMetric>("UnblendedCost");
+  const [connection, chooseConnection] = useState(
+    initialJob?.attributes.cost_connection_id ?? connections?.[0]?.id ?? "",
+  );
+  const initialMonths = initialJob?.attributes.result?.period
+    ? undefined
+    : initialJob?.attributes.result?.periods;
+  const [baseline, chooseBaseline] = useState(
+    initialMonths?.[0].start.slice(0, 7) ?? months[1].value,
+  );
+  const [comparison, chooseComparison] = useState(
+    initialMonths?.[1].start.slice(0, 7) ?? months[0].value,
+  );
+  const [metric, chooseMetric] = useState<CostMetric>(
+    initialJob?.attributes.result?.metric ?? "UnblendedCost",
+  );
   const [job, setJob] = useState(
     initialJob ?? history.find(pendingCost) ?? null,
   );
@@ -306,6 +327,11 @@ export function CloudCostDrawer({
               className="space-y-3"
               aria-label="Compare cloud costs"
             >
+              {job?.attributes.result?.period && (
+                <p className="text-sm font-medium">
+                  Start a separate comparison of closed months
+                </p>
+              )}
               <div className="space-y-1">
                 <label
                   htmlFor={id + "-account"}
@@ -407,6 +433,16 @@ export function CloudCostDrawer({
               {connections === null
                 ? "Cloud Cost Analyst is unavailable for this workspace or role."
                 : "There is no AWS billing connection available for this workspace."}
+              {connections !== null && (
+                <>
+                  {" "}
+                  Open{" "}
+                  <Link className="underline" href="/providers">
+                    Providers
+                  </Link>{" "}
+                  and choose AWS billing access from the connected account menu.
+                </>
+              )}
             </p>
           )}
           {message && (
@@ -467,9 +503,9 @@ export function CloudCostDrawer({
                   {saved.map((row) => {
                     const report = row.attributes.result;
                     const label = report
-                      ? costMonthLabel(report.periods[0].start) +
+                      ? costPeriodLabel(report.periods[0], report.period) +
                         " to " +
-                        costMonthLabel(report.periods[1].start) +
+                        costPeriodLabel(report.periods[1], report.period) +
                         " · " +
                         costMetricLabels[report.metric]
                       : new Date(row.attributes.inserted_at).toLocaleString(

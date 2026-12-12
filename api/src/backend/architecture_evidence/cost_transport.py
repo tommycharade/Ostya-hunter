@@ -3,7 +3,9 @@
 import json
 import os
 import re
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 
 import boto3
 from architecture_evidence.contract import canonical_bytes
@@ -40,6 +42,71 @@ def validate_billing_connection(connection):
         raise CostError("cost-invalid-scope")
 
 
+def controller_arn():
+    role = os.getenv("OSTYA_COST_CONTROLLER_ROLE_ARN", "")
+    path = os.getenv("OSTYA_COST_CONTROLLER_SESSION_FILE", "")
+    if path and "OSTYA_COST_CONTROLLER_EXTERNAL_ID" in os.environ:
+        return None
+    if re.fullmatch(r"arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]+", role) and (
+        Path(path).is_absolute()
+        or re.fullmatch(
+            r"[a-f0-9]{32,64}", os.getenv("OSTYA_COST_CONTROLLER_EXTERNAL_ID", "")
+        )
+    ):
+        return role
+    return None
+
+
+def _mounted_session(path, role):
+    # The host publishes a new controller session with atomic rename. Re-read it
+    # on each operation and never consult the scanner's default credential chain.
+    try:
+        payload = json.loads(Path(path).read_bytes())
+        if (
+            payload["RoleArn"] != role
+            or datetime.fromisoformat(payload["Expiration"])
+            <= datetime.now(UTC) + timedelta(seconds=90)
+            or not all(
+                isinstance(payload[k], str) and payload[k]
+                for k in ("AccessKeyId", "SecretAccessKey", "SessionToken")
+            )
+        ):
+            raise CostError("cost-access-denied")
+        return payload
+    except (OSError, KeyError, TypeError, ValueError):
+        raise CostError("cost-access-denied") from None
+
+
+def _controller():
+    # Existing operator-managed installations can use their direct workload role.
+    if not any(
+        name in os.environ
+        for name in (
+            "OSTYA_COST_CONTROLLER_ROLE_ARN",
+            "OSTYA_COST_CONTROLLER_EXTERNAL_ID",
+            "OSTYA_COST_CONTROLLER_SESSION_FILE",
+        )
+    ):
+        return boto3
+    role = controller_arn()
+    if not role:
+        raise CostError("cost-invalid-scope")
+    if path := os.getenv("OSTYA_COST_CONTROLLER_SESSION_FILE"):
+        credentials = _mounted_session(path, role)
+    else:
+        credentials = boto3.client("sts", region_name=_REGION, config=_IO).assume_role(
+            RoleArn=role,
+            ExternalId=os.environ["OSTYA_COST_CONTROLLER_EXTERNAL_ID"],
+            DurationSeconds=900,
+            RoleSessionName="ostya-billing-controller",
+        )["Credentials"]
+    return boto3.Session(
+        aws_access_key_id=credentials["AccessKeyId"],
+        aws_secret_access_key=credentials["SecretAccessKey"],
+        aws_session_token=credentials["SessionToken"],
+    )
+
+
 def billing_client(connection):
     validate_billing_connection(connection)
     view = connection.billing_view_arn
@@ -54,13 +121,17 @@ def billing_client(connection):
                 "Resource": view,
             }
         )
-    credentials = boto3.client("sts", region_name=_REGION, config=_IO).assume_role(
-        RoleArn=connection.role_arn,
-        ExternalId=connection.external_id,
-        DurationSeconds=900,
-        RoleSessionName="ostya-cost-explorer",
-        Policy=json.dumps({"Version": "2012-10-17", "Statement": statements}),
-    )["Credentials"]
+    credentials = (
+        _controller()
+        .client("sts", region_name=_REGION, config=_IO)
+        .assume_role(
+            RoleArn=connection.role_arn,
+            ExternalId=connection.external_id,
+            DurationSeconds=900,
+            RoleSessionName="ostya-cost-explorer",
+            Policy=json.dumps({"Version": "2012-10-17", "Statement": statements}),
+        )["Credentials"]
+    )
     return boto3.client(
         "ce",
         region_name="us-east-1",
@@ -74,7 +145,7 @@ def billing_client(connection):
 class CostStorage:
     def __init__(self):
         self.bucket = os.environ["OSTYA_COST_ARTIFACT_BUCKET"]
-        self.s3 = boto3.client(
+        self.s3 = _controller().client(
             "s3",
             region_name=_REGION,
             config=Config(

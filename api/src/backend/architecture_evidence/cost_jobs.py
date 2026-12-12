@@ -80,10 +80,14 @@ def _scope_digest(connection):
     )
 
 
-def start_cost_job(tenant, author, connection, key, *, periods, metric):
+def start_cost_job(
+    tenant, author, connection, key, *, periods, metric, month_to_date=False
+):
     validate_billing_connection(connection)
     binding = _scope_digest(connection)
     projection = {"periods": periods, "metric": metric, "connection_digest": binding}
+    if month_to_date:
+        projection["period"] = "month_to_date"
     digest = content_digest([KEY, MODE, projection])
     query = {"tenant_id": tenant, "author_id": author, "idempotency_key": key}
     now = timezone.now()
@@ -250,6 +254,7 @@ def reconcile_cost_job(tenant, job_id):
             billing_view=connection.billing_view_arn,
             metric=job.projection["metric"],
             periods=job.projection["periods"],
+            month_to_date=job.projection.get("period") == "month_to_date",
         )
         if not _current(job):
             return

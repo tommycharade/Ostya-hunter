@@ -1084,7 +1084,7 @@ class ArchitectureDesignRun(RowLevelSecurityProtectedModel):
 
 
 class CostConnection(RowLevelSecurityProtectedModel):
-    """An operator-managed, account-level billing connection."""
+    """An account-level billing connection, enabled only after verification."""
 
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     provider = models.OneToOneField(Provider, on_delete=models.CASCADE)
