@@ -42,7 +42,9 @@ class Channel:
             ),
             separators=(",", ":"),
         ).encode()
-        for i in range(3):
+        # Claims wait for an independent ECS observation by the controller.
+        attempts = 10 if op == "claim" else 3
+        for i in range(attempts):
             stamp = str(int(time.time()))
             signature = hmac.new(
                 self.key, stamp.encode() + b"." + body, hashlib.sha256
@@ -65,7 +67,8 @@ class Channel:
                     raise RuntimeError
             except requests.RequestException:
                 pass
-            time.sleep(2**i)
+            if i + 1 < attempts:
+                time.sleep(min(2**i, 8))
         raise RuntimeError
 
 

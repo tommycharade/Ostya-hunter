@@ -59,6 +59,36 @@ For a pinned S3 version, supply the full key as `prefix` and its non-null `versi
 8. In Data Discovery, register the administrator-issued reference. Operators may instead pre-register configured sources with `python manage.py discovery register`. Validate access, then review scope and limits before starting the first scan. Validation may fetch a single log event or one byte of a selected object. An empty source cannot demonstrate content access. Check each preflight result separately. A single probe cannot verify access to every object or key.
 9. Use Scan history to check execution and actual coverage. Use Findings to assign, investigate, accept a time-limited exception, mark a false positive or request verification. The posture action compares the latest ingested posture evidence. Run a fresh Hunter posture scan first. Content verification repeats the original full scope and log window. Sampled policies require a new full scan. Only complete, nonempty inspected scope can support a negative verification. Exceptions retain evidence and expire. There is no source edit, native service enablement or external ticket operation.
 
+## Worker checks and recovery
+
+Run the reconciler continuously. While a workflow is running, it queries the configured cluster for a single task with the attempt UUID as its starter. It checks the task ARN, running state, task definition and scanner image digest before binding the attempt. The workload API accepts configuration claims only from the bound ARN with the binding signature. An early claim gets a retryable 503. Ten claim attempts allow 55 seconds of backoff for the 15-second reconciliation cycle. Keep the controller's cycle time well below this window. Review [ECS task lookup](https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_ListTasks.html) and [task description](https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_DescribeTasks.html) when configuring controller permissions.
+
+The API rechecks the initiating user's current permission on each worker message. Cancellation, revocation or lease expiry blocks further commits. The controller checks that compute has stopped before finalising the attempt. A lost launch response reuses the same execution name and input. A pre-claim failure can retry once. A failed claimed run retains accepted units with incomplete coverage. Start a new run to cover any gaps. Forged or ambiguous task metadata, missing digests, old callback keys and changed role trust need isolated AWS tests before rollout.
+
+## Tenant controls and operations
+
+Set the same server-side `DISCOVERY_TENANT_CONTROLS` JSON on the API and reconciliation processes. The keys are canonical tenant UUIDs. The following example shows the pilot defaults for one fictional tenant. Retention has no default expiry. Replace the example limits with approved values before activation.
+
+```json
+{
+  "00000000-0000-4000-8000-000000000001": {
+    "active": 2,
+    "runs": 32,
+    "bytes": 4294967296,
+    "units": 10000,
+    "seconds": 14400,
+    "hold": false
+  }
+}
+```
+
+Each new request reserves its policy's maximum bytes, units and scan seconds for a rolling 24 hours or until completion, whichever is later. Validation reserves one unit, one byte and 120 seconds. Preflight can still deliver a log event. Failures and cancellations retain their reservations. Retries of the same request key do not spend a second reservation. A PostgreSQL transaction lock serializes admission across the tenant's sources. These limits constrain requested work. They cannot cap the AWS bill, delivery volume, task startup overhead or retry charges.
+
+- Run `python manage.py discovery status` from the backend for one JSON line per registered binding. Use `--binding UUID` for one source. The output includes recent run states, coverage, outcome counts, recorded bytes and available worker counters. It excludes source names, keys, locators and matched content. The tenant totals repeat across bindings and must be counted once.
+- Monitor the `alerts` array for failed runs, access denials, throttling, limit exhaustion, expired leases and requests stalled over five minutes. Check stderr and process exit status separately for failed lookups. Send these signals through the operator's existing monitoring system. This command does not provision dashboards or send alerts.
+- Set `retention_days` to an approved integer from 2 to 36500 to enable expiry. Set `hold` to true to suspend this command's deletions. First run `python manage.py discovery retention --binding UUID` for a preview. After review, `python manage.py discovery retention --binding UUID --apply` removes up to 100 eligible terminal runs with their attempts, location records, associated expired findings and linked history. Recheck the returned counts and repeat as required.
+- Active runs, evidence for unresolved findings and recently reviewed records are protected. Source registrations, policy revisions and source-only audit events remain. The hold controls this retention command only. It cannot prevent deletion through inventory removal, tenant offboarding or database administration. Separate backup retention and offboarding procedures are required.
+
 ## API and data contract
 
 Use Hunter JSON:API at `/api/v1/data-discovery` with type `discovery-sources`. IDs below are server-issued and tested against provider visibility. The list and detail responses contain scope and an overview. The UI exports the selected account, region and asset view, including observations, coverage limitations, decisions, versions and review events. The export is restricted metadata.

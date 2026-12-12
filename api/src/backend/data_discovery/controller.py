@@ -14,6 +14,48 @@ from data_discovery.service import audit, finish
 from django.utils import timezone
 
 
+def attest_task(b, run, attempt, ecs):
+    """Bind one observed task before the callback can fetch source authority."""
+    page = ecs.list_tasks(cluster=b["cluster"], startedBy=str(attempt.id))
+    arns = page["taskArns"]
+    if len(arns) != 1 or page.get("nextToken"):
+        return
+    info = ecs.describe_tasks(cluster=b["cluster"], tasks=arns)
+    if info.get("failures") or len(info["tasks"]) != 1:
+        return
+    task = info["tasks"][0]
+    if (
+        task["taskArn"] != arns[0]
+        or task["lastStatus"] != "RUNNING"
+        or task["startedBy"] != str(attempt.id)
+        or task["taskDefinitionArn"] != b["definition"]
+        or not any(
+            c["name"] == "scanner" and c.get("imageDigest") == b["digest"]
+            for c in task["containers"]
+        )
+    ):
+        return
+    with rls_transaction(b["tenant"]):
+        parent = (
+            DiscoveryRun.objects.select_for_update()
+            .filter(
+                pk=run.pk,
+                tenant_id=b["tenant"],
+                state="PLANNING",
+                source_id=run.source_id,
+            )
+            .first()
+        )
+        if parent:
+            parent.attempts.filter(
+                pk=attempt.pk,
+                tenant_id=b["tenant"],
+                state="CLAIMED",
+                task="",
+                deadline__gt=timezone.now(),
+            ).update(task=arns[0], updated_at=timezone.now())
+
+
 def reconcile(binding, b, sfn, ecs):
     # The durable attempt is committed before StartExecution. Replays use identical name and input.
     with rls_transaction(b["tenant"]):
@@ -39,7 +81,9 @@ def reconcile(binding, b, sfn, ecs):
         ):
             run.state = "CANCEL_REQUESTED"
             run.save()
-        if run.state == "CANCEL_REQUESTED" and not attempt:
+        if run.state == "CANCEL_REQUESTED" and (
+            not attempt or attempt.state == "RETRYABLE_FAILURE"
+        ):
             run.state = "CANCELLED"
             run.finished = timezone.now()
             run.coverage = "NONE"
@@ -87,6 +131,8 @@ def reconcile(binding, b, sfn, ecs):
             return
         state = "MISSING"
     if state == "RUNNING" and not stopping:
+        if run.state == "PLANNING" and not attempt.task:
+            attest_task(b, run, attempt, ecs)
         return
     if state == "RUNNING":
         sfn.stop_execution(executionArn=attempt.execution)
@@ -108,7 +154,8 @@ def reconcile(binding, b, sfn, ecs):
         if live:
             return
         success = (
-            state == "SUCCEEDED"
+            not stopping
+            and state == "SUCCEEDED"
             and len(tasks) == 1
             and all(
                 task["taskArn"] == attempt.task
@@ -142,7 +189,7 @@ def reconcile(binding, b, sfn, ecs):
         # Only retry failed launches. Never silently re-read committed units or reset their budget.
         if (
             not success
-            and not attempt.task
+            and attempt.state == "CLAIMED"
             and run.state != "CANCEL_REQUESTED"
             and run.attempts.count() < 2
         ):

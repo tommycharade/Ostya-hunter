@@ -12,6 +12,8 @@ from api.models import (
     DiscoveryUnit,
     ResourceFindingMapping,
 )
+from data_discovery.operations import admit
+from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
@@ -143,8 +145,26 @@ def create_policy(source, actor, settings):
     return policy
 
 
+@transaction.atomic
 def create_run(source, actor, key, policy=None, *, intent="scan", issue=None, at=None):
-    prior = source.runs.filter(key=key).first()
+    if (
+        source.resource.tenant_id != source.tenant_id
+        or source.resource.provider.tenant_id != source.tenant_id
+        or (
+            policy
+            and (policy.tenant_id != source.tenant_id or policy.source_id != source.pk)
+        )
+        or (
+            issue
+            and (
+                issue.tenant_id != source.tenant_id
+                or not policy
+                or issue.policy_id != policy.pk
+            )
+        )
+    ):
+        raise ValidationError("Invalid scan scope.")
+    prior = source.runs.filter(tenant_id=source.tenant_id, key=key).first()
     target = issue.pk if issue else None
     if prior:
         if str(prior.actor) != str(actor) or (
@@ -163,6 +183,7 @@ def create_run(source, actor, key, policy=None, *, intent="scan", issue=None, at
         or policy.settings["scope"] != source.scope
     ):
         raise ValidationError("Check the approved scope and validate again.")
+    admit(source.tenant_id, policy)
     evidence = context(source)
     if (
         policy

@@ -2,18 +2,18 @@
   "date": "2026-12-12",
   "scope": "Local image only",
   "platform": "linux/amd64",
-  "image_index": "sha256:82529db40db659f50951a85d3ca792dbf3a5c311541b6b4b77f4a7098aee041a",
-  "image_manifest": "sha256:1f36d4c51f1798c23a7fca269fc0f048c518f0996734b86b37f12aeca5374208",
-  "image_config": "sha256:03ab9678456f90a04a50579a604ae1afc439cb22ba6cc4ac219dc4daed2cc03a",
+  "image_index": "sha256:42ead0f8a34b4af9ca1b5f138651e92668cd9d77ed125b72d662c3fa7cd940b5",
+  "image_manifest": "sha256:095000199dec5c9c11c6f7b336567ccc56b7603e2ab9a16ed9b702a920900360",
+  "image_config": "sha256:5c4694eeb747d4aaf9300cef96b4b990c658cabf9b43ad88cee0ef5a0c6a0af7",
   "input_sha256": {
     "services/data-scanner/Dockerfile": "e7792aeb082de8967ccdba4c5e598c120b07a0d3d70ac4a978cf75f31241d148",
     "services/data-scanner/.dockerignore": "ef456581054a84a9915bd784060559ab65bb7825e945c64250b1713a50ec5b0c",
-    "services/data-scanner/pyproject.toml": "6adbccda7a7870a520db97354dfb6e46f1b5f12c3d594e6d06c15ef3d1db1b37",
+    "services/data-scanner/pyproject.toml": "7c0fda9db97700f7550e249a81230de1164e9f769de40f472c1456eac61aafe6",
     "services/data-scanner/uv.lock": "e645aed4f4ea92f04a06b1991e4be48e1cc945d6d7ffd3eef1cdc2f099229f35",
     "services/data-scanner/evaluate.py": "2739f3da8129bdfba6a9c1cc350de999ff1dd61f44b51476afb5e0e6bb2ab124",
     "services/data-scanner/tests/test_offline.py": "e8077039ad2c2278aab44330468e1ec71d9afc5274e7190e90af4e3ea30db713",
     "services/data-scanner/scanner/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "services/data-scanner/scanner/__main__.py": "3fd14af9d2629e883e1ae0942a2d539dfe725e03e219259cc4f6a0a22a3a4bdf",
+    "services/data-scanner/scanner/__main__.py": "a1f26eb47ed1534bb66a629cf5947a71106d29f6522848a8bd91fefaf960168c",
     "services/data-scanner/scanner/detector.py": "df615cc6ee4ba270570b9f94ca57c255d6dc5d18675f98f511e5baec38a36e54",
     "services/data-scanner/scanner/extract.py": "2fe5baf86795fe1eecc3cde22d074ab07579d790c509945d03dafb277d74868a",
     "services/data-scanner/scanner/scan.py": "b09565fdd470acb9f0e9771152de5e2e895ee9b74e09f7ff6e86eb25eaeb3335",
@@ -25,9 +25,9 @@
     "corpus": "synthetic-v1",
     "samples": 2400,
     "source_bytes": 90980,
-    "load_seconds": 0.7008548340090783,
-    "warm_seconds": 15.575881965996814,
-    "maxrss_native": 195632
+    "load_seconds": 0.6547238329949323,
+    "warm_seconds": 13.982731465002871,
+    "maxrss_native": 195740
   },
   "installed": {
     "debian": {

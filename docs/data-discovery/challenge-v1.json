@@ -1,0 +1,122 @@
+{
+  "corpus": "challenge-v1",
+  "samples": 96,
+  "classes": {
+    "EMAIL_ADDRESS": {
+      "tp": 7,
+      "fp": 2,
+      "fn": 1,
+      "precision": [
+        0.7778,
+        0.4526,
+        0.9368
+      ],
+      "recall": [
+        0.875,
+        0.5291,
+        0.9776
+      ]
+    },
+    "UK_NINO": {
+      "tp": 8,
+      "fp": 0,
+      "fn": 0,
+      "precision": [
+        1.0,
+        0.6756,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.6756,
+        1.0
+      ]
+    },
+    "UK_POSTCODE": {
+      "tp": 8,
+      "fp": 0,
+      "fn": 0,
+      "precision": [
+        1.0,
+        0.6756,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.6756,
+        1.0
+      ]
+    },
+    "CUSTOMER_ID": {
+      "tp": 8,
+      "fp": 0,
+      "fn": 0,
+      "precision": [
+        1.0,
+        0.6756,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.6756,
+        1.0
+      ]
+    },
+    "CREDIT_CARD": {
+      "tp": 8,
+      "fp": 0,
+      "fn": 0,
+      "precision": [
+        1.0,
+        0.6756,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.6756,
+        1.0
+      ]
+    },
+    "IBAN_CODE": {
+      "tp": 8,
+      "fp": 0,
+      "fn": 0,
+      "precision": [
+        1.0,
+        0.6756,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.6756,
+        1.0
+      ]
+    }
+  },
+  "errors": [
+    [
+      "EMAIL_ADDRESS",
+      true,
+      6,
+      "jsonl",
+      "extra",
+      "EMAIL_ADDRESS"
+    ],
+    [
+      "EMAIL_ADDRESS",
+      true,
+      6,
+      "jsonl",
+      "miss",
+      "EMAIL_ADDRESS"
+    ],
+    [
+      "EMAIL_ADDRESS",
+      false,
+      6,
+      "jsonl",
+      "extra",
+      "EMAIL_ADDRESS"
+    ]
+  ]
+}

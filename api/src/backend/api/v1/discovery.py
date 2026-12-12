@@ -8,6 +8,7 @@ from data_discovery import bindings
 from data_discovery.report import report
 from data_discovery.service import audit, context, create_policy, create_run, review
 from django.core.exceptions import ObjectDoesNotExist
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import FilterSet
 from drf_spectacular.utils import extend_schema, extend_schema_field
@@ -166,6 +167,7 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
 
     @extend_schema(request=Scan, responses={202: SourceSerializer})
     @action(detail=True, methods=["post"])
+    @transaction.atomic
     def run(self, request, pk=None):
         source = self.get_object()
         settings = self.command()

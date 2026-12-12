@@ -167,3 +167,49 @@ def test_pinned_version_unsupported_and_sample(detector):
     assert api.get_object.call_args.kwargs["VersionId"] == "v1"
     assert rows[0]["outcome"] == "FULL"
     api.list_objects_v2.assert_not_called()
+
+
+def test_slow_attestation_and_rejected_claim(monkeypatch):
+    from scanner.__main__ import Channel
+
+    monkeypatch.setenv("RUN", "run")
+    monkeypatch.setenv("ATTEMPT", "attempt")
+    sleep = Mock()
+    monkeypatch.setattr("scanner.__main__.time.sleep", sleep)
+    channel = Channel.__new__(Channel)
+    channel.url = "https://callback.invalid"
+    channel.key = b"fixture"
+    channel.task = "task"
+    channel.client = Mock()
+    channel.client.post.side_effect = [Mock(status_code=503)] * 5 + [
+        Mock(status_code=200),
+        Mock(status_code=403),
+    ]
+    channel.send("claim")
+    assert sum(c.args[0] for c in sleep.call_args_list) >= 15
+    with pytest.raises(RuntimeError):
+        channel.send("claim")
+    assert channel.client.post.call_count == 7
+
+
+def test_api_outage_replays_identical_signed_body_without_redirects(monkeypatch):
+    import requests
+    from scanner.__main__ import Channel
+
+    monkeypatch.setenv("RUN", "run")
+    monkeypatch.setenv("ATTEMPT", "attempt")
+    monkeypatch.setattr("scanner.__main__.time.sleep", Mock())
+    channel = Channel.__new__(Channel)
+    channel.url = "https://callback.invalid"
+    channel.key = b"fixture"
+    channel.task = "task"
+    channel.client = Mock()
+    channel.client.post.side_effect = [
+        requests.Timeout(),
+        Mock(status_code=502),
+        Mock(status_code=200),
+    ]
+    channel.send("unit", unit={"locator": "a" * 64})
+    calls = channel.client.post.call_args_list
+    assert len(calls) == 3 and len({call.kwargs["data"] for call in calls}) == 1
+    assert all(not call.kwargs["allow_redirects"] for call in calls)

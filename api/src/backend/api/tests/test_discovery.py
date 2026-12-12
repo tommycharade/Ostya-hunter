@@ -1,5 +1,5 @@
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 import pytest
@@ -161,7 +161,8 @@ def attempt_for(source, policy, issue=None):
     )
 
 
-def post(attempt, op, **payload):
+@patch("data_discovery.workload.may_manage_scan", return_value=True)
+def post(attempt, op, _authorised, **payload):
     return submit(
         attempt.run.source,
         {"cluster": "arn:aws:ecs:eu-west-2:111111111111:cluster/one"},
@@ -360,11 +361,15 @@ def test_signed_workload_route_and_replay(client, approved):
             "data_discovery.workload.bindings", return_value={str(source.binding): b}
         ),
         patch("data_discovery.workload.approved_scope", return_value=source.scope),
+        patch("data_discovery.workload.may_manage_scan", return_value=True) as allowed,
     ):
         assert deliver(uuid4().hex).status_code == 403
         assert deliver(b["worker_key"]).status_code == 200
         assert deliver(b["worker_key"]).status_code == 200
         assert DiscoveryUnit.objects.filter(attempt=a).count() == 1
+        allowed.return_value = False
+        assert deliver(b["worker_key"]).status_code == 403
+        allowed.return_value = True
         b["tenant"] = str(uuid4())
         assert deliver(b["worker_key"]).status_code == 403
 
@@ -397,8 +402,6 @@ def test_fixed_log_window_repeated_exactly(approved):
 
 
 def test_controller_round_trip(approved, authenticated_client):
-    from unittest.mock import Mock
-
     from botocore.exceptions import ClientError
     from data_discovery.controller import reconcile
     from django.urls import reverse
@@ -427,6 +430,33 @@ def test_controller_round_trip(approved, authenticated_client):
         a = run.attempts.get()
         task = "arn:aws:ecs:eu-west-2:111111111111:task/one/" + "a" * 32
         with patch("data_discovery.workload.may_manage_scan", return_value=True):
+            claim = {"op": "claim", "task": task, "run": run.pk, "attempt": a.pk}
+            with pytest.raises(ValueError):
+                submit(source, b, claim)
+            sfn.describe_execution.side_effect = None
+            sfn.describe_execution.return_value = {"status": "RUNNING"}
+            ecs.list_tasks.return_value = {"taskArns": [task]}
+            container = {"name": "scanner", "imageDigest": "sha256:wrong"}
+            ecs.describe_tasks.return_value = {
+                "tasks": [
+                    {
+                        "taskArn": task,
+                        "lastStatus": "RUNNING",
+                        "startedBy": str(a.pk),
+                        "taskDefinitionArn": b["definition"],
+                        "containers": [container],
+                    }
+                ]
+            }
+            reconcile(source.binding, b, sfn, ecs)
+            with pytest.raises(ValueError):
+                submit(source, b, claim)
+            container["imageDigest"] = b["digest"]
+            reconcile(source.binding, b, sfn, ecs)
+            with pytest.raises(ValueError):
+                submit(source, b, {**claim, "task": task[:-1] + "b"})
+            with pytest.raises(ValueError):
+                submit(source, b, {**claim, "op": "unit", "unit": row()})
             data = submit(
                 source, b, {"op": "claim", "task": task, "run": run.pk, "attempt": a.pk}
             )
@@ -564,3 +594,346 @@ def test_register_by_approved_reference(authenticated_client, aws_provider):
         assert result.json()["data"]["attributes"]["validated"] is False
         b["tenant"] = str(uuid4())
         assert send(code).status_code == 404
+
+
+def test_lost_launch_response_retry_and_cancel_before_retry(approved):
+    from botocore.exceptions import ClientError
+    from data_discovery.controller import reconcile
+
+    source, policy = approved
+    run = create_run(source, source.actor, str(uuid4()), policy)
+    binding = {
+        "tenant": str(source.tenant_id),
+        "cluster": "cluster",
+        "machine": "machine",
+    }
+    sfn, ecs = Mock(), Mock()
+    sfn.describe_execution.side_effect = ClientError(
+        {"Error": {"Code": "ExecutionDoesNotExist"}}, "DescribeExecution"
+    )
+    ecs.list_tasks.return_value = {"taskArns": []}
+    with (
+        patch("data_discovery.controller.may_manage_scan", return_value=True),
+        patch("data_discovery.controller.approved_scope", return_value=source.scope),
+    ):
+        sfn.start_execution.side_effect = TimeoutError()
+        with pytest.raises(TimeoutError):
+            reconcile(source.binding, binding, sfn, ecs)
+        sfn.start_execution.side_effect = None
+        reconcile(source.binding, binding, sfn, ecs)
+        assert (
+            sfn.start_execution.call_args_list[0]
+            == sfn.start_execution.call_args_list[1]
+        )
+        assert run.attempts.count() == 1
+        sfn.describe_execution.side_effect = None
+        sfn.describe_execution.return_value = {"status": "FAILED"}
+        run.attempts.update(updated_at=timezone.now() - timedelta(minutes=2))
+        reconcile(source.binding, binding, sfn, ecs)
+        run.refresh_from_db()
+        assert run.state == "REQUESTED"
+        run.state = "CANCEL_REQUESTED"
+        run.save()
+        reconcile(source.binding, binding, sfn, ecs)
+        run.refresh_from_db()
+        assert run.state == "CANCELLED" and run.attempts.count() == 1
+
+
+def test_expired_worker_cannot_write_or_resume(approved):
+    source, policy = approved
+    attempt = attempt_for(source, policy)
+    post(attempt, "unit", unit=row(match=True))
+    attempt.deadline = timezone.now() - timedelta(seconds=1)
+    attempt.save()
+    for op in ("claim", "check", "unit", "manifest"):
+        with pytest.raises(ValueError):
+            post(attempt, op)
+    finish(attempt.run, attempt, False)
+    assert (attempt.run.state, attempt.run.coverage) == ("FAILED", "PARTIAL")
+    assert attempt.run.summary["matches"] == {"UK_NINO": 1}
+    assert attempt.run.attempts.count() == 1
+
+
+def test_reject_inconsistent_source_and_policy_tenants(approved):
+    from rest_framework.exceptions import ValidationError
+
+    source, policy = approved
+    policy.tenant_id = uuid4()
+    with pytest.raises(ValidationError):
+        create_run(source, source.actor, str(uuid4()), policy)
+
+
+def configure(monkeypatch, source, **settings):
+    import json
+
+    monkeypatch.setenv(
+        "DISCOVERY_TENANT_CONTROLS", json.dumps({str(source.tenant_id): settings})
+    )
+
+
+def test_budget_fences_distinct_bindings_and_preserves_replay(approved, monkeypatch):
+    from rest_framework.exceptions import ValidationError
+
+    source, policy = approved
+    other = DiscoverySource.objects.create(
+        tenant_id=source.tenant_id,
+        resource=source.resource,
+        binding=uuid4(),
+        scope=source.scope,
+    )
+    configure(monkeypatch, source, active=1, bytes=4096)
+    key = str(uuid4())
+    first = create_run(source, source.actor, key, policy)
+    assert create_run(source, source.actor, key, policy).pk == first.pk
+    with pytest.raises(ValidationError, match="active"):
+        create_run(other, source.actor, str(uuid4()), intent="validate")
+    first.state = "FAILED"
+    first.finished = timezone.now()
+    first.save()
+    with pytest.raises(ValidationError, match="bytes"):
+        create_run(other, source.actor, str(uuid4()), intent="validate")
+    assert not other.runs.exists()
+    source.runs.update(inserted_at=timezone.now() - timedelta(hours=25))
+    create_run(other, source.actor, str(uuid4()), intent="validate")
+
+
+def test_budget_configuration_fails_closed(approved, monkeypatch):
+    from rest_framework.exceptions import ValidationError
+
+    source, policy = approved
+    for value in (0, -1, True, 1.5):
+        configure(monkeypatch, source, units=value)
+        with pytest.raises(ValidationError):
+            create_run(source, source.actor, str(uuid4()), policy)
+    assert not source.runs.exists()
+
+
+def test_monitoring_and_expiration_are_scoped_and_safe(approved, monkeypatch):
+    import json
+
+    from api.models import DiscoveryEvent
+    from data_discovery.operations import retention, status
+
+    source, policy = approved
+    a = attempt_for(source, policy)
+    post(a, "unit", unit=row(match=True))
+    complete(a)
+    issue = DiscoveryFinding.objects.get(policy=policy)
+    stale = attempt_for(source, policy)
+    post(stale, "unit", unit=row("DENIED"))
+    complete(stale)
+    metrics = status(source)
+    assert metrics["runs"] == 2 and metrics["inspected_bytes"] == 20
+    assert metrics["outcomes"]["DENIED"] == 1 and "ACCESS_DENIED" in metrics["alerts"]
+    assert "locator" not in json.dumps(metrics)
+    past = timezone.now() - timedelta(days=16)
+    source.runs.update(finished=past, inserted_at=past)
+    DiscoveryEvent.objects.filter(source=source).update(inserted_at=past)
+    live = attempt_for(source, policy)
+    live.deadline = timezone.now() - timedelta(minutes=1)
+    live.save()
+    assert "LEASE_EXPIRED" in status(source)["alerts"]
+    assert retention(source, apply=True)["eligible"] == 0
+    configure(monkeypatch, source, retention_days=14, hold=True)
+    assert retention(source, apply=True)["eligible"] == 0
+    configure(monkeypatch, source, retention_days=14)
+    assert retention(source, apply=False)["eligible"] == 1
+    assert source.runs.count() == 3
+    assert retention(source, apply=True)["deleted"] == 1
+    assert DiscoveryUnit.objects.filter(attempt=a).count() == 1
+    assert not DiscoveryUnit.objects.filter(attempt=stale).exists()
+    assert source.runs.filter(pk=live.run_id).exists()
+    assert not retention(source, apply=True)["deleted"]
+    issue.status = "RESOLVED"
+    issue.save()
+    assert not retention(source, apply=True)["deleted"]
+    DiscoveryFinding.objects.filter(pk=issue.pk).update(updated_at=past)
+    assert retention(source, apply=True)["deleted"] == 1
+    assert not policy.issues.exists()
+
+
+def test_operator_commands_require_binding_and_hide_data(approved, monkeypatch):
+    import json
+    from io import StringIO
+
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+
+    source, policy = approved
+    configure(monkeypatch, source, retention_days=7)
+    binding = str(source.binding)
+    b = {
+        "tenant": str(source.tenant_id),
+        "resource": str(source.resource_id),
+        "worker_key": "hidden-secret",
+    }
+    attempt = attempt_for(source, policy)
+    post(attempt, "unit", unit=row())
+    complete(attempt)
+    with patch("api.management.commands.discovery.bindings", return_value={binding: b}):
+        output = StringIO()
+        call_command("discovery", "status", stdout=output)
+        payload = json.loads(output.getvalue())
+        assert payload["runs"] == 1 and payload["binding"] == binding
+        assert (
+            "hidden-secret" not in output.getvalue()
+            and "locator" not in output.getvalue()
+        )
+        with pytest.raises(CommandError):
+            call_command("discovery", "retention", "--apply")
+        with pytest.raises(CommandError):
+            call_command("discovery", "retention", "--binding", str(uuid4()), "--apply")
+        output = StringIO()
+        call_command("discovery", "retention", "--binding", binding, stdout=output)
+        assert json.loads(output.getvalue())["deleted"] == 0
+        assert source.runs.count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_requests_share_an_admission_limit(approved, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from django.db import connections
+    from rest_framework.exceptions import ValidationError
+
+    source, _ = approved
+    configure(monkeypatch, source, active=1)
+    other = DiscoverySource.objects.create(
+        tenant_id=source.tenant_id,
+        resource=source.resource,
+        binding=uuid4(),
+        scope=source.scope,
+    )
+    ready = Barrier(2)
+
+    def request(pk):
+        try:
+            with rls_transaction(str(source.tenant_id)):
+                candidate = DiscoverySource.objects.select_for_update().get(pk=pk)
+                ready.wait(timeout=10)
+                create_run(candidate, source.actor, str(uuid4()), intent="validate")
+                return "accepted"
+        except ValidationError as exc:
+            assert "active" in str(exc)
+            return "rejected"
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(request, [source.pk, other.pk])) == [
+            "accepted",
+            "rejected",
+        ]
+
+
+def test_cross_tenant_run_and_finding_routes_are_not_visible(
+    authenticated_client, approved, tenants_fixture, provider_factory
+):
+    from api.models import Resource
+    from django.urls import reverse
+
+    source, policy = approved
+    source.resource.provider.connected = True
+    source.resource.provider.save()
+    other = tenants_fixture[1]
+    provider = provider_factory(tenant=other, connected=True)
+    asset = Resource.objects.create(
+        tenant=other,
+        provider=provider,
+        uid="arn:aws:s3:::other-fixture",
+        name="Other",
+        service="s3",
+        region="eu-west-2",
+        type="bucket",
+    )
+    foreign = DiscoverySource.objects.create(
+        tenant=other,
+        resource=asset,
+        binding=uuid4(),
+        actor=uuid4(),
+        scope={"kind": "s3"},
+        validated=True,
+    )
+    foreign_policy = create_policy(foreign, foreign.actor, policy.settings)
+    attempt = attempt_for(foreign, foreign_policy)
+    post(attempt, "unit", unit=row(match=True))
+    run = complete(attempt)
+    issue = foreign_policy.issues.get()
+    base = reverse("discovery-list")
+    for parent in [source, foreign]:
+        assert (
+            authenticated_client.get(
+                f"{base}/{parent.id}/runs/{run.pk}/units"
+            ).status_code
+            == 404
+        )
+        assert (
+            authenticated_client.post(
+                f"{base}/{parent.id}/findings/{issue.pk}/review",
+                '{"data":{"type":"discovery-sources","attributes":{"action":"INVESTIGATING","reason":"test"}}}',
+                content_type="application/vnd.api+json",
+            ).status_code
+            == 404
+        )
+    issue.refresh_from_db()
+    assert issue.status == "OPEN"
+
+
+def test_timeout_after_claim_stops_task_before_finishing(approved):
+    from data_discovery.controller import reconcile
+
+    source, policy = approved
+    attempt = attempt_for(source, policy)
+    post(attempt, "unit", unit=row(match=True))
+    attempt.deadline = timezone.now() - timedelta(seconds=1)
+    attempt.save()
+    binding = {
+        "tenant": str(source.tenant_id),
+        "cluster": "cluster",
+        "definition": "approved",
+        "digest": "pinned",
+    }
+    sfn, ecs = Mock(), Mock()
+    sfn.describe_execution.return_value = {"status": "RUNNING"}
+    ecs.list_tasks.return_value = {"taskArns": []}
+    task = {
+        "taskArn": attempt.task,
+        "taskDefinitionArn": "approved",
+        "startedBy": str(attempt.pk),
+        "lastStatus": "RUNNING",
+    }
+    ecs.describe_tasks.return_value = {"tasks": [task]}
+    with (
+        patch("data_discovery.controller.may_manage_scan", return_value=True),
+        patch("data_discovery.controller.approved_scope", return_value=source.scope),
+    ):
+        reconcile(source.binding, binding, sfn, ecs)
+        sfn.stop_execution.assert_called_once_with(executionArn=attempt.execution)
+        ecs.stop_task.assert_called_once_with(cluster="cluster", task=attempt.task)
+        attempt.run.refresh_from_db()
+        assert attempt.run.state == "RUNNING"
+        sfn.describe_execution.return_value = {"status": "ABORTED"}
+        task["lastStatus"] = "STOPPED"
+        reconcile(source.binding, binding, sfn, ecs)
+        attempt.run.refresh_from_db()
+        assert attempt.run.state == "FAILED" and attempt.run.coverage == "PARTIAL"
+        assert attempt.run.summary["selected"] == 1
+        assert attempt.run.attempts.count() == 1
+        sfn.start_execution.assert_not_called()
+
+
+def test_manifest_and_unit_replays_must_be_identical(approved):
+    source, policy = approved
+    attempt = attempt_for(source, policy)
+    post(attempt, "unit", unit=row())
+    with pytest.raises(ValueError):
+        post(attempt, "unit", unit=row(match=True))
+    manifest = {"count": 1, "reason": "END"}
+    for _ in range(2):
+        post(attempt, "manifest", manifest=manifest)
+    with pytest.raises(ValueError):
+        post(attempt, "manifest", manifest={**manifest, "reason": "DENIED"})
+    with pytest.raises(ValueError):
+        post(attempt, "unit", unit={**row(), "locator": "f" * 64})
+    assert complete(attempt).summary["selected"] == 1

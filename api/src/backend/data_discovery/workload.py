@@ -49,6 +49,10 @@ OUTCOMES = (REASONS - {"END", "ENUMERATION_ERROR", "UNIT_LIMIT", "TIME_LIMIT"}) 
 ENTITIES = {"UK_NINO", "EMAIL_ADDRESS", "UK_POSTCODE", "CREDIT_CARD", "IBAN_CODE"}
 
 
+class AwaitingTask(ValueError):
+    """A legitimate worker may start before the next ECS poll."""
+
+
 def require(condition):
     if not condition:
         raise ValueError("Invalid workload message")
@@ -113,14 +117,13 @@ def submit(source, b, msg):
             task,
         )
     )
-    require(not attempt.task or task == attempt.task)
+    require(may_manage_scan(source.tenant_id, run.actor, source.resource.provider))
     action = msg["op"]
+    if action == "claim" and not attempt.task and run.state == "PLANNING":
+        raise AwaitingTask
+    require(task == attempt.task)
     if action == "claim":
-        require(
-            run.state != "FINALISING"
-            and may_manage_scan(source.tenant_id, run.actor, source.resource.provider)
-        )
-        attempt.task = task
+        require(run.state != "FINALISING" and attempt.state != "FINALISING")
         attempt.state = run.state = "RUNNING"
         attempt.save()
         run.save()
@@ -150,7 +153,7 @@ def submit(source, b, msg):
             "start": run.context.get("start"),
             "end": run.context.get("end"),
         }
-    require(attempt.task == task)
+    require(attempt.state in ("RUNNING", "FINALISING"))
     if action == "manifest":
         manifest = msg["manifest"]
         require(
@@ -264,6 +267,8 @@ def callback(request, binding):
         response = JsonResponse(result or {})
         response["Cache-Control"] = "no-store"
         return response
+    except AwaitingTask:
+        return JsonResponse({"error": "Awaiting task verification"}, status=503)
     except (
         ValueError,
         KeyError,
