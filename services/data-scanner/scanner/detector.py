@@ -24,8 +24,19 @@ class OfflineEmailRecognizer(EmailRecognizer):
 
     domains = TLDExtract(suffix_list_urls=(), cache_dir=None)
 
+    # Treat an unquoted key at a log-field boundary as metadata. Replace
+    # only the separator so Unicode offsets still point into the source field.
+    assignment = re.compile(r"(?:^|[\s,;|\[({:])([A-Za-z_][\w.-]{0,127})=")
+
+    def analyze(self, text, entities, nlp_artifacts=None, regex_flags=None):
+        normalized = self.assignment.sub(lambda m: m[0][:-1] + " ", text)
+        return super().analyze(normalized, entities, nlp_artifacts, regex_flags)
+
     def validate_result(self, pattern_text: str) -> bool:
-        return bool(self.domains(pattern_text).fqdn)
+        local, _, host = pattern_text.rpartition("@")
+        if not local or ".." in local or "_" in host:
+            return False
+        return bool(self.domains(host).fqdn)
 
 
 class Detector:

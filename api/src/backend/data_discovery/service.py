@@ -17,7 +17,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-PROFILE = "uk-english-pilot-v1"
+PROFILE = "uk-english-pilot-v2"
 PARSER = "utf8-ordinal-v1"
 PUBLIC_CHECK = "s3_bucket_public_access"
 
@@ -145,6 +145,13 @@ def create_policy(source, actor, settings):
     return policy
 
 
+def current_profile(policy):
+    return (
+        policy.settings.get("profile") == PROFILE
+        and policy.settings.get("parser") == PARSER
+    )
+
+
 @transaction.atomic
 def create_run(source, actor, key, policy=None, *, intent="scan", issue=None, at=None):
     if (
@@ -183,6 +190,10 @@ def create_run(source, actor, key, policy=None, *, intent="scan", issue=None, at
         or policy.settings["scope"] != source.scope
     ):
         raise ValidationError("Check the approved scope and validate again.")
+    if policy and not current_profile(policy):
+        raise ValidationError(
+            "Detector version changed. Start a new scan to save a current policy."
+        )
     admit(source.tenant_id, policy)
     evidence = context(source)
     if (

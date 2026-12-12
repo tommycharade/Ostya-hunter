@@ -12,6 +12,7 @@ import boto3
 import requests
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
+from scanner import PARSER, PROFILE
 from scanner.scan import scan, failure, pages
 
 
@@ -112,6 +113,10 @@ def main():
     s = channel.send("claim")
     if os.environ["AWS_REGION"] != s["region"]:
         raise RuntimeError
+    if s["intent"] != "validate" and (
+        s.get("profile") != PROFILE or s.get("parser") != PARSER
+    ):
+        raise RuntimeError("Incompatible profile or parser")
     os.environ["LOCATOR_KEY"] = s["locator_key"]
     start = time.monotonic()
     checks = {

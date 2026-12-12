@@ -30,6 +30,8 @@ def exercise_worker():
         account=account,
         kind="s3",
         intent="scan",
+        profile="uk-english-pilot-v2",
+        parser="utf8-ordinal-v1",
         customer="",
         name="example-bucket",
         prefix="approved/",

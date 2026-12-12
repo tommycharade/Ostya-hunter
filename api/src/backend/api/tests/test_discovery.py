@@ -345,8 +345,8 @@ def test_signed_workload_route_and_replay(client, approved):
         }
     ).encode()
 
-    def deliver(key):
-        stamp = str(int(time.time()))
+    def deliver(key, skew=0):
+        stamp = str(int(time.time()) + skew)
         mac = hmac.digest(key.encode(), stamp.encode() + b"." + body, "sha256").hex()
         return client.post(
             url,
@@ -364,6 +364,9 @@ def test_signed_workload_route_and_replay(client, approved):
         patch("data_discovery.workload.may_manage_scan", return_value=True) as allowed,
     ):
         assert deliver(uuid4().hex).status_code == 403
+        for skew in (-120, 120):
+            assert deliver(b["worker_key"], skew).status_code == 403
+        assert not DiscoveryUnit.objects.filter(attempt=a).exists()
         assert deliver(b["worker_key"]).status_code == 200
         assert deliver(b["worker_key"]).status_code == 200
         assert DiscoveryUnit.objects.filter(attempt=a).count() == 1
@@ -876,8 +879,21 @@ def test_cross_tenant_run_and_finding_routes_are_not_visible(
             ).status_code
             == 404
         )
+        for path, attrs in (
+            (f"runs/{run.pk}/cancel", {}),
+            (f"findings/{issue.pk}/verify", {"key": str(uuid4())}),
+        ):
+            assert (
+                authenticated_client.post(
+                    f"{base}/{parent.id}/{path}",
+                    {"data": {"type": "discovery-sources", "attributes": attrs}},
+                    content_type="application/vnd.api+json",
+                ).status_code
+                == 404
+            )
     issue.refresh_from_db()
     assert issue.status == "OPEN"
+    assert foreign.runs.count() == 1
 
 
 def test_timeout_after_claim_stops_task_before_finishing(approved):
@@ -937,3 +953,64 @@ def test_manifest_and_unit_replays_must_be_identical(approved):
     with pytest.raises(ValueError):
         post(attempt, "unit", unit={**row(), "locator": "f" * 64})
     assert complete(attempt).summary["selected"] == 1
+
+
+@pytest.mark.parametrize(
+    "reason,success,coverage",
+    [
+        ("END", False, "PARTIAL"),
+        ("TIME_LIMIT", True, "PARTIAL"),
+        ("BYTE_LIMIT", True, "PARTIAL"),
+        ("THROTTLED", True, "PARTIAL"),
+    ],
+)
+def test_incomplete_negative_verification_keeps_the_original_finding(
+    approved, reason, success, coverage
+):
+    source, policy = approved
+    original = attempt_for(source, policy)
+    post(original, "unit", unit=row(match=True))
+    complete(original)
+    issue = policy.issues.get()
+    retry = attempt_for(source, policy, issue)
+    post(retry, "unit", unit=row())
+    post(retry, "manifest", manifest={"count": 1, "reason": reason})
+    retry.refresh_from_db()
+    run = DiscoveryRun.objects.get(pk=retry.run_id)
+    finish(run, retry, success)
+    issue.refresh_from_db()
+    assert run.coverage == coverage
+    assert issue.status == "OPEN" and issue.last_run_id == original.run_id
+    assert issue.events.filter(run=run, action="INCONCLUSIVE").exists()
+
+
+def test_empty_verification_is_inconclusive_even_with_successful_exit(approved):
+    source, policy = approved
+    first = attempt_for(source, policy)
+    post(first, "unit", unit=row(match=True))
+    complete(first)
+    issue = policy.issues.get()
+    second = attempt_for(source, policy, issue)
+    post(second, "manifest", manifest={"count": 0, "reason": "END"})
+    second.refresh_from_db()
+    finish(second.run, second, True)
+    issue.refresh_from_db()
+    assert issue.status == "OPEN"
+    assert issue.events.filter(run=second.run, action="INCONCLUSIVE").exists()
+
+
+def test_previous_detector_policy_requires_new_scan_revision(approved):
+    from rest_framework.exceptions import ValidationError
+
+    source, policy = approved
+    assert policy.settings["profile"] == "uk-english-pilot-v2"
+    policy.settings["profile"] = "uk-english-pilot-v1"
+    policy.save()
+    with pytest.raises(ValidationError):
+        create_run(source, source.actor, str(uuid4()), policy, intent="scheduled")
+    assert not source.runs.exists()
+    fresh = create_policy(source, source.actor, policy.settings)
+    current = create_run(source, source.actor, str(uuid4()), fresh)
+    assert current.policy.settings["profile"] == "uk-english-pilot-v2"
+    policy.refresh_from_db()
+    assert policy.settings["profile"] == "uk-english-pilot-v1"

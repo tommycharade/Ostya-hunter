@@ -213,3 +213,110 @@ def test_api_outage_replays_identical_signed_body_without_redirects(monkeypatch)
     calls = channel.client.post.call_args_list
     assert len(calls) == 3 and len({call.kwargs["data"] for call in calls}) == 1
     assert all(not call.kwargs["allow_redirects"] for call in calls)
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    ["recipient=", "👤 to=", "trace,notify.user=", "x " * 2042 + "routing_to="],
+)
+def test_assignment_offsets_are_relative_to_the_original_field(detector, prefix):
+    raw = (prefix + "build+nightly@qa.example.org; reply=team@example.net").encode()
+    hits = inspect(raw, "text", detector)["hits"]
+    assert [(h["entity"], h["offset"]) for h in hits] == [
+        ("EMAIL_ADDRESS", len(prefix)),
+        ("EMAIL_ADDRESS", raw.decode().index("team@")),
+    ]
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    ["address=@example.org", "double..dot@example.net", "staff@wrong_host.example.com"],
+)
+def test_invalid_addresses_are_not_observations(detector, invalid):
+    assert not inspect(invalid.encode(), "text", detector)["hits"]
+
+
+def test_email_alias_and_allow_list_survive_assignment_boundary():
+    filtered = Detector(allow=["ok@example.com"])
+    value = "sent=ok@example.com id=team+tag=42@example.net"
+    hits = inspect(value.encode(), "text", filtered)["hits"]
+    assert [(h["entity"], h["offset"]) for h in hits] == [
+        ("EMAIL_ADDRESS", value.index("team+"))
+    ]
+
+
+def test_field_and_hit_limits_return_explicit_gaps():
+    # Bound the test runtime without creating thousands of NLP tasks.
+    empty = Mock()
+    empty.find.return_value = ()
+    too_many = json.dumps([""] * 10001).encode()
+    assert inspect(too_many, "json", empty) == {
+        "outcome": "FIELD_LIMIT",
+        "hits": [],
+        "fields": 10000,
+    }
+    assert empty.find.call_count == 10000
+    dense = Mock()
+    dense.find.return_value = ({"offset": i} for i in range(501))
+    result = inspect(b"input", "text", dense)
+    assert result["outcome"] == "MATCH_LIMIT"
+    assert len(result["hits"]) == 500 and result["fields"] == 0
+
+
+def test_masked_logs_only_commit_opaque_locations_and_counts(detector, capsys):
+    api = Mock()
+    event = dict(
+        eventId="secret-event-id",
+        timestamp=110,
+        logStreamName="private-stream",
+        message='{"detail":"owner=canary@example.org"}',
+    )
+    api.filter_log_events.return_value = {"events": [event]}
+    rows = []
+    assert (
+        scan(api, dict(spec(), kind="logs"), detector, rows.append, lambda: None)
+        == "END"
+    )
+    assert api.filter_log_events.call_args.kwargs.get("unmask", False) is False
+    assert rows[0]["hits"][0]["offset"] == 6
+    captured = capsys.readouterr()
+    serialized = json.dumps(rows) + captured.out + captured.err
+    for raw in ("secret-event-id", "private-stream", "canary", "owner=", "detail"):
+        assert raw not in serialized
+
+
+@pytest.mark.parametrize(
+    "error,outcome",
+    [("KMSAccessDeniedException", "KMS_DENIED"), ("SlowDown", "THROTTLED")],
+)
+def test_failed_storage_reads_produce_a_gap_without_fetching_content(
+    detector, error, outcome
+):
+    api = Mock()
+    api.list_objects_v2.return_value = {
+        "Contents": [{"Key": "ok/private.txt", "ETag": "test", "Size": 4}]
+    }
+    api.head_object.side_effect = ClientError({"Error": {"Code": error}}, "HeadObject")
+    rows = []
+    result = scan(api, spec(), detector, rows.append, lambda: None)
+    assert result == ("THROTTLED" if outcome == "THROTTLED" else "END")
+    assert [r["outcome"] for r in rows] == [outcome]
+    api.get_object.assert_not_called()
+
+
+def test_mismatched_profile_fails_before_credentials_or_data(monkeypatch):
+    from scanner import __main__ as worker
+
+    channel = Mock()
+    channel.send.return_value = {
+        "intent": "scan",
+        "region": "eu-west-2",
+        "profile": "uk-english-pilot-v1",
+    }
+    monkeypatch.setenv("AWS_REGION", "eu-west-2")
+    monkeypatch.setattr(worker, "Channel", lambda: channel)
+    sts = Mock()
+    monkeypatch.setattr(worker.boto3, "client", sts)
+    with pytest.raises(RuntimeError, match="profile"):
+        worker.main()
+    sts.assert_not_called()

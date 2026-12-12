@@ -6,7 +6,14 @@ from api.v1.mixins import ProviderVisibilityMixin
 from api.v1.serializers import BaseSerializerV1, RLSSerializer
 from data_discovery import bindings
 from data_discovery.report import report
-from data_discovery.service import audit, context, create_policy, create_run, review
+from data_discovery.service import (
+    audit,
+    context,
+    create_policy,
+    create_run,
+    current_profile,
+    review,
+)
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -200,6 +207,7 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             policy = (
                 last
                 if last
+                and current_profile(last)
                 and all(last.settings[k] == v for k, v in settings.items())
                 and (source.schedule == last.id or not settings["frequency"])
                 else create_policy(source, request.user.id, settings)
