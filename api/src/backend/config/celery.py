@@ -86,6 +86,7 @@ celery_app.conf.imports = (
     "architecture_evidence.generation",
     "architecture_evidence.design_runs",
     "architecture_evidence.observations",
+    "architecture_evidence.threat_jobs",
 )
 celery_app.autodiscover_tasks(["api"])
 

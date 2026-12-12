@@ -21,6 +21,7 @@ import type { ReactElement, ReactNode } from "react";
 
 import { LighthouseIcon } from "@/components/icons/Icons";
 import { buildPerScanComplianceHref } from "@/lib/compliance/compliance-tab-url";
+import { LIGHTHOUSE_ROUTE } from "@/lib/lighthouse-routes";
 import { cn } from "@/lib/utils";
 
 export interface CustomBreadcrumbItem {
@@ -55,6 +56,10 @@ export function BreadcrumbNavigation({
   const searchParams = useSearchParams();
 
   const generateAutoBreadcrumbs = (): CustomBreadcrumbItem[] => {
+    if (pathname === LIGHTHOUSE_ROUTE.AGENTS) {
+      return [{ name: "Agents", path: pathname, isLast: true }];
+    }
+
     const pathIconMapping: Record<string, ReactElement> = {
       "/integrations": <Puzzle />,
       "/alerts": <BellRing />,

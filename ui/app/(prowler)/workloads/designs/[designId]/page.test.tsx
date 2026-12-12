@@ -25,6 +25,11 @@ vi.mock("@/actions/architecture/evidence", () => ({
 vi.mock("@/actions/architecture/design-runs", () => ({
   readDesignRun: vi.fn(),
 }));
+vi.mock("@/actions/architecture/threat-reviews", () => ({
+  threatAvailability: vi
+    .fn()
+    .mockResolvedValue({ available: false, canStart: false }),
+}));
 vi.mock("@/actions/architecture/profiles", () => ({
   listArchitectureProfiles: vi.fn().mockResolvedValue([]),
 }));

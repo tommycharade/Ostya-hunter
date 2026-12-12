@@ -2,6 +2,7 @@
 import {
   Bell,
   Bot,
+  BotMessageSquare,
   Code,
   CreditCard,
   Crosshair,
@@ -23,8 +24,8 @@ import {
   Warehouse,
 } from "lucide-react";
 
-import { LighthouseIcon } from "@/components/icons/Icons";
 import { siteConfig } from "@/config/site";
+import { LIGHTHOUSE_ROUTE } from "@/lib/lighthouse-routes";
 import { isCloud } from "@/lib/shared/env";
 import { CLOUD_UPGRADE_FEATURE } from "@/types/cloud-upgrade";
 import type { RolePermissionAttributes } from "@/types/users";
@@ -190,13 +191,11 @@ export function getNavigationConfig({
           ? [
               {
                 kind: NAVIGATION_ITEM_KIND.LINK,
-                href: "/lighthouse",
-                label: "Lighthouse AI",
-                icon: LighthouseIcon,
-                active:
-                  isRouteActive(pathname, "/lighthouse") &&
-                  !isRouteActive(pathname, "/lighthouse/settings"),
-              } as const,
+                href: LIGHTHOUSE_ROUTE.AGENTS,
+                label: "Agents",
+                icon: BotMessageSquare,
+                active: isRouteActive(pathname, LIGHTHOUSE_ROUTE.AGENTS),
+              } satisfies NavigationItem,
             ]
           : []),
       ],
@@ -329,12 +328,16 @@ export function getNavigationConfig({
               requiredPermission: NAVIGATION_PERMISSION.MANAGE_INTEGRATIONS,
               active: isRouteActive(pathname, "/integrations"),
             },
-            {
-              kind: NAVIGATION_ITEM_KIND.LINK,
-              href: "/lighthouse/settings",
-              label: "Lighthouse AI",
-              active: isRouteActive(pathname, "/lighthouse/settings"),
-            },
+            ...(isCloudEnvironment
+              ? [
+                  {
+                    kind: NAVIGATION_ITEM_KIND.LINK,
+                    href: LIGHTHOUSE_ROUTE.SETTINGS,
+                    label: "Lighthouse AI",
+                    active: isRouteActive(pathname, LIGHTHOUSE_ROUTE.SETTINGS),
+                  } as const,
+                ]
+              : []),
           ],
         },
         {

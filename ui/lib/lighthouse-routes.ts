@@ -2,6 +2,7 @@
 // these exact paths, so navigation hrefs and revalidatePath must not diverge.
 export const LIGHTHOUSE_ROUTE = {
   CHAT: "/lighthouse",
+  AGENTS: "/lighthouse/agents",
   SETTINGS: "/lighthouse/settings",
 } as const;
 

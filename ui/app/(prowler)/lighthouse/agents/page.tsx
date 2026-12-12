@@ -1,0 +1,88 @@
+import { BotMessageSquare } from "lucide-react";
+
+import {
+  getDesignHistory,
+  getEditableDesign,
+  listEditableDesigns,
+} from "@/actions/architecture/designs";
+import {
+  listThreatReviews,
+  readThreatReview,
+  threatAvailability,
+} from "@/actions/architecture/threat-reviews";
+import { auth } from "@/auth.config";
+import type { ThreatReviewContext } from "@/components/architecture/threat-review-drawer";
+import { ContentLayout } from "@/components/shadcn/content-layout";
+
+import { AgentsWorkspace } from "./_components/agents-workspace";
+
+export default async function LighthouseAgentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    design?: string;
+    revision?: string;
+    review?: string;
+  }>;
+}) {
+  const [session, query, availability] = await Promise.all([
+    auth(),
+    searchParams,
+    threatAvailability(),
+  ]);
+  const preferenceScope =
+    session?.tenantId && session.userId
+      ? session.tenantId + ":" + session.userId
+      : null;
+  const job = query.review ? await readThreatReview(query.review) : null;
+  const selected = job?.attributes.design_id ?? query.design ?? "";
+  let reviewContext: ThreatReviewContext | undefined;
+  if (availability.available || job) {
+    const [page, pinned, history, reviews] = await Promise.all([
+      availability.canStart ? listEditableDesigns(1) : null,
+      selected ? getEditableDesign(selected) : null,
+      selected ? getDesignHistory(selected) : [],
+      selected ? listThreatReviews(selected) : [],
+    ]);
+    const choices = page?.designs ?? [];
+    if (pinned && !choices.some((item) => item.id === pinned.id))
+      choices.unshift(pinned);
+    const revision = job?.attributes.revision_id ?? query.revision;
+    reviewContext = {
+      designs: choices
+        .filter(
+          ({ attributes }) =>
+            attributes.current_revision.payload.graph.cloud === "aws",
+        )
+        .map(({ id, attributes }) => ({
+          id,
+          name: attributes.current_revision.payload.name,
+        })),
+      design: pinned?.id ?? "",
+      revision: history.some(({ id }) => id === revision)
+        ? (revision ?? "")
+        : (history[0]?.id ?? ""),
+      revisions: history.map(({ id, attributes }) => ({
+        id,
+        number: attributes.number,
+      })),
+      reviews,
+      job,
+    };
+  }
+
+  return (
+    <ContentLayout
+      title="Agents"
+      icon={<BotMessageSquare size={24} aria-hidden="true" />}
+    >
+      <AgentsWorkspace
+        key={preferenceScope}
+        preferenceScope={preferenceScope}
+        reviewContext={reviewContext}
+        canStartReview={availability.canStart}
+        openReview={Boolean(job || reviewContext?.revision)}
+      />
+    </ContentLayout>
+  );
+}

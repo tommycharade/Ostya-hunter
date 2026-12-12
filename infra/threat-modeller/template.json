@@ -1,0 +1,699 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Ostya-hunter on-demand Threat Modeller. The platform controls job admission, cancellation and publication. Bedrock accepts only authorised redacted projections.",
+  "Metadata": {
+    "AWSToolsMetrics": {
+      "AWSAgentToolkit": "aws-cloudformation@3"
+    }
+  },
+  "Parameters": {
+    "BedrockProjectId": {
+      "Type": "String",
+      "AllowedPattern": "proj_[A-Za-z0-9_-]{1,59}",
+      "Description": "Approved US East (N. Virginia) Mantle project."
+    },
+    "ControllerPrincipal": {
+      "Type": "String",
+      "AllowedPattern": "arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]+",
+      "Description": "Trusted Ostya platform workload role in the deployment account."
+    },
+    "CodeKey": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "(?:|packages/[a-f0-9]{64}\\.zip)",
+      "Description": "Digest-named ZIP in the stack artifact bucket. Empty on bootstrap."
+    },
+    "CodeVersion": {
+      "Type": "String",
+      "Default": "",
+      "Description": "Exact S3 version of the worker ZIP."
+    },
+    "CodeSha256": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "(?:|[A-Za-z0-9+/]{43}=)",
+      "Description": "Base64 SHA-256 of the packaged worker."
+    },
+    "ArtifactRetentionDays": {
+      "Type": "Number",
+      "MinValue": 7,
+      "MaxValue": 365,
+      "Default": 30,
+      "Description": "Object expiration for this environment."
+    }
+  },
+  "Conditions": {
+    "WithWorker": {
+      "Fn::And": [
+        {
+          "Fn::Not": [
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "CodeKey"
+                },
+                ""
+              ]
+            }
+          ]
+        },
+        {
+          "Fn::Not": [
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "CodeVersion"
+                },
+                ""
+              ]
+            }
+          ]
+        },
+        {
+          "Fn::Not": [
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "CodeSha256"
+                },
+                ""
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "ArtifactKey": {
+      "Type": "AWS::KMS::Key",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Encrypt stored threat artifacts",
+          "must": "Key administration is delegated to the deployment account, with artifact access through workload IAM roles."
+        }
+      },
+      "Properties": {
+        "Description": "Ostya threat review artifacts",
+        "EnableKeyRotation": true,
+        "KeyPolicy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"
+                }
+              },
+              "Action": "kms:*",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "DeletionPolicy": "RetainExceptOnCreate",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "ArtifactBucket": {
+      "Type": "AWS::S3::Bucket",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Store immutable inputs and review output with exact versions",
+          "must": "Keep access private, encrypt all objects, preserve versions and enforce configured expiry."
+        }
+      },
+      "Properties": {
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "aws:kms",
+                "KMSMasterKeyID": {
+                  "Fn::GetAtt": [
+                    "ArtifactKey",
+                    "Arn"
+                  ]
+                }
+              },
+              "BucketKeyEnabled": true
+            }
+          ]
+        },
+        "VersioningConfiguration": {
+          "Status": "Enabled"
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        },
+        "OwnershipControls": {
+          "Rules": [
+            {
+              "ObjectOwnership": "BucketOwnerEnforced"
+            }
+          ]
+        },
+        "LifecycleConfiguration": {
+          "Rules": [
+            {
+              "Id": "ExpireJobArtifacts",
+              "Prefix": "jobs/",
+              "Status": "Enabled",
+              "ExpirationInDays": {
+                "Ref": "ArtifactRetentionDays"
+              },
+              "NoncurrentVersionExpiration": {
+                "NoncurrentDays": 7
+              }
+            }
+          ]
+        }
+      },
+      "DeletionPolicy": "RetainExceptOnCreate",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "ArtifactPolicy": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Enforce transport encryption at the object boundary",
+          "must": "Deny non-TLS requests."
+        }
+      },
+      "Properties": {
+        "Bucket": {
+          "Ref": "ArtifactBucket"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:*",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "ArtifactBucket",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::Sub": "${ArtifactBucket.Arn}/*"
+                }
+              ],
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "DeadLetters": {
+      "Type": "AWS::SQS::Queue",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Keep delivery failures for operator analysis",
+          "must": "Avoid automatic replay of expired attempt grants."
+        }
+      },
+      "Properties": {
+        "SqsManagedSseEnabled": true,
+        "MessageRetentionPeriod": 1209600
+      }
+    },
+    "Jobs": {
+      "Type": "AWS::SQS::Queue",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Deliver the scoped assessment attempt",
+          "must": "Encrypt messages and leave sufficient visibility for the bounded worker."
+        }
+      },
+      "Properties": {
+        "SqsManagedSseEnabled": true,
+        "VisibilityTimeout": 720,
+        "MessageRetentionPeriod": 3600,
+        "RedrivePolicy": {
+          "deadLetterTargetArn": {
+            "Fn::GetAtt": [
+              "DeadLetters",
+              "Arn"
+            ]
+          },
+          "maxReceiveCount": 5
+        }
+      }
+    },
+    "Logs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Store worker diagnostics and duration",
+          "must": "Use stage metadata only. Log retention is 30 days."
+        }
+      },
+      "Properties": {
+        "LogGroupName": {
+          "Fn::Sub": "/aws/lambda/${AWS::StackName}-worker"
+        },
+        "RetentionInDays": 30
+      }
+    },
+    "WorkerRole": {
+      "Type": "AWS::IAM::Role",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Give the Lambda only the queue, logs and authorised model route",
+          "must": "Object grants are supplied per attempt by the controller. The worker has no bucket listing or customer-account permissions."
+        }
+      },
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "ThreatWorkerAccess",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "sqs:ReceiveMessage",
+                    "sqs:DeleteMessage",
+                    "sqs:GetQueueAttributes"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Jobs",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-worker:*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "bedrock-mantle:GetProject",
+                    "bedrock-mantle:GetModel",
+                    "bedrock-mantle:ListTagsForResource"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock-mantle:us-east-1:${AWS::AccountId}:project/${BedrockProjectId}"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "bedrock-mantle:CreateInference",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock-mantle:us-east-1:${AWS::AccountId}:project/${BedrockProjectId}"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "bedrock-mantle:Model": "openai.gpt-6-luna"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "ControllerRole": {
+      "Type": "AWS::IAM::Role",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Let the configured Ostya workload publish and reconcile attempts",
+          "must": "Limit trust and IAM policy to this deployment. Sign exact job objects with short expiration."
+        }
+      },
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Ref": "ControllerPrincipal"
+                }
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "ThreatControllerAccess",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "s3:ListBucket",
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "ArtifactBucket",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetObject",
+                    "s3:GetObjectVersion",
+                    "s3:PutObject"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "${ArtifactBucket.Arn}/jobs/*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "kms:Decrypt",
+                    "kms:GenerateDataKey"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "ArtifactKey",
+                      "Arn"
+                    ]
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": {
+                        "Fn::Sub": "s3.${AWS::Region}.${AWS::URLSuffix}"
+                      }
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "sqs:SendMessage",
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Jobs",
+                      "Arn"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "Worker": {
+      "Type": "AWS::Lambda::Function",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Generate the candidate assessment",
+          "must": "Keep concurrency and time bounded. Invoke only the version pinned by the queue mapping."
+        }
+      },
+      "Properties": {
+        "FunctionName": {
+          "Fn::Sub": "${AWS::StackName}-worker"
+        },
+        "Role": {
+          "Fn::GetAtt": [
+            "WorkerRole",
+            "Arn"
+          ]
+        },
+        "Runtime": "nodejs24.x",
+        "Handler": "index.handler",
+        "Timeout": 120,
+        "MemorySize": 1024,
+        "ReservedConcurrentExecutions": 2,
+        "Environment": {
+          "Variables": {
+            "THREAT_ARTIFACT_BUCKET": {
+              "Ref": "ArtifactBucket"
+            },
+            "THREAT_BEDROCK_PROJECT_ID": {
+              "Ref": "BedrockProjectId"
+            }
+          }
+        },
+        "Code": {
+          "S3Bucket": {
+            "Ref": "ArtifactBucket"
+          },
+          "S3Key": {
+            "Ref": "CodeKey"
+          },
+          "S3ObjectVersion": {
+            "Ref": "CodeVersion"
+          }
+        }
+      },
+      "Condition": "WithWorker",
+      "DependsOn": "Logs"
+    },
+    "WorkerVersion": {
+      "Type": "AWS::Lambda::Version",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Pin the reviewed bytes",
+          "must": "The version belongs to the verified ZIP digest."
+        }
+      },
+      "Properties": {
+        "FunctionName": {
+          "Ref": "Worker"
+        },
+        "CodeSha256": {
+          "Ref": "CodeSha256"
+        },
+        "Description": {
+          "Fn::Sub": "Threat Modeller ${BedrockProjectId} ${CodeSha256}"
+        }
+      },
+      "Condition": "WithWorker"
+    },
+    "WorkerMapping": {
+      "Type": "AWS::Lambda::EventSourceMapping",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Deliver one job to the pinned worker at a time per invocation",
+          "must": "Cap simultaneous invokes and keep the controller as the job lifecycle owner."
+        }
+      },
+      "Properties": {
+        "EventSourceArn": {
+          "Fn::GetAtt": [
+            "Jobs",
+            "Arn"
+          ]
+        },
+        "FunctionName": {
+          "Ref": "WorkerVersion"
+        },
+        "BatchSize": 1,
+        "Enabled": true,
+        "ScalingConfig": {
+          "MaximumConcurrency": 2
+        }
+      },
+      "Condition": "WithWorker"
+    },
+    "DeadLetterAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Detect unrecoverable queue deliveries",
+          "must": "Treat a non-empty dead-letter queue as an operator signal."
+        }
+      },
+      "Properties": {
+        "Namespace": "AWS/SQS",
+        "MetricName": "ApproximateNumberOfMessagesVisible",
+        "Dimensions": [
+          {
+            "Name": "QueueName",
+            "Value": {
+              "Fn::GetAtt": [
+                "DeadLetters",
+                "QueueName"
+              ]
+            }
+          }
+        ],
+        "Statistic": "Maximum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "Threshold": 0,
+        "ComparisonOperator": "GreaterThanThreshold",
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "WorkerErrorAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Detect unexpected worker errors",
+          "must": "Monitor the worker separately from structured model and validation failures."
+        }
+      },
+      "Properties": {
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Errors",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "Worker"
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 2,
+        "Threshold": 0,
+        "ComparisonOperator": "GreaterThanThreshold",
+        "TreatMissingData": "notBreaching"
+      },
+      "Condition": "WithWorker"
+    },
+    "JobsTls": {
+      "Type": "AWS::SQS::QueuePolicy",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Enforce transport encryption for both queues",
+          "must": "Deny non-TLS queue requests."
+        }
+      },
+      "Properties": {
+        "Queues": [
+          {
+            "Ref": "Jobs"
+          }
+        ],
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "sqs:*",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Jobs",
+                  "Arn"
+                ]
+              },
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "DeadLettersTls": {
+      "Type": "AWS::SQS::QueuePolicy",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Enforce transport encryption for both queues",
+          "must": "Deny non-TLS queue requests."
+        }
+      },
+      "Properties": {
+        "Queues": [
+          {
+            "Ref": "DeadLetters"
+          }
+        ],
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "sqs:*",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "DeadLetters",
+                  "Arn"
+                ]
+              },
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "Bucket": {
+      "Description": "Private artifact and package bucket",
+      "Value": {
+        "Ref": "ArtifactBucket"
+      }
+    },
+    "QueueUrl": {
+      "Description": "Threat job SQS queue URL",
+      "Value": {
+        "Ref": "Jobs"
+      }
+    },
+    "DeadLetterUrl": {
+      "Description": "Operator inspection queue",
+      "Value": {
+        "Ref": "DeadLetters"
+      }
+    },
+    "ControllerRoleArn": {
+      "Description": "Scoped workload role",
+      "Value": {
+        "Fn::GetAtt": [
+          "ControllerRole",
+          "Arn"
+        ]
+      }
+    },
+    "WorkerVersionArn": {
+      "Description": "Pinned Lambda worker",
+      "Value": {
+        "Ref": "WorkerVersion"
+      },
+      "Condition": "WithWorker"
+    }
+  }
+}

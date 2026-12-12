@@ -1,5 +1,5 @@
 // Modified for Ostya-hunter. See NOTICE.
-import { Radar } from "lucide-react";
+import { BotMessageSquare, Radar } from "lucide-react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CLOUD_UPGRADE_FEATURE } from "@/types/cloud-upgrade";
@@ -52,7 +52,7 @@ describe("getNavigationConfig", () => {
     expect(sections[0]?.items.map((item) => item.label)).toEqual([
       "Overview",
       "Workloads",
-      "Lighthouse AI",
+      "Agents",
     ]);
     expect(sections[1]?.items.map((item) => item.label)).toEqual([
       "Compliance",
@@ -82,6 +82,27 @@ describe("getNavigationConfig", () => {
       "Support",
       "Prowler Hub",
     ]);
+  });
+
+  it("links directly to Agents with its chat icon and marks it active", () => {
+    // Given
+    vi.stubEnv("UI_CLOUD_ENABLED", "false");
+
+    // When
+    const [primarySection] = getNavigationConfig({
+      pathname: "/lighthouse/agents",
+    });
+
+    // Then
+    expect(
+      primarySection.items.find((item) => item.label === "Agents"),
+    ).toEqual({
+      kind: NAVIGATION_ITEM_KIND.LINK,
+      href: "/lighthouse/agents",
+      label: "Agents",
+      icon: BotMessageSquare,
+      active: true,
+    });
   });
 
   it("keeps Workloads active while viewing a saved design", () => {
@@ -116,7 +137,6 @@ describe("getNavigationConfig", () => {
       "Providers",
       "Mutelist",
       "Integrations",
-      "Lighthouse AI",
     ]);
   });
 
