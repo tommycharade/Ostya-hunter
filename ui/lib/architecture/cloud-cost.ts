@@ -101,7 +101,7 @@ export function pendingCost(job: CostJob) {
   );
 }
 
-export function costMonthLabel(date: string) {
+function costMonthLabel(date: string) {
   return utc.format(new Date(date + "T00:00:00Z"));
 }
 
