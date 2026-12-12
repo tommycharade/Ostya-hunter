@@ -22,8 +22,10 @@ def main():
         ArchitectureDesign,
         ArchitectureDesignRevision,
         CostConnection,
+        DiscoverySource,
         Membership,
         Provider,
+        Resource,
         Role,
         Tenant,
         User,
@@ -110,6 +112,37 @@ def main():
 
     a, b = onboard(1), onboard(2)
     assert a[1] != b[1]
+
+    def add_source(pair):
+        _, tenant, link = pair
+        with rls_transaction(str(tenant)):
+            bucket = Resource.objects.create(
+                tenant_id=tenant,
+                provider_id=link.provider_id,
+                uid=f"arn:aws:s3:::synthetic-{tenant}",
+                name="Same bucket label",
+                region="eu-west-1",
+                service="s3",
+                type="bucket",
+            )
+            return DiscoverySource.objects.create(
+                tenant_id=tenant,
+                resource=bucket,
+                binding=uuid4(),
+                scope={"kind": "s3"},
+            ).pk
+
+    source_a, source_b = add_source(a), add_source(b)
+    discovery = reverse("discovery-list")
+    for owner, own, foreign in ((a, source_a, source_b), (b, source_b, source_a)):
+        with rls_transaction(str(owner[1])):
+            assert list(DiscoverySource.objects.values_list("pk", flat=True)) == [own]
+        visible = owner[0].get(discovery)
+        assert visible.status_code == 200
+        assert [item["id"] for item in visible.json()["data"]] == [str(own)]
+        assert owner[0].get(f"{discovery}/{foreign}").status_code == 404
+    print("Discovery sources isolated across agent workspaces", flush=True)
+
     print(
         "Two independent signups, sign-ins, restricted identities and isolated provider bindings passed",
         flush=True,
@@ -324,6 +357,9 @@ def main():
     ):
         delete_tenant(str(a[1]))
     assert not Tenant.objects.using("admin").filter(pk=a[1]).exists()
+    with rls_transaction(str(a[1])):
+        assert not DiscoverySource.objects.filter(pk=source_a).exists()
+    assert b[0].get(f"{discovery}/{source_b}").status_code == 200
     assert (
         b[0].get(reverse("agent-job-artifact", kwargs={"pk": second})).status_code
         == 200

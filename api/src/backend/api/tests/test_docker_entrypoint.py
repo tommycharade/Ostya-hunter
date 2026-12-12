@@ -133,7 +133,26 @@ def test_worker_does_not_start_when_identity_cannot_be_saved(entrypoint_env):
     (Path(entrypoint_env["TMPDIR"]) / "prowler-worker-nodename").mkdir()
 
     assert run_entrypoint("worker", entrypoint_env).returncode != 0
-    assert not Path(entrypoint_env["UV_CALLS"]).exists()
+    # The database preflight runs before saving the identity. Celery must not run.
+    assert uv_arguments(entrypoint_env) == [
+        "run",
+        "python",
+        "manage.py",
+        "agent_database",
+    ]
+
+
+@pytest.mark.parametrize("mode", ["prod", "worker", "beat"])
+def test_invalid_database_grants_block_startup(entrypoint_env, mode):
+    entrypoint_env["UV_EXIT"] = "1"
+    assert run_entrypoint(mode, entrypoint_env).returncode != 0
+    assert uv_arguments(entrypoint_env) == [
+        "run",
+        "python",
+        "manage.py",
+        "agent_database",
+    ]
+    assert not (Path(entrypoint_env["TMPDIR"]) / "prowler-worker-nodename").exists()
 
 
 def test_compose_probes_worker_without_changing_api_liveness():

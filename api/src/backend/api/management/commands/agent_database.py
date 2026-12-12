@@ -34,6 +34,13 @@ RESTRICTED = {
     "architecture_design_revisions",
     "provider_secrets",
     "findings",
+    "api_discoverysource",
+    "api_discoverypolicy",
+    "api_discoveryrun",
+    "api_discoveryattempt",
+    "api_discoveryunit",
+    "api_discoveryfinding",
+    "api_discoveryevent",
 }
 FRAMEWORK = (
     "django_celery_",
