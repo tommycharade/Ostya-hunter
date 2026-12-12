@@ -339,6 +339,7 @@ def reconcile_threat_job(tenant_id, job_id):
             .filter(
                 pk=job_id,
                 tenant_id=tenant_id,
+                agent_key=AGENT_KEY,
                 state__in=_ACTIVE,
                 next_reconcile_at__lte=timezone.now(),
             )
@@ -394,6 +395,7 @@ def reconcile_threat_jobs():
             jobs = list(
                 AgentJob.objects.filter(
                     tenant_id=tenant_id,
+                    agent_key=AGENT_KEY,
                     state__in=_ACTIVE,
                     next_reconcile_at__lte=timezone.now(),
                 )

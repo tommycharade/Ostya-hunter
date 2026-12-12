@@ -196,6 +196,14 @@ ENTRYPOINT ["../docker-entrypoint.sh", "dev"]
 
 # Ostya API, worker, and scheduler use the SDK source from the same checkout.
 FROM build AS ostya
+
+# The remediation controller reads the registered Git ref before accepting a patch.
+USER root
+RUN apt-get update --error-on=any \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
+USER 1000
+
 COPY --from=ostya_sdk --chown=prowler:prowler prowler /home/prowler/ostya-sdk/prowler
 COPY --from=ostya_sdk --chown=prowler:prowler dashboard /home/prowler/ostya-sdk/dashboard
 ENV PYTHONPATH="/home/prowler/ostya-sdk"

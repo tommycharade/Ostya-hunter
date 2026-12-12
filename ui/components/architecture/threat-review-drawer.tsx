@@ -26,6 +26,10 @@ import {
 } from "@/components/shadcn/sheet/sheet";
 import { useArchitectureJobPolling } from "@/hooks/use-architecture-job-polling";
 import {
+  AGENT_DRAWER,
+  navigateAgentDrawer,
+} from "@/lib/architecture/agent-drawer";
+import {
   reviewId,
   threatJobPending,
   threatStateLabel,
@@ -42,7 +46,8 @@ export interface ThreatReviewContext {
 }
 
 const gapLabels: Record<string, string> = {
-  "unsupported-model-references": "Some model observations were excluded because their sources could not be verified.",
+  "unsupported-model-references":
+    "Some model observations were excluded because their sources could not be verified.",
   "authentication-unverified": "Authentication coverage is incomplete.",
   "classification-unverified": "Data classification needs confirmation.",
   "reachability-unverified":
@@ -253,9 +258,6 @@ export function ThreatReviewDrawer({
   function updateJob(next: ThreatJob) {
     setJob(next);
     setReviews((rows) => [next, ...rows.filter(({ id }) => id !== next.id)]);
-    const url = new URL(window.location.href);
-    url.searchParams.set("review", next.id);
-    window.history.replaceState(null, "", url);
   }
 
   useArchitectureJobPolling(
@@ -301,6 +303,7 @@ export function ThreatReviewDrawer({
       submission.current = { hash, key: crypto.randomUUID() };
     }
     const key = submission.current.key;
+    const submissionUrl = window.location.href;
     setError("");
     transition(async () => {
       const response = await startThreatReview({
@@ -312,6 +315,9 @@ export function ThreatReviewDrawer({
       if (response.job) {
         submission.current = null;
         updateJob(response.job);
+        if (window.location.href === submissionUrl) {
+          navigateAgentDrawer(AGENT_DRAWER.THREAT_REVIEW, response.job.id);
+        }
       } else {
         setError(response.error);
       }
@@ -448,7 +454,10 @@ export function ThreatReviewDrawer({
                       variant="outline"
                       size="sm"
                       disabled={row.id === job?.id}
-                      onClick={() => updateJob(row)}
+                      onClick={() => {
+                        updateJob(row);
+                        navigateAgentDrawer(AGENT_DRAWER.THREAT_REVIEW, row.id);
+                      }}
                     >
                       {threatStateLabel[row.attributes.state]} ·{" "}
                       {new Date(row.attributes.inserted_at).toLocaleDateString(

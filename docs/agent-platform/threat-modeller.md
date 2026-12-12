@@ -32,3 +32,6 @@ On 12 December 2026, the staged production build submitted a synthetic order-ful
 The desktop and mobile browser checks opened the exact saved revision, scan evidence, and cited Prowler finding. The signed JSON download matched the archived report. The API checks covered revision comparison, request deduplication, cross-tenant read denial, and cancellation both before dispatch and after the live Lambda claim. A repeated SQS delivery produced one claim version and the dead-letter queue was empty.
 
 Seven focused API tests and twenty focused UI tests passed. The TypeScript checks, scoped lint, production UI Docker build, database migrations, and CloudFormation service validation passed. Verification used only the synthetic pilot tenant and evidence.
+
+
+For a recorded confirmation such as `GET /status is intentionally public.`, Threat Modeller sends the declared exposure on the matching request flow alias. The design retains the full confirmation. The hosted review receives the exposure value alongside the existing evidence gaps and uses it as user-stated design intent.

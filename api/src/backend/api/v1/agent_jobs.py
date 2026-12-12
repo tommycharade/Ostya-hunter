@@ -8,6 +8,23 @@ from api.models import AgentJob, ArchitectureDesignRevision
 from api.rbac.permissions import Permissions
 from api.v1.mixins import ProviderVisibilityMixin
 from api.v1.serializers import BaseSerializerV1, RLSSerializer
+from architecture_evidence.remediation_jobs import (
+    cancel_remediation_job,
+    start_remediation_job,
+)
+from architecture_evidence.remediation_scope import (
+    KEY as REMEDIATION_KEY,
+)
+from architecture_evidence.remediation_scope import (
+    MODE as REMEDIATION_MODE,
+)
+from architecture_evidence.remediation_scope import (
+    RemediationScopeError,
+    resolve_binding,
+    source_binding,
+)
+from architecture_evidence.remediation_transport import RemediationTransport
+from architecture_evidence.remediation_transport import settings as remediation_settings
 from architecture_evidence.threat_jobs import (
     AGENT_KEY,
     MODE,
@@ -19,6 +36,7 @@ from architecture_evidence.threat_jobs import (
 from architecture_evidence.threat_projection import ProjectionError
 from architecture_evidence.threat_storage import ThreatStorage
 from botocore.exceptions import BotoCoreError, ClientError
+from django.http import JsonResponse
 from django_filters import rest_framework as filters
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -33,22 +51,28 @@ class AgentScopeSerializer(serializers.Serializer):
     design_id = serializers.UUIDField()
     architecture_version_id = serializers.UUIDField()
     baseline_assessment_id = serializers.UUIDField(required=False)
+    finding_id = serializers.UUIDField(required=False)
 
 
 class AgentJobCreateSerializer(BaseSerializerV1):
-    agent_key = serializers.ChoiceField(choices=[AGENT_KEY])
-    mode = serializers.ChoiceField(choices=[MODE])
+    agent_key = serializers.ChoiceField(choices=[AGENT_KEY, REMEDIATION_KEY])
+    mode = serializers.ChoiceField(choices=[MODE, REMEDIATION_MODE])
     scope = AgentScopeSerializer()
 
     def validate(self, attrs):
         if set(self.initial_data) - set(self.fields) - {"id", "type"}:
             raise ValidationError("The job request includes unsupported fields.")
-        if set(self.initial_data["scope"]) - {
-            "design_id",
-            "architecture_version_id",
-            "baseline_assessment_id",
-        }:
-            raise ValidationError("The review scope includes unsupported fields.")
+        scope = set(self.initial_data["scope"])
+        base = {"design_id", "architecture_version_id"}
+        if attrs["agent_key"] == REMEDIATION_KEY:
+            if attrs["mode"] != REMEDIATION_MODE or scope != base | {"finding_id"}:
+                raise ValidationError(
+                    "Choose the cited finding for this patch proposal."
+                )
+        elif attrs["mode"] != MODE or scope - (base | {"baseline_assessment_id"}):
+            raise ValidationError(
+                "The threat review scope includes unsupported fields."
+            )
         return attrs
 
     class Meta:
@@ -63,9 +87,14 @@ class AgentJobSerializer(RLSSerializer):
     )
     baseline_id = serializers.UUIDField(read_only=True)
     has_report = serializers.SerializerMethodField()
+    phase = serializers.SerializerMethodField()
 
     def get_has_report(self, job) -> bool:
         return bool(job.report_version)
+
+    def get_phase(self, job) -> str | None:
+        phase = (job.execution or {}).get("phase")
+        return phase if phase in ("editor", "validator") else None
 
     class Meta:
         model = AgentJob
@@ -86,12 +115,14 @@ class AgentJobSerializer(RLSSerializer):
             "termination_status",
             "result",
             "has_report",
+            "phase",
         )
 
 
 class AgentJobsFilter(filters.FilterSet):
     design_id = filters.UUIDFilter(field_name="revision__design_id")
     revision_id = filters.UUIDFilter(field_name="revision_id")
+    agent_key = filters.CharFilter(field_name="agent_key")
 
     class Meta:
         model = AgentJob
@@ -173,6 +204,32 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         if revision is None:
             raise NotFound("The design revision is unavailable.")
 
+        if serializer.validated_data["agent_key"] == REMEDIATION_KEY:
+            try:
+                binding = source_binding(request.tenant_id)
+                review = resolve_binding(
+                    request.tenant_id,
+                    self.get_provider_queryset(),
+                    binding,
+                    revision=revision,
+                    finding_id=scope["finding_id"],
+                )
+                job = start_remediation_job(
+                    request.tenant_id,
+                    request.user.pk,
+                    revision,
+                    key,
+                    binding,
+                    review,
+                )
+            except RemediationScopeError as error:
+                raise NotFound(str(error), code=error.code) from None
+            except AgentJobConflict as error:
+                raise ConflictException(str(error)) from None
+            return Response(
+                self.get_serializer(job).data, status=status.HTTP_202_ACCEPTED
+            )
+
         baseline = None
         if baseline_id := scope.get("baseline_assessment_id"):
             baseline = self.get_queryset().filter(pk=baseline_id).first()
@@ -188,12 +245,51 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             raise ValidationError(str(error)) from None
         return Response(self.get_serializer(job).data, status=status.HTTP_202_ACCEPTED)
 
+    @extend_schema(responses={200: dict})
+    @action(detail=False, methods=["get"], url_path="remediation-input")
+    def remediation_input(self, request):
+        binding = source_binding(request.tenant_id)
+        if not binding or not remediation_settings():
+            raise NotFound("Remediation Engineer is unavailable.")
+        try:
+            review = resolve_binding(
+                request.tenant_id, self.get_provider_queryset(), binding
+            )
+        except RemediationScopeError as error:
+            raise NotFound(str(error), code=error.code) from None
+        selected = binding["scope"]
+        return JsonResponse(
+            {
+                "data": {
+                    "type": "remediation-inputs",
+                    "id": selected["finding_id"],
+                    "attributes": {
+                        "design_id": binding["design_id"],
+                        "revision_id": selected["revision_id"],
+                        "review_id": binding["review_id"],
+                        "can_start": self.user_role.manage_scans,
+                        "design_name": review.revision.payload["name"],
+                        "revision_number": review.revision.number,
+                        "check_id": selected["check_id"],
+                        "resource_arn": selected["resource_arn"],
+                        "repository": selected["repository"],
+                        "template_path": selected["template_path"],
+                        "base_commit": selected["base_commit"],
+                    },
+                }
+            },
+            content_type="application/vnd.api+json",
+            headers={"Cache-Control": "private, no-store"},
+        )
+
     @extend_schema(request=None, responses={200: AgentJobSerializer})
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
         job = self.get_object()
         if job.author_id != request.user.pk and not self.user_role.manage_account:
             raise NotFound("The review is unavailable.")
+        if job.agent_key == REMEDIATION_KEY:
+            return Response(self.get_serializer(cancel_remediation_job(job)).data)
         return Response(
             self.get_serializer(cancel_threat_job(request.tenant_id, job.pk)).data
         )
@@ -208,7 +304,15 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         }:
             raise NotFound("The assessment artifact is unavailable.")
         try:
-            location = ThreatStorage().report_url(job)
+            if job.agent_key == REMEDIATION_KEY:
+                config = remediation_settings()
+                if not config:
+                    raise NotFound("The proposal artifact is unavailable.")
+                location = RemediationTransport(config).get_url(
+                    job, "report.json", job.report_version
+                )
+            else:
+                location = ThreatStorage().report_url(job)
         except (ClientError, BotoCoreError):
             raise NotFound("The assessment artifact is unavailable.") from None
         return Response(

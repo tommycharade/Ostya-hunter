@@ -6,6 +6,11 @@ import {
   listEditableDesigns,
 } from "@/actions/architecture/designs";
 import {
+  getRemediationInput,
+  listRemediationJobs,
+  readRemediationJob,
+} from "@/actions/architecture/remediation";
+import {
   listThreatReviews,
   readThreatReview,
   threatAvailability,
@@ -23,18 +28,28 @@ export default async function LighthouseAgentsPage({
     design?: string;
     revision?: string;
     review?: string;
+    proposal?: string;
   }>;
 }) {
-  const [session, query, availability] = await Promise.all([
+  const [session, query, availability, remediation] = await Promise.all([
     auth(),
     searchParams,
     threatAvailability(),
+    getRemediationInput(),
   ]);
+  const { input: remediationInput, sourceIssue: remediationIssue } =
+    remediation;
   const preferenceScope =
     session?.tenantId && session.userId
       ? session.tenantId + ":" + session.userId
       : null;
-  const job = query.review ? await readThreatReview(query.review) : null;
+  const [job, proposal, proposalHistory] = await Promise.all([
+    query.review ? readThreatReview(query.review) : null,
+    query.proposal ? readRemediationJob(query.proposal) : null,
+    remediationInput
+      ? listRemediationJobs(remediationInput.attributes.design_id)
+      : [],
+  ]);
   const selected = job?.attributes.design_id ?? query.design ?? "";
   let reviewContext: ThreatReviewContext | undefined;
   if (availability.available || job) {
@@ -82,6 +97,10 @@ export default async function LighthouseAgentsPage({
         reviewContext={reviewContext}
         canStartReview={availability.canStart}
         openReview={Boolean(job || reviewContext?.revision)}
+        remediationInput={remediationInput}
+        remediationIssue={remediationIssue}
+        proposal={proposal}
+        proposalHistory={proposalHistory}
       />
     </ContentLayout>
   );

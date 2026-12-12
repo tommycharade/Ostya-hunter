@@ -1115,6 +1115,7 @@ class AgentJob(RowLevelSecurityProtectedModel):
     projection = models.JSONField(default=dict)
     source_refs = models.JSONField(default=dict)
     result = models.JSONField(null=True)
+    execution = models.JSONField(blank=True, default=None, null=True)
     report_version = models.CharField(max_length=1024, blank=True)
     report_digest = models.CharField(max_length=64, blank=True)
     failure_code = models.CharField(max_length=48, blank=True)

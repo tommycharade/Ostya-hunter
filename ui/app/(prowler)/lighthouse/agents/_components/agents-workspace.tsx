@@ -7,6 +7,7 @@ import {
   Shield,
   Wrench,
 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import {
@@ -35,11 +36,21 @@ import {
   CardHeader,
 } from "@/components/shadcn/card/card";
 import { Switch } from "@/components/shadcn/switch/switch";
+import {
+  AGENT_DRAWER,
+  activeAgentDrawer,
+  navigateAgentDrawer,
+} from "@/lib/architecture/agent-drawer";
+import type {
+  RemediationInput,
+  RemediationJob,
+} from "@/lib/architecture/remediation";
 
 import { AGENT_DETAILS, AGENT_ID, type AgentId } from "../_lib/agent-routing";
 import { useAgentSettings } from "../_lib/use-agent-settings";
 
 import { AgentComposer } from "./agent-composer";
+import { RemediationDrawer } from "./remediation-drawer";
 
 const AGENT_ICONS = {
   [AGENT_ID.THREAT_MODELLER]: Shield,
@@ -58,26 +69,45 @@ export function AgentsWorkspace({
   reviewContext,
   canStartReview,
   openReview,
+  remediationInput,
+  remediationIssue,
+  proposal,
+  proposalHistory,
 }: {
   preferenceScope: string | null;
   reviewContext?: ThreatReviewContext;
   canStartReview?: boolean;
   openReview?: boolean;
+  remediationInput: RemediationInput | null;
+  remediationIssue?: string;
+  proposal: RemediationJob | null;
+  proposalHistory: RemediationJob[];
 }) {
   const { disabled, setAgentEnabled } = useAgentSettings(preferenceScope);
   const [turns, setTurns] = useState<PreviewTurn[]>([]);
   const agents = Object.values(AGENT_ID);
-  const [reviewOpen, setReviewOpen] = useState(Boolean(openReview));
+  const drawer = activeAgentDrawer(useSearchParams(), openReview);
+  const canOpenRemediation = Boolean(
+    remediationInput || remediationIssue || proposal,
+  );
+  const remediationEnabled = !disabled.includes(AGENT_ID.REMEDIATION_ENGINEER);
   const threatEnabled = !disabled.includes(AGENT_ID.THREAT_MODELLER);
 
   function addPreviewMessage(text: string, recipients: AgentId[]) {
     if (
+      remediationEnabled &&
+      (remediationInput || remediationIssue) &&
+      recipients.includes(AGENT_ID.REMEDIATION_ENGINEER) &&
+      /(?:^|\s)@remediation-engineer(?![a-z0-9_-])/i.test(text)
+    ) {
+      navigateAgentDrawer(AGENT_DRAWER.REMEDIATION);
+    } else if (
       reviewContext &&
       canStartReview &&
       recipients.includes(AGENT_ID.THREAT_MODELLER) &&
       /(?:^|\s)@threat-modeller(?![a-z0-9_-])/i.test(text)
     ) {
-      setReviewOpen(true);
+      navigateAgentDrawer(AGENT_DRAWER.THREAT_REVIEW);
     }
     const insertedAt = new Date().toISOString();
     setTurns((previous) => {
@@ -125,9 +155,11 @@ export function AgentsWorkspace({
             Agent chat
           </h2>
           <CardDescription>
-            {canStartReview
-              ? "Mention Threat Modeller to review a saved design."
-              : "Agent replies will appear here once the agents are connected."}
+            {remediationInput
+              ? "Mention an agent to review a design or prepare a patch."
+              : canStartReview
+                ? "Mention Threat Modeller to review a saved design."
+                : "Agent replies will appear here once the agents are connected."}
           </CardDescription>
           <CardAction>
             <Badge variant="lighthouse">Preview</Badge>
@@ -234,13 +266,25 @@ export function AgentsWorkspace({
               );
             })}
           </ul>
+          {canOpenRemediation && (
+            <div className="px-4 py-3">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!remediationEnabled && !proposal}
+                onClick={() => navigateAgentDrawer(AGENT_DRAWER.REMEDIATION)}
+              >
+                Open Remediation Engineer
+              </Button>
+            </div>
+          )}
           {reviewContext && (canStartReview || reviewContext.job) && (
             <div className="px-4 pb-4">
               <Button
                 type="button"
                 variant="outline"
                 disabled={!threatEnabled && !reviewContext.job}
-                onClick={() => setReviewOpen(true)}
+                onClick={() => navigateAgentDrawer(AGENT_DRAWER.THREAT_REVIEW)}
               >
                 {reviewContext.job
                   ? "Open threat review"
@@ -250,11 +294,28 @@ export function AgentsWorkspace({
           )}
         </CardContent>
       </Card>
+      {canOpenRemediation && (
+        <RemediationDrawer
+          key={proposal?.id ?? remediationInput?.id}
+          input={remediationInput}
+          sourceIssue={remediationIssue}
+          initialJob={proposal}
+          history={proposalHistory}
+          open={drawer === AGENT_DRAWER.REMEDIATION}
+          onOpenChange={(open) => {
+            if (!open) navigateAgentDrawer(null);
+          }}
+          enabled={remediationEnabled}
+        />
+      )}
       {reviewContext && (
         <ThreatReviewDrawer
+          key={reviewContext.job?.id ?? reviewContext.revision}
           context={reviewContext}
-          open={reviewOpen}
-          onOpenChange={setReviewOpen}
+          open={drawer === AGENT_DRAWER.THREAT_REVIEW}
+          onOpenChange={(open) => {
+            if (!open) navigateAgentDrawer(null);
+          }}
           canStart={Boolean(canStartReview && threatEnabled)}
         />
       )}

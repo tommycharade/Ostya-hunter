@@ -37,6 +37,7 @@ const assessment = z.object({
 export const threatJob = z.object({
   id: reviewId,
   attributes: z.object({
+    agent_key: z.literal("architecture_threat_modeller").optional(),
     design_id: reviewId,
     revision_id: reviewId,
     source_scan_id: reviewId,
