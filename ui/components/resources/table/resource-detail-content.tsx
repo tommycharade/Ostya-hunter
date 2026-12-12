@@ -2,6 +2,7 @@
 
 import { Row, RowSelectionState } from "@tanstack/react-table";
 import { Container, CornerDownRight, Link } from "lucide-react";
+import NextLink from "next/link";
 import { useState } from "react";
 
 import {
@@ -100,6 +101,7 @@ export const ResourceDetailContent = ({
   const providerData = resource.relationships.provider.data.attributes;
   const providerId = resource.relationships.provider.data.id;
   const {
+    discovery,
     findingsData,
     findingsMetadata,
     findingsLoading,
@@ -259,6 +261,14 @@ export const ResourceDetailContent = ({
             region={attributes.region}
             className="justify-start self-start"
           />
+          {discovery && (
+            <NextLink
+              className="text-button-primary self-start text-sm underline"
+              href={"/data-discovery?asset=" + resourceId}
+            >
+              Data Discovery · {discovery}
+            </NextLink>
+          )}
         </div>
       </div>
 

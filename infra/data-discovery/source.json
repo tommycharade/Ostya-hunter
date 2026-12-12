@@ -1,0 +1,176 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Ostya Hunter dedicated content reader for one approved source. Deploy in the source region.",
+  "Metadata": {
+    "AWSToolsMetrics": {
+      "AWSAgentToolkit": "aws-cloudformation@3"
+    }
+  },
+  "Parameters": {
+    "WorkerArn": {
+      "Type": "String",
+      "AllowedPattern": "arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+"
+    },
+    "ExternalId": {
+      "Type": "String",
+      "AllowedPattern": "[A-Za-z0-9-]{16,128}"
+    },
+    "Kind": {
+      "Type": "String",
+      "AllowedValues": [
+        "s3",
+        "logs"
+      ]
+    },
+    "ResourceName": {
+      "Type": "String",
+      "AllowedPattern": "[a-zA-Z0-9_./-]{1,512}"
+    },
+    "Prefix": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "[a-zA-Z0-9_./=-]*"
+    },
+    "KmsKeyArn": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "(|arn:aws:kms:[a-z0-9-]+:[0-9]{12}:key/[a-f0-9-]+)"
+    }
+  },
+  "Resources": {
+    "Reader": {
+      "Type": "AWS::IAM::Role",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Read approved content independently of inventory",
+          "must": "Single task role with unique external ID, no unmask or writes"
+        }
+      },
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "AWS": {
+                  "Ref": "WorkerArn"
+                }
+              },
+              "Condition": {
+                "StringEquals": {
+                  "sts:ExternalId": {
+                    "Ref": "ExternalId"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "SelectedContent",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": {
+                "Fn::If": [
+                  "Bucket",
+                  [
+                    {
+                      "Effect": "Allow",
+                      "Action": "s3:ListBucket",
+                      "Resource": {
+                        "Fn::Sub": "arn:aws:s3:::${ResourceName}"
+                      },
+                      "Condition": {
+                        "StringLike": {
+                          "s3:prefix": {
+                            "Fn::Sub": "${Prefix}*"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "Effect": "Allow",
+                      "Action": [
+                        "s3:GetObject",
+                        "s3:GetObjectVersion"
+                      ],
+                      "Resource": {
+                        "Fn::Sub": "arn:aws:s3:::${ResourceName}/${Prefix}*"
+                      }
+                    },
+                    {
+                      "Fn::If": [
+                        "HasKey",
+                        {
+                          "Effect": "Allow",
+                          "Action": "kms:Decrypt",
+                          "Resource": {
+                            "Ref": "KmsKeyArn"
+                          },
+                          "Condition": {
+                            "StringEquals": {
+                              "kms:ViaService": {
+                                "Fn::Sub": "s3.${AWS::Region}.amazonaws.com"
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "Ref": "AWS::NoValue"
+                        }
+                      ]
+                    }
+                  ],
+                  [
+                    {
+                      "Effect": "Allow",
+                      "Action": "logs:FilterLogEvents",
+                      "Resource": {
+                        "Fn::Sub": "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ResourceName}:*"
+                      }
+                    }
+                  ]
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "ContentRole": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Reader",
+          "Arn"
+        ]
+      }
+    }
+  },
+  "Conditions": {
+    "Bucket": {
+      "Fn::Equals": [
+        {
+          "Ref": "Kind"
+        },
+        "s3"
+      ]
+    },
+    "HasKey": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "KmsKeyArn"
+            },
+            ""
+          ]
+        }
+      ]
+    }
+  }
+}

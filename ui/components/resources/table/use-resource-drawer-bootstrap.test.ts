@@ -1,8 +1,13 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getResourceDrawerDataMock } = vi.hoisted(() => ({
+const { sourcesMock, getResourceDrawerDataMock } = vi.hoisted(() => ({
   getResourceDrawerDataMock: vi.fn(),
+  sourcesMock: vi.fn(),
+}));
+
+vi.mock("@/app/(prowler)/data-discovery/_actions", () => ({
+  sources: sourcesMock,
 }));
 
 vi.mock("@/actions/resources", () => ({
@@ -55,18 +60,20 @@ function makeFinding(overrides?: Partial<ResourceFinding>): ResourceFinding {
   };
 }
 
-function renderBootstrap(findingsReloadNonce = 0) {
-  return renderHook(() =>
-    useResourceDrawerBootstrap({
-      resourceId: "resource-1",
-      resourceUid: "resource-uid-1",
-      providerId: "provider-1",
-      providerType: "aws",
-      currentPage: 1,
-      pageSize: 10,
-      searchQuery: "",
-      findingsReloadNonce,
-    }),
+function renderBootstrap(findingsReloadNonce = 0, uid = "resource-uid-1") {
+  return renderHook(
+    ({ resourceUid }) =>
+      useResourceDrawerBootstrap({
+        resourceId: "resource-1",
+        resourceUid,
+        providerId: "provider-1",
+        providerType: "aws",
+        currentPage: 1,
+        pageSize: 10,
+        searchQuery: "",
+        findingsReloadNonce,
+      }),
+    { initialProps: { resourceUid: uid } },
   );
 }
 
@@ -79,6 +86,18 @@ describe("useResourceDrawerBootstrap", () => {
       providerOrg: null,
       resourceTags: {},
     });
+  });
+
+  it("clears discovery evidence when switching to another resource", async () => {
+    sourcesMock.mockResolvedValue([]);
+    const { result, rerender } = renderBootstrap(0, "arn:aws:s3:::fixture");
+    await waitFor(() => expect(result.current.discovery).toBe("Unassessed"));
+    expect(sourcesMock).toHaveBeenCalledWith("resource-1");
+    rerender({
+      resourceUid: "arn:aws:ec2:eu-west-2:123456789012:instance/i-1",
+    });
+    expect(result.current.discovery).toBe("");
+    await waitFor(() => expect(result.current.findingsLoading).toBe(false));
   });
 
   it("should patch finding triage locally without reloading drawer data", async () => {

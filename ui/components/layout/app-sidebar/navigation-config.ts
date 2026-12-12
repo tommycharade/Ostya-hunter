@@ -13,6 +13,7 @@ import {
   MessageCircleQuestion,
   Package,
   Radar,
+  ScanSearch,
   Settings,
   ShieldCheck,
   SlidersHorizontal,
@@ -241,6 +242,13 @@ export function getNavigationConfig({
           label: "Findings",
           icon: Tag,
           active: isRouteActive(pathname, "/findings"),
+        },
+        {
+          kind: NAVIGATION_ITEM_KIND.LINK,
+          href: "/data-discovery",
+          label: "Data Discovery",
+          icon: ScanSearch,
+          active: isRouteActive(pathname, "/data-discovery"),
         },
         {
           kind: NAVIGATION_ITEM_KIND.LINK,

@@ -42,7 +42,8 @@ export interface ThreatReviewContext {
 }
 
 const gapLabels: Record<string, string> = {
-  "unsupported-model-references": "Some model observations were excluded because their sources could not be verified.",
+  "unsupported-model-references":
+    "Some model observations were excluded because their sources could not be verified.",
   "authentication-unverified": "Authentication coverage is incomplete.",
   "classification-unverified": "Data classification needs confirmation.",
   "reachability-unverified":
