@@ -2,6 +2,8 @@
 
 **Local implementation for review. AWS activation is pending.** See [verification and release gaps](verification.md) before enabling a source. The worker inspects selected content in a platform account. Neither the inventory provider nor an architecture scan grants permission to read that content.
 
+Use the [testing strategy](testing-strategy.md) and [traceability matrix](test-matrix.md) to plan engineering review and pilot acceptance.
+
 ## How the pieces fit
 
 Hunter uses the Prowler fork recorded in `ostya-upstream.json` (scanner 5.55.0), Django 5.2, PostgreSQL row-level security and the Next.js App Router. The new entry is under Security → Data Discovery at `/data-discovery`. Existing navigation, login, role permissions, provider visibility and server actions are reused. No sample results enter the live page.
