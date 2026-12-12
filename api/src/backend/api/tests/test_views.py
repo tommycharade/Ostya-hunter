@@ -6028,12 +6028,21 @@ class TestTaskViewSet:
         else:
             mock_async_result.return_value.revoke.assert_not_called()
 
+    @pytest.mark.parametrize(
+        "task_name",
+        [
+            "provider-deletion",
+            "architecture-revise-design",
+            "architecture-collect-observation",
+            "architecture-generate-view",
+        ],
+    )
     @patch("api.v1.views.AsyncResult")
-    def test_tasks_revoke_provider_deletion_is_forbidden_even_for_admin(
-        self, mock_async_result, authenticated_client, tasks_fixture
+    def test_tasks_revoke_protected_task_is_forbidden_even_for_admin(
+        self, mock_async_result, authenticated_client, tasks_fixture, task_name
     ):
         _, pending_task = tasks_fixture
-        self._set_task_name(pending_task, "provider-deletion")
+        self._set_task_name(pending_task, task_name)
 
         response = authenticated_client.delete(
             reverse("task-detail", kwargs={"pk": pending_task.id})

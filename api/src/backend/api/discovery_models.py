@@ -1,0 +1,180 @@
+"""Data Discovery tables. Observations and their policy context are append-only."""
+
+from uuid import uuid4
+
+from api.rls import RowLevelSecurityConstraint, RowLevelSecurityProtectedModel
+from django.db import models
+
+
+def security(name, immutable=False):
+    return RowLevelSecurityConstraint(
+        "tenant_id",
+        name=f"rls_discovery_{name}",
+        statements=["SELECT", "INSERT", "DELETE"]
+        if immutable
+        else ["SELECT", "INSERT", "UPDATE", "DELETE"],
+    )
+
+
+class Record(RowLevelSecurityProtectedModel):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    inserted_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        abstract = True
+
+
+class DiscoverySource(Record):
+    resource = models.ForeignKey("Resource", on_delete=models.CASCADE)
+    binding = models.UUIDField()
+    scope = models.JSONField()
+    actor = models.UUIDField(null=True)
+    validated = models.BooleanField(default=False)
+    enabled = models.BooleanField(default=True)
+    schedule = models.UUIDField(null=True)
+
+    class Meta:
+        constraints = [
+            security("source"),
+            models.UniqueConstraint(
+                fields=["tenant", "binding"], name="discovery_binding"
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "discovery-sources"
+
+
+class DiscoveryPolicy(Record):
+    source = models.ForeignKey(
+        DiscoverySource, related_name="policies", on_delete=models.CASCADE
+    )
+    revision = models.PositiveIntegerField()
+    actor = models.UUIDField()
+    settings = models.JSONField()
+
+    class Meta:
+        constraints = [
+            security("policy", True),
+            models.UniqueConstraint(
+                fields=["tenant", "source", "revision"], name="discovery_revision"
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "discovery-policies"
+
+
+ACTIVE = ("REQUESTED", "PLANNING", "RUNNING", "FINALISING", "CANCEL_REQUESTED")
+
+
+class DiscoveryRun(Record):
+    source = models.ForeignKey(
+        DiscoverySource, related_name="runs", on_delete=models.CASCADE
+    )
+    policy = models.ForeignKey(DiscoveryPolicy, null=True, on_delete=models.CASCADE)
+    actor = models.UUIDField()
+    key = models.CharField(max_length=160)
+    intent = models.CharField(max_length=16)
+    target = models.UUIDField(null=True)
+    state = models.CharField(max_length=24, default="REQUESTED")
+    coverage = models.CharField(max_length=16, default="UNKNOWN")
+    context = models.JSONField(default=dict)
+    summary = models.JSONField(default=dict)
+    finished = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            security("run"),
+            models.UniqueConstraint(
+                fields=["tenant", "source", "key"], name="discovery_request"
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "source"],
+                condition=models.Q(state__in=ACTIVE),
+                name="discovery_one_active",
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "discovery-runs"
+
+
+class DiscoveryAttempt(Record):
+    run = models.ForeignKey(
+        DiscoveryRun, related_name="attempts", on_delete=models.CASCADE
+    )
+    execution = models.TextField()
+    task = models.TextField(blank=True)
+    deadline = models.DateTimeField()
+    state = models.CharField(max_length=24, default="CLAIMED")
+    manifest = models.JSONField(null=True)
+
+    class Meta:
+        constraints = [
+            security("attempt"),
+            models.UniqueConstraint(
+                fields=["tenant", "execution"], name="discovery_execution"
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "discovery-attempts"
+
+
+class DiscoveryUnit(Record):
+    attempt = models.ForeignKey(DiscoveryAttempt, on_delete=models.CASCADE)
+    locator = models.CharField(max_length=64)
+    result = models.JSONField()
+
+    class Meta:
+        constraints = [
+            security("unit", True),
+            models.UniqueConstraint(
+                fields=["tenant", "attempt", "locator"], name="discovery_unit_once"
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "discovery-units"
+
+
+class DiscoveryFinding(Record):
+    policy = models.ForeignKey(
+        DiscoveryPolicy, related_name="issues", on_delete=models.CASCADE
+    )
+    entity = models.CharField(max_length=40)
+    last_run = models.ForeignKey(DiscoveryRun, on_delete=models.CASCADE)
+    last_seen = models.DateTimeField()
+    status = models.CharField(max_length=48, default="OPEN")
+    owner = models.CharField(max_length=160, blank=True)
+    expires = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            security("finding"),
+            models.UniqueConstraint(
+                fields=["tenant", "policy", "entity"], name="discovery_group"
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "discovery-findings"
+
+
+class DiscoveryEvent(Record):
+    source = models.ForeignKey(DiscoverySource, on_delete=models.CASCADE)
+    actor = models.UUIDField()
+    action = models.CharField(max_length=48)
+    run = models.ForeignKey(DiscoveryRun, null=True, on_delete=models.CASCADE)
+    issue = models.ForeignKey(
+        DiscoveryFinding, null=True, on_delete=models.CASCADE, related_name="events"
+    )
+    detail = models.JSONField(default=dict)
+
+    class Meta:
+        constraints = [security("event", True)]
+
+    class JSONAPIMeta:
+        resource_name = "discovery-events"
