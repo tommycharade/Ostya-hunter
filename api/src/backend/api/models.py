@@ -3584,3 +3584,15 @@ class TenantComplianceSummary(RowLevelSecurityProtectedModel):
                 statements=["SELECT", "INSERT", "UPDATE", "DELETE"],
             ),
         ]
+
+
+# Register tenant-scoped Data Discovery models with the API application.
+from api.discovery_models import (  # noqa: E402,F401
+    DiscoveryAttempt,
+    DiscoveryEvent,
+    DiscoveryFinding,
+    DiscoveryPolicy,
+    DiscoveryRun,
+    DiscoverySource,
+    DiscoveryUnit,
+)

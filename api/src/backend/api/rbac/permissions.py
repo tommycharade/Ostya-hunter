@@ -23,6 +23,10 @@ class Permissions(Enum):
 TASK_REVOKE_PERMISSIONS: dict[str, list[Permissions] | None] = {
     "provider-connection-check": [Permissions.MANAGE_PROVIDERS],
     "provider-deletion": None,
+    # Generic Celery revocation cannot reconcile the architecture run records.
+    "architecture-revise-design": None,
+    "architecture-collect-observation": None,
+    "architecture-generate-view": None,
     "integration-connection-check": [Permissions.MANAGE_INTEGRATIONS],
     "integration-s3": [Permissions.MANAGE_INTEGRATIONS],
     "integration-security-hub": [Permissions.MANAGE_INTEGRATIONS],
