@@ -1,0 +1,505 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Ostya monitor-only regional event feed. Install once per binding in every enabled region. A management trail is required. Drain or export both queues before explicit stack deletion.",
+  "Parameters": {
+    "Binding": {
+      "Type": "String",
+      "AllowedPattern": "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+    },
+    "ReaderPrincipal": {
+      "Type": "String",
+      "AllowedPattern": "arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+"
+    },
+    "ExternalId": {
+      "Type": "String",
+      "AllowedPattern": "[A-Za-z0-9_-]{32,96}"
+    }
+  },
+  "Resources": {
+    "Dead": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+        "SqsManagedSseEnabled": true,
+        "Tags": [
+          {
+            "Key": "OstyaBinding",
+            "Value": {
+              "Ref": "Binding"
+            }
+          }
+        ],
+        "QueueName": {
+          "Fn::Sub": "ostya-${Binding}-dead"
+        },
+        "MessageRetentionPeriod": 1209600,
+        "RedriveAllowPolicy": {
+          "redrivePermission": "byQueue",
+          "sourceQueueArns": [
+            {
+              "Fn::Sub": "arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:ostya-${Binding}-events"
+            }
+          ]
+        }
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Isolate delivery and processing failures",
+          "must": [
+            "Only the bound queue may redrive here. Replay needs operator approval."
+          ]
+        }
+      }
+    },
+    "Feed": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+        "SqsManagedSseEnabled": true,
+        "Tags": [
+          {
+            "Key": "OstyaBinding",
+            "Value": {
+              "Ref": "Binding"
+            }
+          }
+        ],
+        "QueueName": {
+          "Fn::Sub": "ostya-${Binding}-events"
+        },
+        "MessageRetentionPeriod": 345600,
+        "VisibilityTimeout": 90,
+        "ReceiveMessageWaitTimeSeconds": 10,
+        "RedrivePolicy": {
+          "deadLetterTargetArn": {
+            "Fn::GetAtt": [
+              "Dead",
+              "Arn"
+            ]
+          },
+          "maxReceiveCount": 5
+        }
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Buffer management activity",
+          "must": [
+            "Use encryption and a scoped dead-letter queue."
+          ]
+        }
+      }
+    },
+    "Rule": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "Name": {
+          "Fn::Sub": "ostya-${Binding}-events"
+        },
+        "State": "ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS",
+        "EventPattern": {
+          "detail-type": [
+            "AWS API Call via CloudTrail",
+            "AWS Console Sign In via CloudTrail"
+          ],
+          "detail": {
+            "eventName": [
+              "AssumeRole",
+              "AttachGroupPolicy",
+              "AttachPolicy",
+              "AttachRolePolicy",
+              "AttachUserPolicy",
+              "AuthorizeSecurityGroupIngress",
+              "CancelKeyDeletion",
+              "ChangeResourceRecordSets",
+              "ConsoleLogin",
+              "CreateAccessKey",
+              "CreateDBInstance",
+              "CreateFlowLogs",
+              "CreateRole",
+              "CreateTrail",
+              "CreateVolume",
+              "DeleteAccessKey",
+              "DeleteAccountPublicAccessBlock",
+              "DeleteBucketPolicy",
+              "DeleteBucketPublicAccessBlock",
+              "DeleteConfigurationRecorder",
+              "DeleteFlowLogs",
+              "DeletePublicAccessBlock",
+              "DeleteRole",
+              "DeleteRolePolicy",
+              "DeleteTrail",
+              "DetachGroupPolicy",
+              "DetachPolicy",
+              "DetachRolePolicy",
+              "DetachUserPolicy",
+              "DisableEbsEncryptionByDefault",
+              "DisableKey",
+              "EnableEbsEncryptionByDefault",
+              "EnableKey",
+              "GetFederationToken",
+              "ModifyDBInstance",
+              "ModifySecurityGroupRules",
+              "PutAccountPublicAccessBlock",
+              "PutBucketPolicy",
+              "PutBucketPublicAccessBlock",
+              "PutConfigurationRecorder",
+              "PutPublicAccessBlock",
+              "PutRolePolicy",
+              "RevokeSecurityGroupIngress",
+              "RunInstances",
+              "ScheduleKeyDeletion",
+              "StartConfigurationRecorder",
+              "StartLogging",
+              "StopConfigurationRecorder",
+              "StopLogging",
+              "UpdateAccessKey",
+              "UpdateDistribution",
+              "UpdatePolicy",
+              "UpdateTrail",
+              "UpdateWebACL"
+            ],
+            "eventSource": [
+              "cloudfront.amazonaws.com",
+              "cloudtrail.amazonaws.com",
+              "config.amazonaws.com",
+              "ec2.amazonaws.com",
+              "iam.amazonaws.com",
+              "kms.amazonaws.com",
+              "organizations.amazonaws.com",
+              "rds.amazonaws.com",
+              "route53.amazonaws.com",
+              "s3.amazonaws.com",
+              "signin.amazonaws.com",
+              "sts.amazonaws.com",
+              "wafv2.amazonaws.com"
+            ]
+          }
+        },
+        "Targets": [
+          {
+            "Id": "feed",
+            "Arn": {
+              "Fn::GetAtt": [
+                "Feed",
+                "Arn"
+              ]
+            },
+            "DeadLetterConfig": {
+              "Arn": {
+                "Fn::GetAtt": [
+                  "Dead",
+                  "Arn"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Observe registered CloudTrail activity",
+          "must": [
+            "Do not target a remediation function."
+          ]
+        }
+      },
+      "DependsOn": [
+        "FeedPolicy",
+        "DeadPolicy"
+      ]
+    },
+    "Reader": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "Tags": [
+          {
+            "Key": "OstyaBinding",
+            "Value": {
+              "Ref": "Binding"
+            }
+          }
+        ],
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Ref": "ReaderPrincipal"
+                }
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "sts:ExternalId": {
+                    "Ref": "ExternalId"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "ReadFeed",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Feed",
+                      "Arn"
+                    ]
+                  },
+                  "Action": [
+                    "sqs:GetQueueAttributes",
+                    "sqs:ReceiveMessage",
+                    "sqs:DeleteMessage",
+                    "sqs:ChangeMessageVisibility"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Separate intake from cloud resource reads",
+          "must": [
+            "Trust only the configured principal and external ID. Use a generated role name."
+          ]
+        }
+      }
+    },
+    "DeadPolicy": {
+      "Type": "AWS::SQS::QueuePolicy",
+      "Properties": {
+        "Queues": [
+          {
+            "Ref": "Dead"
+          }
+        ],
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "events.amazonaws.com"
+              },
+              "Action": "sqs:SendMessage",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Dead",
+                  "Arn"
+                ]
+              },
+              "Condition": {
+                "ArnEquals": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/ostya-${Binding}-events"
+                  }
+                },
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                }
+              }
+            },
+            {
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "sqs:SendMessage",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Dead",
+                  "Arn"
+                ]
+              },
+              "Condition": {
+                "ArnNotEquals": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/ostya-${Binding}-events"
+                  }
+                }
+              }
+            },
+            {
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "sqs:*",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Dead",
+                  "Arn"
+                ]
+              },
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Bind the EventBridge sender",
+          "must": [
+            "Require HTTPS and the source rule and account."
+          ]
+        }
+      }
+    },
+    "FeedPolicy": {
+      "Type": "AWS::SQS::QueuePolicy",
+      "Properties": {
+        "Queues": [
+          {
+            "Ref": "Feed"
+          }
+        ],
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "events.amazonaws.com"
+              },
+              "Action": "sqs:SendMessage",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Feed",
+                  "Arn"
+                ]
+              },
+              "Condition": {
+                "ArnEquals": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/ostya-${Binding}-events"
+                  }
+                },
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                }
+              }
+            },
+            {
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "sqs:SendMessage",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Feed",
+                  "Arn"
+                ]
+              },
+              "Condition": {
+                "ArnNotEquals": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/ostya-${Binding}-events"
+                  }
+                }
+              }
+            },
+            {
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "sqs:*",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Feed",
+                  "Arn"
+                ]
+              },
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              }
+            },
+            {
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": [
+                "sqs:ReceiveMessage",
+                "sqs:DeleteMessage",
+                "sqs:ChangeMessageVisibility"
+              ],
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Feed",
+                  "Arn"
+                ]
+              },
+              "Condition": {
+                "ArnNotEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::GetAtt": [
+                      "Reader",
+                      "Arn"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Bind the EventBridge sender",
+          "must": [
+            "Require HTTPS and the source rule and account."
+          ]
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "QueueUrl": {
+      "Value": {
+        "Ref": "Feed"
+      }
+    },
+    "ReaderArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Reader",
+          "Arn"
+        ]
+      }
+    },
+    "ReaderId": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Reader",
+          "RoleId"
+        ]
+      }
+    },
+    "RuleArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Rule",
+          "Arn"
+        ]
+      }
+    },
+    "DeadArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Dead",
+          "Arn"
+        ]
+      }
+    }
+  }
+}

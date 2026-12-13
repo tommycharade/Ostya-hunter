@@ -1,0 +1,140 @@
+{
+  "terraform": {
+    "required_version": ">= 1.5",
+    "required_providers": {
+      "aws": {
+        "source": "hashicorp/aws",
+        "version": "~> 5.83"
+      }
+    }
+  },
+  "data": {
+    "aws_caller_identity": {
+      "current": {}
+    }
+  },
+  "variable": {
+    "Binding": {
+      "type": "string",
+      "validation": [
+        {
+          "condition": "${can(regex(\"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$\", var.Binding))}",
+          "error_message": "Invalid Binding."
+        }
+      ]
+    },
+    "ReaderPrincipal": {
+      "type": "string",
+      "validation": [
+        {
+          "condition": "${can(regex(\"^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+$\", var.ReaderPrincipal))}",
+          "error_message": "Invalid ReaderPrincipal."
+        }
+      ]
+    },
+    "ExternalId": {
+      "type": "string",
+      "validation": [
+        {
+          "condition": "${can(regex(\"^[A-Za-z0-9_-]{32,96}$\", var.ExternalId))}",
+          "error_message": "Invalid ExternalId."
+        }
+      ]
+    }
+  },
+  "resource": {
+    "aws_sqs_queue": {
+      "dead": {
+        "sqs_managed_sse_enabled": true,
+        "tags": {
+          "OstyaBinding": "${var.Binding}"
+        },
+        "name": "ostya-${var.Binding}-dead",
+        "message_retention_seconds": 1209600
+      },
+      "feed": {
+        "sqs_managed_sse_enabled": true,
+        "tags": {
+          "OstyaBinding": "${var.Binding}"
+        },
+        "name": "ostya-${var.Binding}-events",
+        "message_retention_seconds": 345600,
+        "visibility_timeout_seconds": 90,
+        "receive_wait_time_seconds": 10,
+        "redrive_policy": "{\"deadLetterTargetArn\":\"${aws_sqs_queue.dead.arn}\",\"maxReceiveCount\":5}"
+      }
+    },
+    "aws_sqs_queue_redrive_allow_policy": {
+      "dead": {
+        "queue_url": "${aws_sqs_queue.dead.url}",
+        "redrive_allow_policy": "{\"redrivePermission\":\"byQueue\",\"sourceQueueArns\":[\"${aws_sqs_queue.feed.arn}\"]}"
+      }
+    },
+    "aws_cloudwatch_event_rule": {
+      "feed": {
+        "name": "ostya-${var.Binding}-events",
+        "event_pattern": "{\"detail-type\":[\"AWS API Call via CloudTrail\",\"AWS Console Sign In via CloudTrail\"],\"detail\":{\"eventName\":[\"AssumeRole\",\"AttachGroupPolicy\",\"AttachPolicy\",\"AttachRolePolicy\",\"AttachUserPolicy\",\"AuthorizeSecurityGroupIngress\",\"CancelKeyDeletion\",\"ChangeResourceRecordSets\",\"ConsoleLogin\",\"CreateAccessKey\",\"CreateDBInstance\",\"CreateFlowLogs\",\"CreateRole\",\"CreateTrail\",\"CreateVolume\",\"DeleteAccessKey\",\"DeleteAccountPublicAccessBlock\",\"DeleteBucketPolicy\",\"DeleteBucketPublicAccessBlock\",\"DeleteConfigurationRecorder\",\"DeleteFlowLogs\",\"DeletePublicAccessBlock\",\"DeleteRole\",\"DeleteRolePolicy\",\"DeleteTrail\",\"DetachGroupPolicy\",\"DetachPolicy\",\"DetachRolePolicy\",\"DetachUserPolicy\",\"DisableEbsEncryptionByDefault\",\"DisableKey\",\"EnableEbsEncryptionByDefault\",\"EnableKey\",\"GetFederationToken\",\"ModifyDBInstance\",\"ModifySecurityGroupRules\",\"PutAccountPublicAccessBlock\",\"PutBucketPolicy\",\"PutBucketPublicAccessBlock\",\"PutConfigurationRecorder\",\"PutPublicAccessBlock\",\"PutRolePolicy\",\"RevokeSecurityGroupIngress\",\"RunInstances\",\"ScheduleKeyDeletion\",\"StartConfigurationRecorder\",\"StartLogging\",\"StopConfigurationRecorder\",\"StopLogging\",\"UpdateAccessKey\",\"UpdateDistribution\",\"UpdatePolicy\",\"UpdateTrail\",\"UpdateWebACL\"],\"eventSource\":[\"cloudfront.amazonaws.com\",\"cloudtrail.amazonaws.com\",\"config.amazonaws.com\",\"ec2.amazonaws.com\",\"iam.amazonaws.com\",\"kms.amazonaws.com\",\"organizations.amazonaws.com\",\"rds.amazonaws.com\",\"route53.amazonaws.com\",\"s3.amazonaws.com\",\"signin.amazonaws.com\",\"sts.amazonaws.com\",\"wafv2.amazonaws.com\"]}}",
+        "state": "ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS"
+      }
+    },
+    "aws_cloudwatch_event_target": {
+      "feed": {
+        "rule": "${aws_cloudwatch_event_rule.feed.name}",
+        "target_id": "feed",
+        "arn": "${aws_sqs_queue.feed.arn}",
+        "dead_letter_config": [
+          {
+            "arn": "${aws_sqs_queue.dead.arn}"
+          }
+        ],
+        "depends_on": [
+          "aws_sqs_queue_policy.feed",
+          "aws_sqs_queue_policy.dead"
+        ]
+      }
+    },
+    "aws_sqs_queue_policy": {
+      "feed": {
+        "queue_url": "${aws_sqs_queue.feed.url}",
+        "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"events.amazonaws.com\"},\"Action\":\"sqs:SendMessage\",\"Resource\":\"${aws_sqs_queue.feed.arn}\",\"Condition\":{\"ArnEquals\":{\"aws:SourceArn\":\"${aws_cloudwatch_event_rule.feed.arn}\"},\"StringEquals\":{\"aws:SourceAccount\":\"${data.aws_caller_identity.current.account_id}\"}}},{\"Effect\":\"Deny\",\"Principal\":\"*\",\"Action\":\"sqs:SendMessage\",\"Resource\":\"${aws_sqs_queue.feed.arn}\",\"Condition\":{\"ArnNotEquals\":{\"aws:SourceArn\":\"${aws_cloudwatch_event_rule.feed.arn}\"}}},{\"Effect\":\"Deny\",\"Principal\":\"*\",\"Action\":\"sqs:*\",\"Resource\":\"${aws_sqs_queue.feed.arn}\",\"Condition\":{\"Bool\":{\"aws:SecureTransport\":\"false\"}}},{\"Effect\":\"Deny\",\"Principal\":\"*\",\"Action\":[\"sqs:ReceiveMessage\",\"sqs:DeleteMessage\",\"sqs:ChangeMessageVisibility\"],\"Resource\":\"${aws_sqs_queue.feed.arn}\",\"Condition\":{\"ArnNotEquals\":{\"aws:PrincipalArn\":\"${aws_iam_role.reader.arn}\"}}}]}"
+      },
+      "dead": {
+        "queue_url": "${aws_sqs_queue.dead.url}",
+        "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"events.amazonaws.com\"},\"Action\":\"sqs:SendMessage\",\"Resource\":\"${aws_sqs_queue.dead.arn}\",\"Condition\":{\"ArnEquals\":{\"aws:SourceArn\":\"${aws_cloudwatch_event_rule.feed.arn}\"},\"StringEquals\":{\"aws:SourceAccount\":\"${data.aws_caller_identity.current.account_id}\"}}},{\"Effect\":\"Deny\",\"Principal\":\"*\",\"Action\":\"sqs:SendMessage\",\"Resource\":\"${aws_sqs_queue.dead.arn}\",\"Condition\":{\"ArnNotEquals\":{\"aws:SourceArn\":\"${aws_cloudwatch_event_rule.feed.arn}\"}}},{\"Effect\":\"Deny\",\"Principal\":\"*\",\"Action\":\"sqs:*\",\"Resource\":\"${aws_sqs_queue.dead.arn}\",\"Condition\":{\"Bool\":{\"aws:SecureTransport\":\"false\"}}}]}"
+      }
+    },
+    "aws_iam_role": {
+      "reader": {
+        "name_prefix": "ostya-${var.Binding}-",
+        "assume_role_policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":\"${var.ReaderPrincipal}\"},\"Action\":\"sts:AssumeRole\",\"Condition\":{\"StringEquals\":{\"sts:ExternalId\":\"${var.ExternalId}\"}}}]}",
+        "tags": {
+          "OstyaBinding": "${var.Binding}"
+        }
+      }
+    },
+    "aws_iam_role_policy": {
+      "reader": {
+        "role": "${aws_iam_role.reader.id}",
+        "name": "ReadFeed",
+        "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Resource\":\"${aws_sqs_queue.feed.arn}\",\"Action\":[\"sqs:GetQueueAttributes\",\"sqs:ReceiveMessage\",\"sqs:DeleteMessage\",\"sqs:ChangeMessageVisibility\"]}]}"
+      }
+    }
+  },
+  "output": {
+    "QueueUrl": {
+      "value": "${aws_sqs_queue.feed.url}"
+    },
+    "ReaderArn": {
+      "value": "${aws_iam_role.reader.arn}"
+    },
+    "ReaderId": {
+      "value": "${aws_iam_role.reader.unique_id}"
+    },
+    "RuleArn": {
+      "value": "${aws_cloudwatch_event_rule.feed.arn}"
+    },
+    "DeadArn": {
+      "value": "${aws_sqs_queue.dead.arn}"
+    }
+  }
+}

@@ -1,0 +1,385 @@
+"""Trusted worker entry points for AWS event collection and scoped evidence."""
+
+import hashlib
+import json
+import time
+from uuid import UUID
+
+from api.db_utils import rls_transaction
+from api.models import (
+    Provider,
+    RealtimeAttempt,
+    RealtimeConnection,
+    RealtimeReceipt,
+    RealtimeWindow,
+)
+from django.db import connection, transaction
+
+from .catalog import GLOBAL, OPERATIONS, classify, envelope
+from .coverage import DAY, discovery, epoch, matrix, recover
+
+
+def onboard(tenant, provider_id, account, binding, policy):
+    with rls_transaction(str(tenant)):
+        provider = Provider.objects.select_for_update().get(
+            tenant_id=tenant,
+            pk=provider_id,
+            uid=account,
+            provider="aws",
+            connected=True,
+        )
+        c, _ = RealtimeConnection.objects.select_for_update().get_or_create(
+            tenant_id=tenant,
+            provider=provider,
+            defaults={"account": account, "binding": UUID(str(binding))},
+        )
+        if (
+            c.account != account
+            or c.binding != UUID(str(binding))
+            or c.partition != "aws"
+        ):
+            raise ValueError("binding_mismatch")
+        if c.policy != policy:
+            c.policy = policy
+            c.feeds = {}
+            c.inventory = {
+                **c.inventory,
+                "revision": c.inventory.get("revision", 0) + 1,
+            }
+            c.save()
+        return c
+
+
+def locked(c):
+    current = RealtimeConnection.objects.select_for_update(of=("self",)).get(
+        tenant_id=c.tenant_id,
+        pk=c.pk,
+        provider_id=c.provider_id,
+        provider__tenant_id=c.tenant_id,
+        provider__uid=c.account,
+        provider__provider="aws",
+        provider__connected=True,
+        binding=c.binding,
+        account=c.account,
+        partition="aws",
+    )
+    if current.policy != c.policy or current.inventory.get(
+        "revision"
+    ) != c.inventory.get("revision"):
+        raise ValueError("stale_worker")
+    return current
+
+
+def refresh(c, identity, regions, now, error=None):
+    with rls_transaction(str(c.tenant_id)):
+        row = locked(c)
+        try:
+            if error:
+                raise ValueError
+            inventory = discovery(
+                row.inventory, row.account, row.partition, identity, regions, now
+            )
+            if row.inventory.get("unclassified"):
+                inventory["unclassified"] = row.inventory["unclassified"]
+            if inventory["revision"] != row.inventory.get(
+                "revision"
+            ) or row.inventory.get("error"):
+                row.feeds = {}
+                if row.inventory.get("error"):
+                    inventory["revision"] += 1
+                    inventory["changed"] = now
+        except (ValueError, KeyError, TypeError):
+            inventory = {
+                **row.inventory,
+                "error": error or "Account or inventory mismatch",
+            }
+            row.feeds = {}
+        row.inventory = inventory
+        row.save()
+        return row
+
+
+def scope_key(c):
+    return f"{c.tenant_id}/{c.provider_id}/{c.pk}/{c.binding}"
+
+
+def generation(c):
+    return epoch(c.inventory, scope_key(c), c.policy)
+
+
+def active(c, region, now):
+    current = locked(c)
+    if (
+        current.inventory.get("account") != c.account
+        or current.inventory.get("partition") != c.partition
+        or current.inventory.get("error")
+        or region not in current.inventory.get("regions", [])
+        or not 0 <= now - current.inventory.get("success", 0) < DAY
+    ):
+        raise ValueError("inactive_region")
+    return current
+
+
+def feed_status(c, region, now, status):
+    with rls_transaction(str(c.tenant_id)):
+        row = active(c, region, now)
+        row.feeds[region] = {
+            **row.feeds.get(region, {}),
+            **status,
+            "epoch": generation(row),
+        }
+        row.save(update_fields=["feeds", "updated_at"])
+
+
+def receive(c, region, source, data, now, ack=None):
+    """Never acknowledge inside an uncommitted outer transaction."""
+    if source not in ("queue", "lookup"):
+        raise ValueError("transport")
+    if ack and connection.in_atomic_block:
+        raise RuntimeError("outer_transaction")
+    receipt = None
+    issue = ""
+    with rls_transaction(str(c.tenant_id)):
+        row = active(c, region, now)
+        try:
+            if source == "queue":
+                event = envelope(data, c.account, region, now)
+            else:
+                raw = json.loads(data["CloudTrailEvent"])
+                event = classify(raw, c.account, region, now)
+                if (
+                    data.get("EventId") != event["id"]
+                    or data.get("EventName") != event["operation"]
+                ):
+                    raise ValueError("lookup_origin")
+        except (
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            RecursionError,
+            OverflowError,
+        ):
+            issue = "invalid_or_misrouted"
+        if not issue:
+            details = {
+                k: event[k]
+                for k in ("operation", "occurred", "region", "decision", "targets")
+            }
+            receipt, created = RealtimeReceipt.objects.get_or_create(
+                tenant_id=row.tenant_id,
+                connection=row,
+                account=row.account,
+                event=event["id"],
+                defaults={
+                    **details,
+                    "epoch": generation(row),
+                    "via_queue": source == "queue",
+                },
+            )
+            if event["decision"] == "rescan":
+                row.feeds[region] = {
+                    **row.feeds.get(region, {}),
+                    "gap": [event["occurred"], now],
+                }
+                row.save(update_fields=["feeds", "updated_at"])
+            if any(getattr(receipt, k) != v for k, v in details.items()):
+                receipt = None
+                issue = "conflicting_replay"
+            elif (
+                not created
+                and source == "queue"
+                and not receipt.via_queue
+                and receipt.epoch == generation(row)
+            ):
+                receipt.via_queue = True
+                receipt.save(update_fields=["via_queue"])
+        if issue:
+            row.feeds[region] = {
+                **row.feeds.get(region, {}),
+                "gap": [now, now],
+                "error": "Quarantined event",
+            }
+            row.save(update_fields=["feeds", "updated_at"])
+        RealtimeAttempt.objects.create(
+            tenant_id=row.tenant_id,
+            connection=row,
+            region=region,
+            receipt=receipt,
+            transport=source,
+            status="quarantined" if issue else "accepted" if created else "duplicate",
+            diagnostic=issue,
+        )
+    if ack:
+        ack()
+    return receipt
+
+
+def complete(
+    c, receipt_id, *, operation, region, targets, check, version, outcome, now
+):
+    """Only the trusted scoped check worker may record a terminal outcome."""
+    with rls_transaction(str(c.tenant_id)):
+        row = active(c, region, now)
+        event = RealtimeReceipt.objects.select_for_update().get(
+            pk=receipt_id,
+            tenant_id=row.tenant_id,
+            connection=row,
+            account=row.account,
+            epoch=generation(row),
+            region=region,
+            operation=operation,
+        )
+        spec = OPERATIONS[operation]
+        if event.completed:
+            return False
+        if (
+            event.decision != "check"
+            or not event.targets
+            or set(event.targets) != set(targets)
+            or spec["check"] != check
+            or spec["version"] != version
+            or outcome not in ("PASS", "FAIL")
+            or now < event.occurred
+        ):
+            raise ValueError("unproved_scope")
+        event.outcome = {
+            "check": check,
+            "version": version,
+            "checked_targets": event.targets,
+            "checked_at": now,
+            "outcome": outcome,
+        }
+        event.completed = True
+        event.save(update_fields=["completed", "outcome"])
+        return True
+
+
+def report(c, now):
+    proofs = []
+    if c.inventory.get("regions") and (
+        c.inventory["account"] != c.account or c.inventory["partition"] != c.partition
+    ):
+        return matrix({"error": "Inventory identity mismatch"}, {}, [], now)
+    if c.inventory.get("regions"):
+        accepted = RealtimeReceipt.objects.filter(
+            tenant_id=c.tenant_id,
+            connection=c,
+            account=c.account,
+            epoch=generation(c),
+            via_queue=True,
+            occurred__gte=now - DAY,
+        )
+        for event in accepted.values(
+            "operation",
+            "decision",
+            "region",
+            "occurred",
+            "targets",
+            "outcome",
+            "epoch",
+            "via_queue",
+        ).iterator():
+            proof = event.pop("outcome") or {}
+            proofs.append({**proof, **event, "attributed": True})
+    return matrix(
+        c.inventory, c.feeds, proofs, now, binding=scope_key(c), policy=c.policy
+    )
+
+
+def limited_lookup(account, region, fn):
+    # One shared slot per AWS account/region across processes and tenants.
+    key = int.from_bytes(
+        hashlib.sha256(f"ostya/history/{account}/{region}".encode()).digest()[:8],
+        "big",
+        signed=True,
+    )
+    with transaction.atomic(), connection.cursor() as cur:
+        cur.execute("SELECT pg_try_advisory_xact_lock(%s)", [key])
+        if not cur.fetchone()[0]:
+            raise RuntimeError("busy")
+        try:
+            return fn()
+        finally:
+            time.sleep(0.55)
+
+
+def repair(c, region, now, lookup, limit=2, data_events=False):
+    with rls_transaction(str(c.tenant_id)):
+        row = active(c, region, now)
+        w, _ = RealtimeWindow.objects.get_or_create(
+            tenant_id=c.tenant_id, connection=row, region=region, epoch=generation(row)
+        )
+        version = w.version
+        cursor = w.cursor
+        last = row.feeds.get(region, {}).get("last_healthy")
+        if not cursor and last:
+            cursor = {"through": last}
+
+    def checkpoint(state):
+        nonlocal version
+        with rls_transaction(str(c.tenant_id)):
+            row = active(c, region, now)
+            if not RealtimeWindow.objects.filter(
+                pk=w.pk, tenant_id=row.tenant_id, connection=row, version=version
+            ).update(cursor=state, version=version + 1):
+                raise ValueError("cursor_advanced")
+            version += 1
+            feed = row.feeds.get(region, {})
+            for key in ("through", "history", "gap"):
+                if key in state:
+                    feed[key] = state[key]
+            feed["error"] = state.get("error")
+            row.feeds[region] = feed
+            row.save(update_fields=["feeds", "updated_at"])
+
+    def accept(record):
+        if (
+            isinstance(record, dict)
+            and isinstance(record.get("EventName"), str)
+            and record["EventName"] not in OPERATIONS
+        ):
+            try:
+                raw = json.loads(record["CloudTrailEvent"])
+                if (
+                    raw["eventName"] != record["EventName"]
+                    or raw["eventID"] != record["EventId"]
+                    or raw["awsRegion"] != region
+                    or raw["recipientAccountId"] != c.account
+                ):
+                    raise ValueError
+                service = raw["eventSource"].split(".")[0]
+                if (
+                    service
+                    in {
+                        *GLOBAL,
+                        "wafv2",
+                        "globalaccelerator",
+                        "networkmanager",
+                        "shield",
+                        "support",
+                        "billing",
+                        "account",
+                    }
+                    and str(raw.get("readOnly", "")).lower() != "true"
+                ):
+                    with rls_transaction(str(c.tenant_id)):
+                        row = active(c, region, now)
+                        row.inventory["unclassified"] = sorted(
+                            set(row.inventory.get("unclassified", [])) | {service}
+                        )
+                        row.save(update_fields=["inventory", "updated_at"])
+                return True
+            except (KeyError, ValueError, TypeError, AttributeError, RecursionError):
+                pass
+        return receive(c, region, "lookup", record, now) is not None
+
+    return recover(
+        cursor,
+        now,
+        limit,
+        lambda *a: limited_lookup(c.account, region, lambda: lookup(*a)),
+        accept,
+        checkpoint,
+        data_events=data_events,
+    )

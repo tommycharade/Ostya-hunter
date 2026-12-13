@@ -17,14 +17,14 @@ vi.mock("@/components/shadcn/content-layout", () => ({
     <>{children}</>
   ),
 }));
-vi.mock("@/components/shared/premium-preview-page", () => ({
-  PremiumPreviewPage: () => <section data-testid="premium-preview" />,
+vi.mock("@/app/(prowler)/realtime/_components/aws-coverage", () => ({
+  Coverage: () => <section data-testid="aws-coverage" />,
 }));
 
 import RealtimePage from "./page";
 
 describe("Realtime deployment availability", () => {
-  it("renders the premium preview without the Realtime dashboard in Local Server", async () => {
+  it("renders the AWS coverage without the Realtime dashboard in Local Server", async () => {
     // Given
     vi.stubEnv("UI_CLOUD_ENABLED", "false");
 
@@ -32,7 +32,7 @@ describe("Realtime deployment availability", () => {
     render(await RealtimePage({ searchParams: Promise.resolve({}) }));
 
     // Then
-    expect(screen.getByTestId("premium-preview")).toBeInTheDocument();
+    expect(screen.getByTestId("aws-coverage")).toBeInTheDocument();
     expect(RealtimeDashboard).not.toHaveBeenCalled();
   });
 });

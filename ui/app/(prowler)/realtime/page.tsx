@@ -1,15 +1,11 @@
 import { Radar } from "lucide-react";
 import { Suspense } from "react";
 
+import { Coverage } from "@/app/(prowler)/realtime/_components/aws-coverage";
 import { RealtimeDashboard } from "@/app/(prowler)/realtime/_components/dashboard/realtime-dashboard";
 import { RealtimeDashboardSkeleton } from "@/app/(prowler)/realtime/_components/dashboard/realtime-dashboard-skeleton";
 import type { RealtimeSearchParams } from "@/app/(prowler)/realtime/_lib/routes";
 import { ContentLayout } from "@/components/shadcn/content-layout";
-import { PremiumPreviewPage } from "@/components/shared/premium-preview-page";
-import {
-  getPremiumPreviewHook,
-  PREMIUM_PREVIEW_FEATURE,
-} from "@/lib/premium-preview";
 import { isCloud } from "@/lib/shared/env";
 
 interface RealtimePageProps {
@@ -22,13 +18,9 @@ export default async function RealtimePage({
   if (!isCloud()) {
     return (
       <ContentLayout title="Realtime" icon={<Radar />}>
-        <PremiumPreviewPage
-          feature={PREMIUM_PREVIEW_FEATURE.REALTIME}
-          personalHook={getPremiumPreviewHook(
-            PREMIUM_PREVIEW_FEATURE.REALTIME,
-            null,
-          )}
-        />
+        <Suspense fallback={<p role="status">Checking AWS coverage…</p>}>
+          <Coverage />
+        </Suspense>
       </ContentLayout>
     );
   }

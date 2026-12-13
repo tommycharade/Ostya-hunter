@@ -62,14 +62,6 @@ function getPremiumSection(pathname: string): NavigationSection {
         premium: true,
       },
       {
-        kind: NAVIGATION_ITEM_KIND.LINK,
-        href: "/realtime",
-        label: "Realtime",
-        icon: Radar,
-        active: isRouteActive(pathname, "/realtime"),
-        premium: true,
-      },
-      {
         kind: NAVIGATION_ITEM_KIND.CLOUD_UPGRADE,
         label: "AI Security",
         icon: Bot,
@@ -211,18 +203,14 @@ export function getNavigationConfig({
               } as const,
             ]
           : []),
-        ...(isCloudEnvironment
-          ? [
-              {
-                kind: NAVIGATION_ITEM_KIND.LINK,
-                href: "/realtime",
-                label: "Realtime",
-                icon: Radar,
-                active: isRouteActive(pathname, "/realtime"),
-                highlight: true,
-              } as const,
-            ]
-          : []),
+        {
+          kind: NAVIGATION_ITEM_KIND.LINK,
+          href: "/realtime",
+          label: "Realtime",
+          icon: Radar,
+          active: isRouteActive(pathname, "/realtime"),
+          highlight: isCloudEnvironment,
+        } as const,
         {
           kind: NAVIGATION_ITEM_KIND.LINK,
           href: "/compliance",

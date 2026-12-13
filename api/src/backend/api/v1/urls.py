@@ -6,6 +6,7 @@ from api.v1.architecture_designs import (
     ArchitectureProfileViewSet,
 )
 from api.v1.discovery import DiscoveryViewSet
+from api.v1.realtime import RealtimeCoverageViewSet
 from api.v1.views import (
     AttackPathsScanViewSet,
     ComplianceOverviewViewSet,
@@ -78,6 +79,9 @@ def _blocked_endpoint(request, *args, **kwargs):
 router = routers.DefaultRouter(trailing_slash=False)
 router.register(r"agents", AgentCatalogueViewSet, basename="agent-catalogue")
 router.register(r"agent-jobs", AgentJobViewSet, basename="agent-job")
+router.register(
+    r"realtime/coverage", RealtimeCoverageViewSet, basename="realtime-coverage"
+)
 router.register(r"alerts/rules", AlertRuleViewSet, basename="alert-rule")
 router.register(r"alerts/recipients", AlertRecipientViewSet, basename="alert-recipient")
 router.register(r"alerts/inbox", AlertInboxViewSet, basename="alert-inbox")

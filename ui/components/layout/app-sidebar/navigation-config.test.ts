@@ -55,6 +55,7 @@ describe("getNavigationConfig", () => {
       "Agents",
     ]);
     expect(sections[1]?.items.map((item) => item.label)).toEqual([
+      "Realtime",
       "Compliance",
       "Findings",
       "Data Discovery",
@@ -66,7 +67,6 @@ describe("getNavigationConfig", () => {
     expect(sections[2]?.premium).toBe(true);
     expect(sections[2]?.items.map((item) => item.label)).toEqual([
       "Exploitability issues",
-      "Realtime",
       "AI Security",
       "Registry",
       "Import findings",
@@ -166,7 +166,7 @@ describe("getNavigationConfig", () => {
     );
   });
 
-  it("links Exploitability Issues and Realtime to their Local Server previews", () => {
+  it("links local Realtime to coverage and issues to its preview", () => {
     // Given
     vi.stubEnv("UI_CLOUD_ENABLED", "false");
 
@@ -184,7 +184,7 @@ describe("getNavigationConfig", () => {
       label: "Realtime",
       icon: Radar,
       active: false,
-      premium: true,
+      highlight: false,
     });
   });
 
