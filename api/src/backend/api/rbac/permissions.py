@@ -14,6 +14,7 @@ class Permissions(Enum):
     MANAGE_PROVIDERS = "manage_providers"
     MANAGE_INTEGRATIONS = "manage_integrations"
     MANAGE_SCANS = "manage_scans"
+    MANAGE_ALERTS = "manage_alerts"
     UNLIMITED_VISIBILITY = "unlimited_visibility"
 
 

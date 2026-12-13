@@ -293,7 +293,7 @@ describe("AlertFormModal", () => {
     });
   });
 
-  it("should render the simplified alert form without preview, delivery settings, or nested recipient management", () => {
+  it("should offer editable filters and a test for an unseeded alert", () => {
     // Given / When
     renderCreateModal({
       providers: mockProviders,
@@ -309,8 +309,8 @@ describe("AlertFormModal", () => {
     expect(screen.getByLabelText(/^description$/i)).toBeVisible();
     expect(screen.getByLabelText(/^frequency$/i)).toBeVisible();
     expect(screen.getByLabelText(/^recipients$/i)).toBeVisible();
-    // Frequency, Recipients, and the Slack destination channels trigger.
-    expect(screen.getAllByRole("combobox")).toHaveLength(3);
+    expect(screen.getByRole("heading", { name: "Filters" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Test" })).toBeVisible();
     expect(screen.queryByText("Alert criteria")).not.toBeInTheDocument();
     expect(screen.queryByText(/delivery settings/i)).not.toBeInTheDocument();
     expect(
@@ -320,8 +320,7 @@ describe("AlertFormModal", () => {
     expect(
       screen.queryByRole("button", { name: /manage recipients/i }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText("Production AWS")).not.toBeInTheDocument();
-    expect(screen.queryByText(/resource type/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Production AWS")).toBeInTheDocument();
     expect(screen.queryByText(/^date$/i)).not.toBeInTheDocument();
   });
 
@@ -334,7 +333,7 @@ describe("AlertFormModal", () => {
     // Then
     const dialog = screen.getByRole("dialog", { name: "Edit Alert" });
     expect(dialog).toHaveAccessibleDescription(
-      "Update recipients, frequency, and finding filters for this alert.",
+      "Choose recipients, frequency and finding filters.",
     );
     expect(dialog).toHaveAttribute("data-allows-open-auto-focus", "true");
   });

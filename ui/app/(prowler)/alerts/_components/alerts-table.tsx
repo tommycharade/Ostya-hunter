@@ -12,6 +12,7 @@ import {
 import { DateWithTime } from "@/components/shadcn/entities";
 import { DataTable } from "@/components/shadcn/table/data-table";
 import { DataTableColumnHeader } from "@/components/shadcn/table/data-table-column-header";
+import { isCloud } from "@/lib/shared/env";
 import type { MetaDataProps } from "@/types";
 
 interface AlertsTableProps {
@@ -45,7 +46,8 @@ const formatDestinations = (alert: AlertRule): string => {
     summarize(channels[0] ? `#${channels[0].name}` : "", channels.length),
   ].filter((summary): summary is string => summary !== null);
 
-  return summaries.length > 0 ? summaries.join(" · ") : "No destinations";
+  if (summaries.length > 0) return summaries.join(" · ");
+  return isCloud() ? "No destinations" : "Your inbox";
 };
 
 interface GetAlertsTableColumnsOptions {

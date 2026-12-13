@@ -58,6 +58,7 @@ describe("getNavigationConfig", () => {
       "Compliance",
       "Findings",
       "Data Discovery",
+      "Alerts",
       "Attack Paths",
       "Scans",
       "Resources",
@@ -67,7 +68,6 @@ describe("getNavigationConfig", () => {
       "Exploitability issues",
       "Realtime",
       "AI Security",
-      "Alerts",
       "Registry",
       "Import findings",
       "Scan configurations",
@@ -146,12 +146,6 @@ describe("getNavigationConfig", () => {
     vi.stubEnv("UI_CLOUD_ENABLED", "false");
 
     // When / Then
-    expect(getItem("Alerts")).toEqual(
-      expect.objectContaining({
-        kind: NAVIGATION_ITEM_KIND.CLOUD_UPGRADE,
-        cloudUpgradeFeature: CLOUD_UPGRADE_FEATURE.ALERTS,
-      }),
-    );
     expect(getItem("Scan configurations")).toEqual(
       expect.objectContaining({
         kind: NAVIGATION_ITEM_KIND.CLOUD_UPGRADE,
@@ -484,4 +478,10 @@ describe("getNavigationConfig", () => {
         .find((item) => item.label === "Scans"),
     ).toEqual(expect.objectContaining({ active: false }));
   });
+});
+
+it("opens the authenticated alert centre from Security on self-hosted installations", () => {
+  vi.stubEnv("UI_CLOUD_ENABLED", "false");
+  expect(getItem("Alerts")).toMatchObject({ href: "/alerts", active: true });
+  vi.unstubAllEnvs();
 });

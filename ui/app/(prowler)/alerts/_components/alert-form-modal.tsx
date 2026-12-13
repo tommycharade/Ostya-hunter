@@ -46,6 +46,7 @@ import {
   MultiSelectValue,
 } from "@/components/shadcn/select/multiselect";
 import { useMountEffect } from "@/hooks/use-mount-effect";
+import { isCloud } from "@/lib/shared/env";
 import type { ScanEntity } from "@/types";
 import type { ProviderProps } from "@/types/providers";
 
@@ -350,6 +351,7 @@ const AlertFormModalContent = ({
   onOpenChange,
   onSubmit,
 }: AlertFormModalProps) => {
+  const canEditFilters = Boolean(editingAlert || !seededCondition);
   const defaults = editingAlert
     ? getAlertFormDefaults(editingAlert)
     : getEmptyAlertFormDefaults(defaultFrequency, seededCondition ?? undefined);
@@ -366,8 +368,8 @@ const AlertFormModalContent = ({
   const [pendingFilters, setPendingFilters] = useState<
     Record<string, string[]>
   >(
-    editingAlert
-      ? getFindingsFiltersFromAlertCondition(editingAlert.attributes.condition)
+    canEditFilters
+      ? getFindingsFiltersFromAlertCondition(defaults.condition)
       : {},
   );
   const [selectedRecipientEmails, setSelectedRecipientEmails] = useState(
@@ -410,7 +412,7 @@ const AlertFormModalContent = ({
   });
 
   const handlePreview = async () => {
-    if (!editingAlert) return;
+    if (!canEditFilters) return;
 
     const seedResult = await seedAlertRule(pendingFilters);
     if (seedResult?.error) {
@@ -455,7 +457,7 @@ const AlertFormModalContent = ({
   };
 
   const handleSubmit = async () => {
-    const seedResult = editingAlert
+    const seedResult = canEditFilters
       ? await seedAlertRule(pendingFilters)
       : null;
     if (seedResult?.error) {
@@ -503,14 +505,14 @@ const AlertFormModalContent = ({
       onOpenChange={onOpenChange}
       title={editingAlert ? "Edit Alert" : "Create Alert"}
       description={
-        editingAlert
-          ? "Update recipients, frequency, and finding filters for this alert."
+        canEditFilters
+          ? "Choose recipients, frequency and finding filters."
           : "Create an alert from the current Findings filters."
       }
       onOpenAutoFocus={allowInitialDialogFocus}
-      size={editingAlert ? "5xl" : "xl"}
+      size={canEditFilters ? "5xl" : "xl"}
       className={
-        editingAlert
+        canEditFilters
           ? "minimal-scrollbar max-h-[calc(100vh-2rem)] overflow-y-auto"
           : undefined
       }
@@ -568,17 +570,25 @@ const AlertFormModalContent = ({
             <FieldError>{errors.recipientEmails}</FieldError>
           )}
         </Field>
-        <Field>
-          <SlackChannelsField
-            selectedChannelIds={selectedSlackChannels}
-            storedChannels={editingAlert?.attributes.slack_channels ?? []}
-            onValuesChange={setSelectedSlackChannels}
-          />
-          {errors.slackChannels && (
-            <FieldError>{errors.slackChannels}</FieldError>
-          )}
-        </Field>
-        {editingAlert && (
+        {isCloud() ? (
+          <Field>
+            <SlackChannelsField
+              selectedChannelIds={selectedSlackChannels}
+              storedChannels={editingAlert?.attributes.slack_channels ?? []}
+              onValuesChange={setSelectedSlackChannels}
+            />
+            {errors.slackChannels && (
+              <FieldError>{errors.slackChannels}</FieldError>
+            )}
+          </Field>
+        ) : (
+          <p className="text-text-neutral-secondary text-sm">
+            Your inbox always receives matches. Selected members also receive
+            inbox alerts and, when configured, email. Daily digests cover the
+            previous UTC day.
+          </p>
+        )}
+        {canEditFilters && (
           <div className="flex flex-col gap-3">
             <Card variant="inner" padding="sm">
               <CardContent className="flex flex-col gap-3">
@@ -629,7 +639,7 @@ const AlertFormModalContent = ({
             Cancel
           </Button>
           <div className="flex gap-4">
-            {editingAlert && (
+            {canEditFilters && (
               <Button
                 variant="outline"
                 size="lg"

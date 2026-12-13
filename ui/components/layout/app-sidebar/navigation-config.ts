@@ -77,12 +77,6 @@ function getPremiumSection(pathname: string): NavigationSection {
       },
       {
         kind: NAVIGATION_ITEM_KIND.CLOUD_UPGRADE,
-        label: "Alerts",
-        icon: Bell,
-        cloudUpgradeFeature: CLOUD_UPGRADE_FEATURE.ALERTS,
-      },
-      {
-        kind: NAVIGATION_ITEM_KIND.CLOUD_UPGRADE,
         label: "Registry",
         icon: Package,
         cloudUpgradeFeature: CLOUD_UPGRADE_FEATURE.REGISTRY,
@@ -250,6 +244,17 @@ export function getNavigationConfig({
           icon: ScanSearch,
           active: isRouteActive(pathname, "/data-discovery"),
         },
+        ...(!isCloudEnvironment
+          ? [
+              {
+                kind: NAVIGATION_ITEM_KIND.LINK,
+                href: "/alerts",
+                label: "Alerts",
+                icon: Bell,
+                active: isRouteActive(pathname, "/alerts"),
+              } as const,
+            ]
+          : []),
         {
           kind: NAVIGATION_ITEM_KIND.LINK,
           href: "/attack-paths",

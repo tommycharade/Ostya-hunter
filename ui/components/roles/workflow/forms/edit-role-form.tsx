@@ -62,9 +62,9 @@ export const EditRoleForm = ({
       updatedFields.manage_scans = values.manage_scans;
       updatedFields.unlimited_visibility = values.unlimited_visibility;
 
+      updatedFields.manage_alerts = values.manage_alerts;
       if (isCloudEnvironment) {
         updatedFields.manage_billing = values.manage_billing;
-        updatedFields.manage_alerts = values.manage_alerts;
         updatedFields.manage_lighthouse_ai_configuration =
           values.manage_lighthouse_ai_configuration;
         updatedFields.manage_registry = values.manage_registry;

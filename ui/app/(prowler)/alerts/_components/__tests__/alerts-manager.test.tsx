@@ -192,19 +192,17 @@ describe("AlertsManager", () => {
     renderManager([]);
 
     // When
-    const findingsLink = screen.getByRole("link", { name: "Findings" });
+    const findingsLink = screen.getByRole("link", {
+      name: "Create an alert from Findings",
+    });
 
     // Then
     expect(findingsLink).toHaveAttribute(
       "href",
       "/findings?filter[muted]=false&filter[status__in]=FAIL",
     );
-    expect(findingsLink.closest("[data-variant='link']")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "here." })).toHaveAttribute(
-      "href",
-      "https://docs.prowler.com/user-guide/tutorials/prowler-app-alerts",
-    );
-    expect(screen.getByText(/get notified when findings match/i)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Create alert" })).toBeVisible();
+    expect(screen.getByText(/monitor unmuted failures/i)).toBeVisible();
   });
 
   it("opens the edit modal for an initial editing alert", () => {

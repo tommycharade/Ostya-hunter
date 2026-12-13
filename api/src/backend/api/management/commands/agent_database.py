@@ -25,6 +25,9 @@ IDENTITY = {
     "token_blacklist_blacklistedtoken",
 }
 RESTRICTED = {
+    "api_alertrule",
+    "api_alertevaluation",
+    "api_alertnotice",
     "agent_jobs",
     "cost_connections",
     "agent_policies",

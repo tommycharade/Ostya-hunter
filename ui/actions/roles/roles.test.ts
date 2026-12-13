@@ -115,7 +115,7 @@ describe("role actions", () => {
     expect(lastRequestBody().data.attributes.manage_alerts).toBe(true);
   });
 
-  it("omits manage_alerts when creating a role outside Prowler Cloud", async () => {
+  it("includes manage_alerts when creating a role outside Prowler Cloud", async () => {
     // Given
     vi.stubEnv("UI_CLOUD_ENABLED", "false");
 
@@ -123,9 +123,7 @@ describe("role actions", () => {
     await addRole(makeRoleFormData());
 
     // Then
-    expect(lastRequestBody().data.attributes).not.toHaveProperty(
-      "manage_alerts",
-    );
+    expect(lastRequestBody().data.attributes.manage_alerts).toBe(true);
   });
 
   it("includes manage_alerts when updating a role in Prowler Cloud", async () => {
