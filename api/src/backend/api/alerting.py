@@ -172,6 +172,7 @@ def delivery_policy(rule):
     return (
         rule.enabled,
         rule.trigger,
+        rule.source,
         rule.recipients,
         rule.team_id,
         rule.backup_id,
@@ -263,6 +264,26 @@ def summary(tenant, scans, fields, *, capture_ids=False, restrict_to=None):
         status=StatusChoices.FAIL,
         **{LOOKUPS[k]: v for k, v in fields.items()},
     )
+    # A monitor mute also covers the linked legacy scan. Preserve its
+    # evidence but never re-queue a suppressed send after the mute expires.
+    from api.models import MonitorObservation
+    from django.db.models import F, Q
+
+    excluded = (
+        MonitorObservation.objects.filter(
+            tenant_id=tenant, issue__tenant_id=tenant, source="scan"
+        )
+        .filter(
+            Q(decision="muted")
+            | Q(issue__recheck=True)
+            | Q(
+                issue__mutes__tenant_id=tenant,
+                issue__mutes__inserted_at__gte=F("inserted_at"),
+            )
+        )
+        .values("reference")
+    )
+    rows = rows.exclude(pk__in=Subquery(excluded))
     if "resource_uid" in fields:
         rows = rows.filter(resources__tenant_id=tenant)
     if restrict_to is not None:
@@ -345,6 +366,16 @@ def evaluate(tenant, rule_id, *, scan_id=None, day=None, recovered_by=None):
         )
         if not rule:
             return 0
+        if rule.source != "scan":
+            if recovered_by:
+                raise ValidationError(
+                    "Historical backfill is only available for scan subscriptions."
+                )
+            if day is not None:
+                from api.realtime.dispatch import digest
+
+                return digest(tenant, rule_id, day)
+            return 0
         event = "scan/" + str(scan_id) if scan_id else "daily/" + day.isoformat()
         if (
             rule.trigger not in ("both", "after_scan" if scan_id else "daily")
@@ -414,10 +445,15 @@ def evaluate(tenant, rule_id, *, scan_id=None, day=None, recovered_by=None):
 
 
 def on_scan(tenant, scan_id):
+    from api.realtime import dispatch, journey
+
+    journey.ingest_scan(tenant, scan_id)
     with rls_transaction(str(tenant)):
         ids = list(
             AlertRule.objects.filter(
                 tenant_id=tenant, enabled=True, trigger__in=["after_scan", "both"]
             ).values_list("pk", flat=True)
         )
-    return sum(evaluate(tenant, key, scan_id=scan_id) for key in ids)
+    return sum(evaluate(tenant, key, scan_id=scan_id) for key in ids) + dispatch.drain(
+        tenant
+    )

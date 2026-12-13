@@ -3,18 +3,38 @@ import Link from "next/link";
 
 import { ContentLayout } from "@/components/shadcn/content-layout";
 
-import { getMatches } from "../../_actions/operations";
+import { getTimeline, getMatches } from "../../_actions/operations";
+import { DetectionTimeline } from "../../_components/detection-timeline";
 
 export const metadata = { title: "Alert evidence" };
 
 interface Props {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; from?: string }>;
 }
 export default async function AlertEvidence({ params, searchParams }: Props) {
   const { id } = await params;
   const page = Number((await searchParams).page ?? 1);
-  const data = await getMatches(id, page);
+  const origin = Math.max(
+    1,
+    Number.parseInt((await searchParams).from ?? "1", 10) || 1,
+  );
+  const timeline = await getTimeline(id);
+  if (timeline && timeline.state !== "legacy")
+    return (
+      <ContentLayout title="Evidence" icon={<FileSearch aria-hidden="true" />}>
+        <section className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-4">
+          <Link
+            className="text-text-primary w-fit text-sm underline"
+            href={`/alerts/inbox?page=${origin}#notice-${id}`}
+          >
+            Back to inbox
+          </Link>
+          <DetectionTimeline data={timeline} id={id} from={origin} />
+        </section>
+      </ContentLayout>
+    );
+  const data = timeline ? await getMatches(id, page) : null;
   return (
     <ContentLayout title="Evidence" icon={<FileSearch aria-hidden="true" />}>
       <section className="mx-auto flex w-full max-w-5xl flex-col gap-5">

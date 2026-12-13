@@ -25,6 +25,11 @@ def isolation(name):
 
 
 class AlertRule(AlertRecord):
+    source = models.CharField(
+        max_length=12,
+        choices=[("scan", "Scan"), ("realtime", "Realtime"), ("either", "Either")],
+        default="scan",
+    )
     author = models.UUIDField()
     name = models.CharField(max_length=120)
     description = models.TextField(blank=True)

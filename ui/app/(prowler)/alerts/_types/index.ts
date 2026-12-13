@@ -135,7 +135,10 @@ export type AlertCondition = AlertConditionGroup | AlertConditionLeaf;
 
 // ---- resource attribute shapes ------------------------------------------
 
+export const ALERT_SOURCES = ["scan", "realtime", "either"] as const;
+export type AlertSource = (typeof ALERT_SOURCES)[number];
 export interface AlertRuleAttributes {
+  source?: AlertSource;
   team_id?: string | null;
   name: string;
   description: string;

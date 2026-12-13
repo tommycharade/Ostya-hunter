@@ -1,4 +1,5 @@
 import { AlertTriangle, CheckCircle2, ChevronRight } from "lucide-react";
+import Link from "next/link";
 
 import { getRealtimeCoverage } from "../_actions/realtime";
 
@@ -63,6 +64,16 @@ export async function Coverage() {
                 {account.state}
               </span>
             </header>
+            {account.entitled && (
+              <p className="text-text-neutral-secondary mt-3 text-sm">
+                Monitor only ·{" "}
+                {ready ? "Delivery available" : "Waiting for complete coverage"}{" "}
+                ·{" "}
+                <Link className="underline" href="/alerts/inbox">
+                  View alert evidence
+                </Link>
+              </p>
+            )}
             <p className="text-text-neutral-secondary mt-1 text-sm">
               {account.team} · Inventory v{account.revision} ·{" "}
               {stamp(account.refreshed)}

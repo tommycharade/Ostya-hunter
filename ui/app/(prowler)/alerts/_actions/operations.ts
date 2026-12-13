@@ -101,3 +101,43 @@ export async function recoverRule(
 ) {
   return submit(id, true, { version, start, end });
 }
+
+export async function getTimeline(id: string) {
+  if (!uuid.test(id)) return null;
+  return read<import("../_types/operations").Timeline>(`inbox/${id}/timeline`);
+}
+export async function updateIssue(
+  id: string,
+  issue: string,
+  operation: string,
+  reason?: string,
+) {
+  if (
+    !uuid.test(id) ||
+    !uuid.test(issue) ||
+    !["mute", "unmute", "assign_to_me", "acknowledge"].includes(operation)
+  )
+    return false;
+  const attributes = {
+    issue,
+    operation,
+    ...(operation === "mute"
+      ? { reason, expires_at: new Date(Date.now() + 3600000).toISOString() }
+      : {}),
+  };
+  const headers = await getAuthHeaders({ contentType: true });
+  try {
+    const response = await fetch(apiBaseUrl + `/alerts/inbox/${id}/operate`, {
+      method: "POST",
+      headers,
+      cache: "no-store",
+      body: JSON.stringify({ data: { type: "monitor-actions", attributes } }),
+    });
+    if (!response.ok) return false;
+    revalidatePath("/alerts/inbox/" + id);
+    revalidatePath("/realtime");
+    return true;
+  } catch {
+    return false;
+  }
+}

@@ -144,6 +144,7 @@ def snapshot(rule):
         "condition": rule.condition,
         "enabled": rule.enabled,
         "trigger": rule.trigger,
+        "source": rule.source,
         "team_id": str(rule.team_id) if rule.team_id else None,
         "backup_id": str(rule.backup_id) if rule.backup_id else None,
         "provider_scope": rule.provider_scope,

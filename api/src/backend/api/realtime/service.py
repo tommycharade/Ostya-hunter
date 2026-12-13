@@ -107,6 +107,8 @@ def refresh(c, identity, regions, now, error=None):
                 if row.inventory.get("error"):
                     inventory["revision"] += 1
                     inventory["changed"] = now
+            elif row.inventory.get("ingested_scans"):
+                inventory["ingested_scans"] = row.inventory["ingested_scans"]
         except (ValueError, KeyError, TypeError):
             inventory = {
                 **row.inventory,

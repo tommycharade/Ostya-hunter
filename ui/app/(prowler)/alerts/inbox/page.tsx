@@ -62,6 +62,7 @@ export default async function InboxPage({ searchParams }: Props) {
                 : null;
               return (
                 <li
+                  id={"notice-" + id}
                   key={id}
                   className="flex flex-wrap items-center justify-between gap-4 p-5"
                 >
@@ -81,9 +82,14 @@ export default async function InboxPage({ searchParams }: Props) {
                         .join(", ")}
                     </p>
                     <p className="text-text-neutral-secondary text-xs">
-                      {scan
-                        ? "After scan"
-                        : "Daily digest for " + n.event.slice(6)}{" "}
+                      {n.summary.sources
+                        ? n.summary.sources.join(" + ") +
+                          (n.event.startsWith("digest/")
+                            ? " · Daily digest"
+                            : " · Immediate")
+                        : scan
+                          ? "After scan"
+                          : "Daily digest for " + n.event.slice(6)}{" "}
                       ·{" "}
                       {new Date(n.inserted_at).toLocaleString("en-GB", {
                         dateStyle: "medium",
@@ -96,7 +102,11 @@ export default async function InboxPage({ searchParams }: Props) {
                   <div className="flex flex-wrap items-center gap-3">
                     <Link
                       className="text-text-primary focus-visible:ring-button-primary rounded-sm text-sm underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-offset-2"
-                      href={`/alerts/inbox/${id}`}
+                      href={
+                        n.summary.sources
+                          ? `/alerts/inbox/${id}?from=${page}`
+                          : `/alerts/inbox/${id}`
+                      }
                     >
                       View exact matches
                     </Link>

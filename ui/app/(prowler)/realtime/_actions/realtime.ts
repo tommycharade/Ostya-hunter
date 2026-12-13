@@ -731,6 +731,7 @@ export const getRealtimeDemo = async <K extends RealtimeDemoKind>(
 };
 
 const coverageSchema = z.object({
+  entitled: z.boolean().optional(),
   label: z.string(),
   state: z.enum(["Ready", "Degraded", "Pending"]),
   team: z.string(),

@@ -14,6 +14,8 @@ MAX_BACKFILL = timedelta(days=7)
 
 def missing(rule, allowed, now):
     """Only completed, eligible work outside the automatic window can be backfilled."""
+    if rule.source != "scan":
+        return {}
     start = max(rule.effective_since, now - RECOVERY_WINDOW)
     eligible = alert_coverage.provider_ids(
         rule.tenant_id, allowed, rule.condition["filter"]

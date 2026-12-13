@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  ALERT_SOURCES,
   ALERT_TRIGGER_KIND_VALUES,
   type AlertCondition,
 } from "@/app/(prowler)/alerts/_types";
@@ -13,6 +14,7 @@ const alertConditionSchema = z.custom<AlertCondition>(
 export const alertFormSchema = z.object({
   name: z.string().trim().min(1, { error: "Name is required." }).max(120),
   description: z.string().trim().max(2000).default(""),
+  source: z.enum(ALERT_SOURCES).optional(),
   frequency: z.enum(ALERT_TRIGGER_KIND_VALUES),
   condition: alertConditionSchema,
   recipientEmails: z

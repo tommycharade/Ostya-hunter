@@ -168,7 +168,21 @@ const getAlertsTableColumns = ({
         param="trigger"
       />
     ),
-    cell: ({ row }) => TRIGGER_LABELS[row.original.attributes.trigger],
+    cell: ({ row }) => {
+      const { source, trigger } = row.original.attributes;
+      if (!source || source === "scan") return TRIGGER_LABELS[trigger];
+      const when =
+        trigger === "daily"
+          ? "Daily digest"
+          : trigger === "both"
+            ? "Immediately and daily"
+            : "Immediately";
+      return (
+        <span>
+          {source === "either" ? "Either" : "Realtime"} · {when}
+        </span>
+      );
+    },
   },
   {
     id: "destinations",

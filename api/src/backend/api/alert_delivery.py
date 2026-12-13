@@ -14,6 +14,7 @@ from api.models import (
     AlertEvaluation,
     AlertNotice,
     AlertRule,
+    RealtimeConnection,
     Scan,
     StateChoices,
     Tenant,
@@ -112,6 +113,10 @@ def send(destination, mode, summary):
 
 
 def delivery_summary(tenant, notice):
+    if notice.summary.get("observations"):
+        from api.realtime.dispatch import outgoing
+
+        return outgoing(tenant, notice)
     # A null snapshot (legacy queued notice) yields no rows. Never substitute
     # newly eligible findings, even if their number and severity are identical.
     original = (
@@ -218,12 +223,27 @@ def reconcile(tenant):
             if rules
             else []
         )
+        monitored = list(
+            Scan.objects.filter(
+                tenant_id=tenant,
+                id__in=[sid for sid, _ in scans],
+                provider_id__in=RealtimeConnection.objects.filter(
+                    tenant_id=tenant, provider__tenant_id=tenant, policy__entitled=True
+                ).values("provider_id"),
+            )
+            .order_by("completed_at")
+            .values_list("id", flat=True)
+        )
         seen = set(
             AlertEvaluation.objects.filter(
                 tenant_id=tenant, inserted_at__gte=now - timedelta(days=3)
             ).values_list("rule_id", "event")
         )
-    created = 0
+    from api.realtime import dispatch, journey
+
+    for sid in monitored:
+        journey.ingest_scan(tenant, sid)
+    created = dispatch.drain(tenant)
     failure = None
     for key, trigger, since in rules:
         try:

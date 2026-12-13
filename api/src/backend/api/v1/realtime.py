@@ -17,6 +17,7 @@ class CoverageSerializer(serializers.Serializer):
         resource_name = "realtime-coverage"
 
     state = serializers.CharField()
+    entitled = serializers.BooleanField()
     label = serializers.CharField()
     team = serializers.CharField()
     revision = serializers.IntegerField()
@@ -62,6 +63,11 @@ class RealtimeCoverageViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
                     "type": "realtime-coverage",
                     "id": str(provider.pk),
                     "attributes": {
+                        "entitled": bool(
+                            row
+                            and row.account == provider.uid
+                            and row.policy.get("entitled") is True
+                        ),
                         "label": provider.alias or f"AWS …{provider.uid[-4:]}",
                         **coverage,
                     },

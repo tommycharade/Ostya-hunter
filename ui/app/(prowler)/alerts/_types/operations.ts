@@ -63,3 +63,42 @@ export interface Matches {
   pages: number;
   matches: Match[];
 }
+
+export interface Signal {
+  id: string;
+  observed: string;
+  arrived: string;
+  status: string;
+  source: string;
+  decision: string;
+  occurrence: number;
+  matched: boolean;
+  expired: boolean;
+  complete: boolean;
+  handoff?: string;
+  finding?: string;
+  scan?: string;
+  event?: string;
+  operation?: string;
+  occurred?: number;
+}
+export interface Detection {
+  id: string;
+  target: string;
+  region: string;
+  control: string;
+  version: string;
+  health: string;
+  opened: boolean;
+  occurrence: number;
+  recheck: boolean;
+  muted: boolean;
+  acknowledged: boolean;
+  assigned: boolean;
+  can_manage: boolean;
+  events: Signal[];
+}
+export interface Timeline {
+  issues: Detection[];
+  state: string;
+}

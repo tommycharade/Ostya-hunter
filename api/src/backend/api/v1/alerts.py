@@ -6,6 +6,7 @@ from api import alert_operations, alert_ownership, alerting
 from api.base_views import BaseRLSViewSet
 from api.models import AlertNotice, AlertRule
 from api.rbac.permissions import Permissions
+from api.realtime import dispatch, timeline
 from api.v1.serializers import BaseSerializerV1, RLSSerializer
 from django.db.models import Q
 from django.http import JsonResponse
@@ -53,6 +54,7 @@ class RuleRead(RLSSerializer):
             "name",
             "description",
             "trigger",
+            "source",
             "enabled",
             "condition",
             "recipient_emails",
@@ -81,6 +83,7 @@ class Seed(Input):
 
 
 class Preview(Input):
+    source = serializers.ChoiceField(choices=dispatch.SOURCES, required=False)
     condition = serializers.DictField()
 
     class JSONAPIMeta:
@@ -97,6 +100,7 @@ class Backfill(Input):
 
 
 class RuleCreate(Input):
+    source = serializers.ChoiceField(choices=dispatch.SOURCES, required=False)
     acknowledge_omissions = serializers.BooleanField(required=False)
     team_id = serializers.UUIDField(required=False)
     backup_id = serializers.UUIDField(required=False)
@@ -191,6 +195,12 @@ class AlertRuleViewSet(BaseRLSViewSet):
         actor = self.request.user.pk
         omissions = alerting.reviewed_condition(data, allowed, tenant, actor)
         alert_ownership.assignment(tenant, actor, allowed, instance, data)
+        dispatch.validate(
+            tenant,
+            data.get("source", instance.source if instance else "scan"),
+            allowed,
+            data.get("condition") or (instance.condition if instance else {}),
+        )
         if "recipient_emails" in data:
             data["recipients"] = alerting.targets(tenant, data.pop("recipient_emails"))
         if instance is None:
@@ -264,8 +274,13 @@ class AlertRuleViewSet(BaseRLSViewSet):
     @extend_schema(request=Preview, responses=dict)
     @action(methods=["post"], detail=False)
     def preview(self, request):
-        value = alerting.preview(
-            request.tenant_id, self.allowed(), self.inputs()["condition"]
+        data = self.inputs()
+        source = data.get("source", "scan")
+        args = (request.tenant_id, self.allowed(), data["condition"])
+        value = (
+            alerting.preview(*args)
+            if source == "scan"
+            else dispatch.preview(*args, source)
         )
         return result(resource("alert-rule-previews", value))
 
@@ -297,6 +312,18 @@ class AlertRecipientViewSet(BaseRLSViewSet):
                 for m in alerting.recipient_directory(request.tenant_id)
             ]
         )
+
+
+class IssueAction(Input):
+    issue = serializers.UUIDField()
+    operation = serializers.ChoiceField(
+        choices=["mute", "unmute", "acknowledge", "assign_to_me"]
+    )
+    reason = serializers.CharField(required=False, max_length=500)
+    expires_at = serializers.DateTimeField(required=False)
+
+    class JSONAPIMeta:
+        resource_name = "monitor-actions"
 
 
 class NoticeRead(RLSSerializer):
@@ -364,3 +391,26 @@ class AlertInboxViewSet(BaseRLSViewSet):
             notice.read_at = timezone.now()
             notice.save(update_fields=["read_at", "updated_at"])
         return Response(self.get_serializer(notice).data)
+
+    @extend_schema(responses=dict)
+    @action(methods=["get"], detail=True)
+    def timeline(self, request, pk=None):
+        return result(
+            resource(
+                "monitor-timelines", timeline.view(self.get_object(), request.user.pk)
+            )
+        )
+
+    def get_serializer_class(self):
+        return IssueAction if self.action == "operate" else NoticeRead
+
+    @extend_schema(request=IssueAction, responses=dict)
+    @action(methods=["post"], detail=True)
+    def operate(self, request, pk=None):
+        notice = self.get_object()
+        payload = self.get_serializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        timeline.operate(notice, request.user.pk, payload.validated_data)
+        return result(
+            resource("monitor-timelines", timeline.view(notice, request.user.pk))
+        )

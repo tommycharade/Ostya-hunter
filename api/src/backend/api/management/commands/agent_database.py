@@ -25,6 +25,9 @@ IDENTITY = {
     "token_blacklist_blacklistedtoken",
 }
 REALTIME_TABLES = {
+    "api_monitorissue",
+    "api_monitormute",
+    "api_monitorobservation",
     "api_realtimeconnection",
     "api_realtimeattempt",
     "api_realtimereceipt",

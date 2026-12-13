@@ -13,6 +13,7 @@ interface Notice {
     read_at: string | null;
     email_status: string;
     summary: {
+      sources?: string[];
       finding_count_total: number;
       top_severity: string;
       counts_by_severity: Record<string, number>;

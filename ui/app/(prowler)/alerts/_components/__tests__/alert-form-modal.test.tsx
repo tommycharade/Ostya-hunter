@@ -877,7 +877,7 @@ it("requires acknowledgement when a Findings selection loses filters", async () 
   const save = screen.getByRole("button", { name: /^create$/i });
   expect(save).toBeDisabled();
   expect(screen.getByRole("dialog")).toHaveAttribute("data-scrollable", "true");
-  expect(screen.getByText("Scan")).toBeVisible();
+  expect(screen.getByText("Scan", { selector: "strong" })).toBeVisible();
   await user.click(screen.getByRole("checkbox", { name: /wider scope/i }));
   // Then
   expect(save).toBeEnabled();

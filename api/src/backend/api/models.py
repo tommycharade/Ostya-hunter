@@ -3687,6 +3687,11 @@ from api.discovery_models import (  # noqa: E402,F401
     DiscoverySource,
     DiscoveryUnit,
 )
+from api.monitor_models import (  # noqa: E402,F401
+    MonitorIssue,
+    MonitorMute,
+    MonitorObservation,
+)
 from api.realtime_models import (  # noqa: E402,F401
     RealtimeAttempt,
     RealtimeConnection,

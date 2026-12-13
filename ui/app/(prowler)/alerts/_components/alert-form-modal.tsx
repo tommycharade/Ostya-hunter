@@ -13,6 +13,7 @@ import {
   type AlertPreviewResponse,
   type AlertRecipient,
   type AlertRule,
+  type AlertSource,
   type AlertTriggerKind,
   type FilterOmission,
 } from "@/app/(prowler)/alerts/_types";
@@ -156,6 +157,10 @@ const getPreviewSeverityLabel = (severity: string): string =>
 
 const getPreviewMessage = (data: AlertPreviewResponse): string => {
   const totalFindings = data.summary.finding_count_total ?? 0;
+  if (data.coverage?.state === "Degraded")
+    return "Realtime coverage is incomplete. Live delivery is paused for affected accounts.";
+  if (data.coverage?.state === "Ready" && !totalFindings)
+    return "No open issues match this subscription.";
   if (data.coverage?.state === "not_evaluated")
     return "Not evaluated. No completed scan covers these filters.";
   if (data.coverage?.state === "partial")
@@ -385,6 +390,7 @@ const AlertFormModalContent = ({
   // Local state needed: user edits are buffered until the modal form is submitted.
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(defaults.description);
+  const [source, setSource] = useState<AlertSource>(defaults.source ?? "scan");
   const [frequency, setFrequency] = useState<AlertTriggerKind>(
     defaults.frequency,
   );
@@ -428,6 +434,7 @@ const AlertFormModalContent = ({
     name,
     description,
     frequency,
+    ...(source !== "scan" || defaults.source ? { source } : {}),
     condition,
     recipientEmails: getRecipientEmails(selectedRecipientEmails),
     slackChannels: selectedSlackChannels,
@@ -462,6 +469,7 @@ const AlertFormModalContent = ({
 
     setPreviewLoading(true);
     const result = await previewAlertCondition({
+      ...(parsed.data.source ? { source: parsed.data.source } : {}),
       condition: parsed.data.condition,
     });
     setPreviewLoading(false);
@@ -565,6 +573,36 @@ const AlertFormModalContent = ({
           />
         </Field>
         <Field>
+          <FieldLabel htmlFor="alert-source">Source</FieldLabel>
+          <Select
+            value={source}
+            onValueChange={(value) => {
+              setSource(value as AlertSource);
+              setPreview(null);
+            }}
+          >
+            <SelectTrigger id="alert-source" aria-label="Source">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent width="wide" className="z-[60]">
+              <SelectItem value="scan">Scan</SelectItem>
+              <SelectItem value="realtime">Realtime</SelectItem>
+              <SelectItem value="either">Either</SelectItem>
+            </SelectContent>
+          </Select>
+          {source !== "scan" && (
+            <p className="text-text-neutral-secondary text-sm">
+              Requires an entitled AWS account with verified coverage.{" "}
+              {source === "either"
+                ? "Scan and Realtime share one alert per occurrence."
+                : "Only confirmed Realtime failures trigger alerts."}{" "}
+              <a className="underline" href="/realtime">
+                Check coverage
+              </a>
+            </p>
+          )}
+        </Field>
+        <Field>
           <FieldLabel htmlFor="alert-frequency">Frequency</FieldLabel>
           <Select
             value={frequency}
@@ -579,7 +617,11 @@ const AlertFormModalContent = ({
             <SelectContent width="wide" className="z-[60]">
               {ALERT_FREQUENCY_OPTIONS.map((option) => (
                 <SelectItem key={option.value} value={option.value}>
-                  {option.label}
+                  {source === "scan" || option.value === "daily"
+                    ? option.label
+                    : option.value === "both"
+                      ? "Immediately and daily"
+                      : "Immediately"}
                 </SelectItem>
               ))}
             </SelectContent>

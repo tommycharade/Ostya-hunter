@@ -6,6 +6,7 @@ import { handleApiError, handleApiResponse } from "@/lib/server-actions-helper";
 import {
   ALERT_SCHEMA_VERSION,
   type AlertCondition,
+  type AlertSource,
   type AlertTriggerKind,
 } from "../_types";
 
@@ -19,6 +20,7 @@ export interface AlertPayload {
   description?: string;
   enabled?: boolean;
   trigger: AlertTriggerKind;
+  source?: AlertSource;
   condition: AlertCondition;
   /**
    * List of recipient email addresses. The API resolves them to existing
@@ -43,6 +45,7 @@ const buildRuleEnvelope = (payload: AlertPayload, alertId?: string) => ({
       ...(payload.acknowledgeOmissions ? { acknowledge_omissions: true } : {}),
       description: payload.description ?? "",
       enabled: payload.enabled ?? true,
+      ...(payload.source ? { source: payload.source } : {}),
       trigger: payload.trigger,
       condition: payload.condition,
       schema_version: ALERT_SCHEMA_VERSION,
@@ -208,6 +211,7 @@ export const disableAlert = async (alertId: string, version?: string) => {
 };
 
 export const previewAlertCondition = async (payload: {
+  source?: AlertSource;
   condition: AlertCondition;
 }) => {
   const headers = await getAuthHeaders({ contentType: true });
@@ -220,7 +224,10 @@ export const previewAlertCondition = async (payload: {
       body: JSON.stringify({
         data: {
           type: "alert-rule-previews",
-          attributes: { condition: payload.condition },
+          attributes: {
+            condition: payload.condition,
+            ...(payload.source ? { source: payload.source } : {}),
+          },
         },
       }),
     });

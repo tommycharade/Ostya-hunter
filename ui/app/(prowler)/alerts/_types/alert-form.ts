@@ -6,6 +6,7 @@ import type {
 export interface AlertFormValues {
   name: string;
   description: string;
+  source?: import("./index").AlertSource;
   frequency: AlertTriggerKind;
   condition: AlertCondition;
   recipientEmails: string[];

@@ -12,7 +12,11 @@ The upgrade requires migrations 0121 through 0125. Pause sending, review pending
 
 ## Milestone 2 delivery
 
-AR-201 through AR-206 are implemented on the EC2 branch `codex/realtime-coverage`. **Live acceptance remains open.** The [coverage runbook](realtime-coverage.md) and [verification record](realtime-coverage-verification.md) distinguish live inventory, AWS pattern tests and actual feed delivery. The [live p1 pilot](realtime-coverage-live.md) verified 53 controlled changes and 19 of 614 required operation and region pairs. The [follow-up checks](realtime-coverage-followup.md) reduced unsupported pairs from 43 to seven. The revised register requires fresh proof for all 614 pairs. The account remains Degraded. No partial rollout is authorised. MT-012 independent live acceptance remains pending.
+AR-201 through AR-206 are on [draft PR #34](https://github.com/tommycharade/Ostya-hunter/pull/34). The two historical pilots proved 19 and 71 of the earlier 614 operation and region pairs respectively. The [current register](realtime-register-update.md) covers 55 operations and requires 615 fresh proofs across all 17 regions, including global services. The new register has no live delivery credit. Require complete same-version evidence before activation.
+
+## Milestone 3 delivery
+
+[EC2 implementation and verification](realtime-alerts-integration.md) covers AR-301 through AR-308 on `codex/realtime-alerts-journey`, based on PR #34. The code is monitor only. The integration tests use isolated PostgreSQL databases, synthetic recipients and a local sink. The authenticated EC2 preview passed the two-workspace walkthrough. Live customer acceptance and MT-012 remain pending. No partial rollout is authorised.
 
 ## Decisions that govern delivery
 
@@ -262,7 +266,7 @@ As an operator, I want interrupted regional feeds reconciled with available mana
 
 ### AR-206 · Gate readiness on end-to-end proof
 
-**Original pilot verified 19 pairs · Fresh proof required for the revised register** · AR-201 through AR-205 · Release gate
+**Readiness checks implemented · Current live evidence pending** · AR-201 through AR-205 · Release gate
 
 As a customer owner, I want an account-level view that identifies every missing region, service and unproved operation before monitoring is declared ready.
 
@@ -282,7 +286,7 @@ As a customer owner, I want an account-level view that identifies every missing 
 
 ### AR-301 · Run the right check for the resource
 
-**Planned** · AR-203, AR-204 · Detection
+**Implemented on EC2** · AR-203, AR-204 · Detection
 
 As a responder, I want a risky API call checked against the exact resource it affected so I can separate observed activity from a confirmed failure.
 
@@ -298,7 +302,7 @@ As a responder, I want a risky API call checked against the exact resource it af
 
 ### AR-302 · Keep receipts, issues and notices distinct
 
-**Planned** · AR-204, AR-301 · T06, T12
+**Implemented on EC2** · AR-204, AR-301 · T06, T12
 
 As a responder, I need a scan and a live check of the same failure to share a history without hiding separate resources or tenants.
 
@@ -314,7 +318,7 @@ As a responder, I need a scan and a live check of the same failure to share a hi
 
 ### AR-303 · Resolve, reopen and reconcile safely
 
-**Planned** · AR-105, AR-302 · Lifecycle
+**Implemented on EC2** · AR-105, AR-302 · Lifecycle
 
 As an incident owner, I want resolution to require fresh, comparable evidence and a recurrence to be visible as new work.
 
@@ -330,7 +334,7 @@ As an incident owner, I want resolution to require fresh, comparable evidence an
 
 ### AR-304 · Subscribe by source and frequency
 
-**Planned** · AR-104, AR-107, AR-302 · Rule editor
+**Implemented on EC2** · AR-104, AR-107, AR-302 · Rule editor
 
 As a rule manager, I want Scan, Realtime or Either as a source so I can request immediate alerts and a digest independently.
 
@@ -346,7 +350,7 @@ As a rule manager, I want Scan, Realtime or Either as a source so I can request 
 
 ### AR-305 · Route policy outcomes into Alerts
 
-**Planned** · AR-206, AR-301, AR-304 · Handoff
+**Implemented on EC2** · AR-206, AR-301, AR-304 · Handoff
 
 As a customer administrator, I need the account monitoring policy and each alert subscription to have separate, predictable responsibilities.
 
@@ -362,7 +366,7 @@ As a customer administrator, I need the account monitoring policy and each alert
 
 ### AR-306 · Carry mute decisions across both services
 
-**Planned** · AR-103, AR-303, AR-305 · Safety
+**Implemented on EC2** · AR-103, AR-303, AR-305 · Safety
 
 As a team owner, I want a mute applied consistently to scan and live detections without erasing the underlying evidence.
 
@@ -378,7 +382,7 @@ As a team owner, I want a mute applied consistently to scan and live detections 
 
 ### AR-307 · Navigate from an alert to its sources
 
-**Planned** · AR-108, AR-302, AR-305 · Product UI
+**Authenticated preview verified** · AR-108, AR-302, AR-305 · Product UI
 
 As an analyst, I want a single inbox item to take me to the exact event, check and scan evidence I am permitted to inspect.
 
@@ -394,7 +398,7 @@ As an analyst, I want a single inbox item to take me to the exact event, check a
 
 ### AR-308 · Prove the shared customer journey
 
-**Planned** · AR-303 through AR-307 · Combined acceptance
+**Synthetic journey verified · Live acceptance pending** · AR-303 through AR-307 · Combined acceptance
 
 As a release owner, I need a repeatable two-resource demonstration that both services agree from first observation to recovery.
 

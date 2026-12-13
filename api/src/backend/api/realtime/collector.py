@@ -241,4 +241,8 @@ def collect(spec):
                 service.feed_status(
                     c, region, now, {"error": "History incomplete", "recovering": True}
                 )
+    if c.policy.get("entitled") is True:
+        from .worker import consume
+
+        consume(c, monitor)
     return ok
