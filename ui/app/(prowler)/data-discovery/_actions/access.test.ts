@@ -5,7 +5,7 @@ import { requestAgent } from "@/lib/architecture/agent-request";
 
 import { discoveryAccess, saveDiscoveryAccess } from "./access";
 
-import { exportSources, sources } from "./index";
+import { change, exportSources, sources } from "./index";
 
 vi.mock("@/auth.config", () => ({ auth: vi.fn() }));
 vi.mock("@/lib", () => ({
@@ -16,6 +16,31 @@ vi.mock("@/lib/architecture/agent-request", () => ({ requestAgent: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 describe("Discovery request scope", () => {
+  it("sends only a complete runtime confirmation to the validation action", async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 202 }));
+    vi.stubGlobal("fetch", fetcher);
+    const source = crypto.randomUUID(),
+      key = crypto.randomUUID(),
+      runtime = crypto.randomUUID();
+    const body = { key, runtime, confirm_probe: true };
+    for (const bad of [
+      { key, runtime },
+      { ...body, confirm_probe: false },
+      { ...body, role: "other" },
+      { ...body, runtime: "other" },
+    ]) {
+      expect(await change(source, "validate", bad)).toBe(false);
+    }
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(await change(source, "validate", body)).toBe(true);
+    expect(fetcher.mock.calls[0][0]).toContain("/" + source + "/validate");
+    expect(JSON.parse(fetcher.mock.calls[0][1].body).data.attributes).toEqual(
+      body,
+    );
+  });
+
   it("preserves the difference between a 503 and a recovered empty list", async () => {
     const fetcher = vi
       .fn()

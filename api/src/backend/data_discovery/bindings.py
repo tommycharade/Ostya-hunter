@@ -108,7 +108,11 @@ def approved_scope(b, asset):
         "sha256",
     ).hex()
     return {
-        **({"managed": True, "runtime": b["runtime"]} if b.get("runtime") else {}),
+        **(
+            {"managed": True, "runtime": b["runtime"], "signer": b["signer"]}
+            if b.get("runtime")
+            else {}
+        ),
         "authority": fingerprint,
         "kind": b["kind"],
         "account": b["account"],

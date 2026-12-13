@@ -21,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn";
+import { Checkbox } from "@/components/shadcn/checkbox/checkbox";
 
 import type { Finding } from "./overview";
 
@@ -76,15 +77,18 @@ export function ScanForm({
   submit,
   busy,
   requestKey,
+  recheck = false,
   connect,
 }: {
   rows: Source[];
   submit: Submit;
   busy: boolean;
   requestKey: string;
+  recheck?: boolean;
   connect: boolean;
 }) {
   const [id, setId] = useState(rows[0]?.id);
+  const [confirmed, confirm] = useState("");
   const [frequency, setFrequency] = useState("0");
   const source = rows.find((r) => r.id === id);
   if (!source)
@@ -95,6 +99,13 @@ export function ScanForm({
       </p>
     );
   const { scope, validated, overview } = source.attributes;
+  const check = !validated || recheck;
+  const ready =
+    !scope.setup ||
+    (scope.setup === "approved" &&
+      scope.runtime_state === "ready" &&
+      !!scope.runtime);
+  const needsConsent = !!scope.setup && confirmed !== scope.runtime;
   const logs = scope.kind === "logs";
   const running = active(overview.runs[0]?.state);
   return (
@@ -103,8 +114,13 @@ export function ScanForm({
       onSubmit={(e) => {
         e.preventDefault();
         const data = Object.fromEntries(new FormData(e.currentTarget));
-        if (!validated) {
-          submit(id, "validate", { key: requestKey });
+        if (busy || running || !ready) return;
+        if (check) {
+          if (!connect || needsConsent) return;
+          submit(id, "validate", {
+            key: requestKey,
+            ...(scope.setup && { runtime: scope.runtime, confirm_probe: true }),
+          });
           return;
         }
         if (data.until) data.until = new Date(String(data.until)).toISOString();
@@ -122,7 +138,11 @@ export function ScanForm({
         <Choice
           label="Approved source"
           value={id}
-          onChange={setId}
+          onChange={(value) => {
+            confirm("");
+            setFrequency("0");
+            setId(value);
+          }}
           options={rows.map((r) => [
             r.id,
             r.attributes.scope.name + " · " + r.attributes.scope.label,
@@ -148,13 +168,38 @@ export function ScanForm({
       </div>
       {running ? (
         <p role="status">A job is active. Check Scan history.</p>
-      ) : !validated ? (
+      ) : !ready ? (
+        <p role="status">
+          Access checks are unavailable. Refresh Sources to check the runtime.
+        </p>
+      ) : check ? (
         <>
-          <p className="text-sm">
-            Validation reads a bounded sample from the approved scope.
-          </p>
+          {scope.setup && connect ? (
+            <>
+              <p className="text-sm">
+                Hunter checks role trust and account identity first. It discards
+                the sample and records the result.
+              </p>
+              <label className="flex items-start gap-2 text-sm">
+                <Checkbox
+                  checked={!needsConsent}
+                  disabled={busy}
+                  onCheckedChange={(v) =>
+                    confirm(v === true ? (scope.runtime ?? "") : "")
+                  }
+                />
+                {logs
+                  ? "I authorise one request for up to one masked event from the last hour."
+                  : "I authorise a read of up to one byte from one object in the approved scope."}
+              </label>
+            </>
+          ) : (
+            <p className="text-sm">
+              Validation reads a bounded sample from the approved scope.
+            </p>
+          )}
           {connect ? (
-            <Button disabled={busy}>Validate access</Button>
+            <Button disabled={busy || needsConsent}>Validate access</Button>
           ) : (
             <p>Ask a provider administrator to validate access.</p>
           )}
@@ -195,7 +240,7 @@ export function ScanForm({
                 value={frequency}
                 onChange={setFrequency}
                 options={
-                  connect
+                  connect && !scope.setup
                     ? [
                         ["0", "Once"],
                         ["1", "Hourly"],
@@ -232,6 +277,11 @@ export function ScanForm({
               </FieldLabel>
               <Input id="until" name="until" type="datetime-local" />
             </Field>
+          )}
+          {scope.setup && (
+            <p className="text-sm">
+              This managed source supports on-demand scans only.
+            </p>
           )}
           <p className="text-text-neutral-tertiary text-xs">
             UK English pilot · Experimental detectors · 2 MiB per object. This

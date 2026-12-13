@@ -1,4 +1,5 @@
 import json
+import sys
 import time
 from uuid import UUID
 
@@ -12,7 +13,6 @@ from data_discovery.lifecycle import retired_binding
 from data_discovery.operations import retention, status
 from django.core.management.base import BaseCommand, CommandError
 from django.db import close_old_connections
-from rest_framework.exceptions import ValidationError
 
 
 class Command(BaseCommand):
@@ -23,6 +23,8 @@ class Command(BaseCommand):
             "action",
             choices=[
                 "register",
+                "plan-runtime",
+                "verify-runtime",
                 "reconcile",
                 "status",
                 "retention",
@@ -69,21 +71,48 @@ class Command(BaseCommand):
                 return
             except (ValueError, DiscoverySource.DoesNotExist):
                 raise CommandError("Unknown tenant or binding.") from None
-        if tenant:
-            if action != "reconcile" or watch or apply or not binding:
-                raise CommandError(
-                    "Managed reconciliation requires a tenant and one binding."
-                )
-            from data_discovery.registry import execution_binding
+        if tenant or action in ("plan-runtime", "verify-runtime"):
+            from data_discovery import managed
 
+            if (
+                not tenant
+                or not binding
+                or action not in ("plan-runtime", "verify-runtime", "reconcile")
+                or (watch and action != "reconcile")
+                or apply != (action == "verify-runtime")
+            ):
+                raise CommandError(
+                    "Specify --tenant and --binding. Only verify-runtime requires --apply."
+                )
             try:
                 uid = str(UUID(binding))
-                with rls_transaction(str(tenant)):
-                    b = execution_binding(tenant, uid)
-            except (ValidationError, ValueError):
+                if action != "reconcile":
+                    request = json.loads(sys.stdin.read(65536))
+                    if action == "plan-runtime":
+                        with rls_transaction(str(tenant)):
+                            doc = managed.plan(
+                                tenant, uid, request["parameters"], request["expires"]
+                            )
+                        self.stdout.write(json.dumps(doc, sort_keys=True))
+                    else:
+                        runtime = managed.register(tenant, uid, request)
+                        self.stdout.write(str(runtime.pk))
+                    return
+                while True:
+                    try:
+                        managed.cycle(tenant, uid)
+                    except managed.FAILURES:
+                        if not watch:
+                            raise
+                        self.stderr.write(
+                            "Managed runtime unavailable. Check controller health and pending stops."
+                        )
+                    if not watch:
+                        return
+                    close_old_connections()
+                    time.sleep(15)
+            except managed.FAILURES:
                 raise CommandError("Managed runtime unavailable.") from None
-            self.reconcile_binding(uid, b)
-            return
         if apply and (not binding or action != "retention"):
             raise CommandError("--apply requires retention and an explicit --binding")
         if watch and action != "reconcile":

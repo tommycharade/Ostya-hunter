@@ -178,6 +178,7 @@ def test_slow_attestation_and_rejected_claim(monkeypatch):
     monkeypatch.setattr("scanner.__main__.time.sleep", sleep)
     channel = Channel.__new__(Channel)
     channel.url = "https://callback.invalid"
+    channel.route = None
     channel.key = b"fixture"
     channel.task = "task"
     channel.client = Mock()
@@ -190,6 +191,7 @@ def test_slow_attestation_and_rejected_claim(monkeypatch):
     with pytest.raises(RuntimeError):
         channel.send("claim")
     assert channel.client.post.call_count == 7
+    assert "Discovery-Route" not in channel.client.post.call_args.kwargs["headers"]
 
 
 def test_api_outage_replays_identical_signed_body_without_redirects(monkeypatch):
@@ -204,6 +206,7 @@ def test_api_outage_replays_identical_signed_body_without_redirects(monkeypatch)
     channel.key = b"fixture"
     channel.task = "task"
     channel.client = Mock()
+    channel.route = "sealed-route"
     channel.client.post.side_effect = [
         requests.Timeout(),
         Mock(status_code=502),
@@ -213,6 +216,10 @@ def test_api_outage_replays_identical_signed_body_without_redirects(monkeypatch)
     calls = channel.client.post.call_args_list
     assert len(calls) == 3 and len({call.kwargs["data"] for call in calls}) == 1
     assert all(not call.kwargs["allow_redirects"] for call in calls)
+    for call in calls:
+        assert call.kwargs["headers"]["Discovery-Route"] == channel.route
+        assert channel.route not in call.args[0]
+        assert channel.route.encode() not in call.kwargs["data"]
 
 
 @pytest.mark.parametrize(

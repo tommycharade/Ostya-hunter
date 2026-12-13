@@ -2,6 +2,7 @@
 
 import hashlib
 import re
+from datetime import timedelta
 
 from api.models import DiscoveryGrant, DiscoverySource, fernet
 from architecture_evidence.agent_access import policy_for
@@ -49,26 +50,49 @@ def latest(tenant, grant):
     return grant.runtimes.filter(tenant_id=tenant).order_by("-revision").first()
 
 
+def healthy(source, runtime):
+    now = timezone.now()
+    return bool(
+        settings.DISCOVERY_MANAGED_EXECUTION is True
+        and runtime
+        and runtime.release
+        and source.controller_seen
+        and now - timedelta(seconds=60)
+        < source.controller_seen
+        <= now
+        < runtime.expires
+        and source.scope.get("runtime") == str(runtime.id)
+        and source.scope.get("digest") == runtime.digest
+        and source.scope.get("definition") == runtime.definition
+        and source.scope.get("signer")
+        == hashlib.sha256(settings.DISCOVERY_RELEASE_PUBLIC_KEY.encode()).hexdigest()
+    )
+
+
+def permitted(source, intent):
+    if not source.scope.get("managed"):
+        return source.enabled
+    return current_runtime(source) and (
+        intent == "validate" or (source.enabled and source.validated)
+    )
+
+
 def current_runtime(source):
     if not source.scope.get("managed"):
         return True
     if getattr(settings, "DISCOVERY_MANAGED_EXECUTION", False) is not True:
         return False
-    grant = DiscoveryGrant.objects.filter(
-        tenant_id=source.tenant_id, source=source, pk=source.binding, state="approved"
-    ).first()
-    runtime = latest(source.tenant_id, grant) if grant else None
-    return bool(
-        runtime
-        and runtime.expires > timezone.now()
-        and source.scope.get("runtime") == str(runtime.id)
-        and source.scope.get("digest") == runtime.digest
-        and source.scope.get("definition") == runtime.definition
-    )
+    try:
+        grant, _ = authority(source.tenant_id, source.binding)
+    except ValidationError:
+        return False
+    if source.pk != grant.source_id:
+        return False
+    runtime = latest(source.tenant_id, grant)
+    return healthy(source, runtime)
 
 
-def resolve(tenant, binding, load):
-    """For a trusted verifier. The loader must resolve the exact ARN and immutable version."""
+def authority(tenant, binding):
     policy = policy_for(tenant)
     if (
         not policy
@@ -91,8 +115,7 @@ def resolve(tenant, binding, load):
         )
         .first()
     )
-    runtime = latest(tenant, grant) if grant else None
-    if not runtime or runtime.expires <= timezone.now():
+    if not grant:
         raise ValidationError(UNAVAILABLE)
     terms = open_seal(bytes(grant.sealed), "grant")
     asset = grant.source.resource
@@ -115,6 +138,16 @@ def resolve(tenant, binding, load):
         or fingerprint(terms) != grant.fingerprint
         or decision(terms) != grant.digest
     ):
+        raise ValidationError(UNAVAILABLE)
+    return grant, terms
+
+
+def resolve(tenant, binding, load):
+    """For a trusted verifier. The loader must resolve the exact ARN and immutable version."""
+    grant, terms = authority(tenant, binding)
+    asset = grant.source.resource
+    runtime = latest(tenant, grant)
+    if not runtime or runtime.expires <= timezone.now():
         raise ValidationError(UNAVAILABLE)
     location = terms["region"] + ":" + terms["processing"]
     if not (
@@ -165,6 +198,9 @@ def resolve(tenant, binding, load):
             "resource": terms["asset"],
             "prefix": terms["selector"],
             "runtime": str(runtime.id),
+            "signer": hashlib.sha256(
+                settings.DISCOVERY_RELEASE_PUBLIC_KEY.encode()
+            ).hexdigest(),
             "label": "Managed source",
             "role": "arn:aws:iam::" + terms["account"] + ":role/" + terms["reader"],
         }
@@ -208,10 +244,23 @@ def execution_binding(tenant, binding, revision=None):
     if getattr(settings, "DISCOVERY_MANAGED_EXECUTION", False) is not True:
         raise ValidationError(UNAVAILABLE)
     source = DiscoverySource.objects.filter(
-        tenant_id=tenant, binding=binding, enabled=True, scope__managed=True
+        tenant_id=tenant, binding=binding, scope__managed=True
     ).first()
     if (
         not source
+        or (
+            not source.enabled
+            and not source.runs.filter(
+                intent="validate",
+                state__in=(
+                    "REQUESTED",
+                    "PLANNING",
+                    "RUNNING",
+                    "FINALISING",
+                    "CANCEL_REQUESTED",
+                ),
+            ).exists()
+        )
         or (revision and source.scope.get("runtime") != revision)
         or not current_runtime(source)
     ):

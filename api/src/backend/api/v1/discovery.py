@@ -51,10 +51,28 @@ class SourceSerializer(RLSSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         data["scope"] = {
-            key: value for key, value in data["scope"].items() if key != "authority"
+            key: value
+            for key, value in data["scope"].items()
+            if key not in ("authority", "signer")
         }
         if data["scope"].get("managed"):
+            from data_discovery.registry import healthy, latest
+            from django.utils import timezone
+
             grant = getattr(instance, "grant", None)
+            runtime = latest(instance.tenant_id, grant) if grant else None
+            if runtime and grant.state == "approved":
+                ready = healthy(instance, runtime)
+                data["scope"].update(
+                    runtime_state="ready"
+                    if ready
+                    else "expired"
+                    if runtime.expires <= timezone.now()
+                    else "offline",
+                    runtime_expires=runtime.expires.isoformat(),
+                )
+                if not ready:
+                    data["enabled"] = data["validated"] = False
             data["scope"]["setup"] = grant.state if grant else "unavailable"
             data["scope"]["can_revisit"] = bool(
                 grant
@@ -149,6 +167,11 @@ class Connect(Command):
 
 class Start(Command):
     key = serializers.UUIDField()
+
+
+class Probe(Start):
+    confirm_probe = serializers.BooleanField(required=False)
+    runtime = serializers.UUIDField(required=False)
 
 
 class Scan(Start):
@@ -311,7 +334,7 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             "approve": Approve,
             "disconnect": Disconnect,
             "run": Scan,
-            "validate": Start,
+            "validate": Probe,
             "verify": Start,
             "review": Review,
             "units": UnitSerializer,
@@ -400,12 +423,19 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             status=status,
         )
 
-    @extend_schema(request=Start, responses={202: SourceSerializer})
+    @extend_schema(request=Probe, responses={202: SourceSerializer})
     @action(detail=True, methods=["post"])
     def validate(self, request, pk=None):
         source = self.get_object()
+        fields = self.command()
         create_run(
-            source, request.user.id, str(self.command()["key"]), intent="validate"
+            source,
+            request.user.id,
+            str(fields["key"]),
+            intent="validate",
+            probe=fields.get("runtime")
+            if fields.get("confirm_probe") is True
+            else None,
         )
         return self.output(source, 202)
 
@@ -417,6 +447,8 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         settings = self.command()
         from django.utils import timezone
 
+        if source.scope.get("managed") and settings["frequency"]:
+            raise ValidationError("Scheduled execution is not active for this runtime.")
         if settings["frequency"] or source.schedule:
             access.require_access(request.tenant_id, request.user.pk, "configure")
         if "until" in settings:
@@ -446,6 +478,7 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             policy = (
                 last
                 if last
+                and last.settings.get("scope") == source.scope
                 and current_profile(last)
                 and all(last.settings[k] == v for k, v in settings.items())
                 and (source.schedule == last.id or not settings["frequency"])

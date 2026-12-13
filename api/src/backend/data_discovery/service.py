@@ -127,7 +127,7 @@ def context(source):
 
 
 def lock_for_admission(source, actor, intent):
-    from data_discovery.registry import current_runtime
+    from data_discovery.registry import permitted
 
     # Service-level callers must not enqueue against a cached, pre-freeze source.
     policy_for(source.tenant_id, lock=True)
@@ -135,8 +135,7 @@ def lock_for_admission(source, actor, intent):
         pk=source.pk, tenant_id=source.tenant_id
     )
     if (
-        not current.enabled
-        or not current_runtime(current)
+        not permitted(current, intent)
         or current.scope != source.scope
         or current.resource_id != source.resource_id
         or not may_manage_scan(
@@ -185,7 +184,9 @@ def current_profile(policy):
 
 
 @transaction.atomic
-def create_run(source, actor, key, policy=None, *, intent="scan", issue=None, at=None):
+def create_run(
+    source, actor, key, policy=None, *, intent="scan", issue=None, at=None, probe=None
+):
     if (
         source.resource.tenant_id != source.tenant_id
         or source.resource.provider.tenant_id != source.tenant_id
@@ -204,17 +205,33 @@ def create_run(source, actor, key, policy=None, *, intent="scan", issue=None, at
     ):
         raise ValidationError("Invalid scan scope.")
     source = lock_for_admission(source, actor, intent)
+    if (
+        intent == "validate"
+        and source.scope.get("managed")
+        and (
+            not probe or str(probe) != source.scope.get("runtime") or policy is not None
+        )
+    ):
+        raise ValidationError("Confirm the access check for this runtime.")
     prior = source.runs.filter(tenant_id=source.tenant_id, key=key).first()
     target = issue.pk if issue else None
     if prior:
-        if str(prior.actor) != str(actor) or (
-            prior.policy_id,
-            prior.intent,
-            prior.target,
-        ) != (policy.pk if policy else None, intent, target):
+        if (
+            (
+                source.scope.get("managed")
+                and prior.context.get("runtime") != source.scope.get("runtime")
+            )
+            or str(prior.actor) != str(actor)
+            or (
+                prior.policy_id,
+                prior.intent,
+                prior.target,
+            )
+            != (policy.pk if policy else None, intent, target)
+        ):
             raise ValidationError("Request key already in use.")
         return prior
-    if not source.enabled or source.runs.filter(state__in=ACTIVE).exists():
+    if source.runs.filter(state__in=ACTIVE).exists():
         raise ValidationError("This source is disabled or has an active scan.")
     if intent != "validate" and (
         not source.validated
@@ -229,6 +246,10 @@ def create_run(source, actor, key, policy=None, *, intent="scan", issue=None, at
         )
     admit(source.tenant_id, policy)
     evidence = context(source)
+    if source.scope.get("managed"):
+        evidence["runtime"] = source.scope["runtime"]
+        if intent == "validate":
+            evidence["probe_confirmed"] = True
     if (
         policy
         and source.scope["kind"] == "logs"
@@ -435,6 +456,10 @@ def finish(run, attempt, success, *, publish=True):
         run.coverage = "NONE"
     elif run.intent == "validate":
         run.source.validated = run.state == "COMPLETED" and reason == "ACCESS_OK"
+        if run.source.scope.get("managed"):
+            run.source.enabled = run.source.validated
+            if not run.source.validated:
+                run.source.schedule = None
         run.source.actor = run.actor
         run.source.save()
         report["checks"] = manifest.get("checks", {})

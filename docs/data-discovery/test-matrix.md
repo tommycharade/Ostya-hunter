@@ -16,6 +16,8 @@ Run from the indicated directory with the repository prerequisites installed. Us
 | Full UI | ui | `pnpm run healthcheck && pnpm run lint:knip && pnpm run test:unit && pnpm run test:integration && pnpm run build` |
 | Templates | Repository root | `cfn-lint -r eu-west-2 -t infra/data-discovery/*.json` |
 | Packaged worker | services/data-scanner | Follow [offline verification](verification.md#offline-worker-verification) on the reviewed Linux image. |
+| Managed release | api/src/backend | `python -m pytest -q api/tests/test_discovery_onboarding.py api/tests/test_discovery_runtime.py` with repository templates mounted at the repository root or under `/code` |
+| Worker and API contract | Repository root | Set `API_IMAGE` and `SCANNER_IMAGE` to the reviewed local images and run `bash scripts/data-discovery/contract.sh` as described in the [runtime guide](managed-runtime.md). |
 
 ## Local and Pull Request Cases
 
@@ -35,6 +37,10 @@ Run from the indicated directory with the repository prerequisites installed. Us
 | D12 | P0 | 9.1 | Product, Browser | Review unknown, partial, sampled and prohibited matches. Switch resource drawer assets. | Never present uninspected content as clear. Show only evidence for the chosen asset. |
 | D13 | P1 | 11 | Operations, API | Compete for a tenant slot, replay a reservation, preview retention and apply to an eligible test binding. | Reject excess work. Respect holds and preserve unresolved or recent evidence. Alerts omit sensitive values. |
 | D14 | P1 | 6.7, 12.1 | Platform, Templates and Database | Lint templates, apply migration on fresh test DB and run existing architecture and job suites. | Valid templates, no model drift, one migration chain and stable application behavior. |
+| D15 | P0 | DD-09, DD-10 | Platform, signed runtime tests | Change a signed parameter, deployment status, stack account, worker ARN, secret version or workflow. Replay registration. | Reject drift and missing material without partial activation. Exact replays preserve state. An absent or stale controller blocks admission. |
+| D16 | P0 | DD-09 | Security, scanner and browser | Replace the runtime after confirmation. Try a missing or wrong external ID, wrong session, empty group, continuation page and zero-length encrypted object. | Consent is specific to one revision. No trust failure permits a read. Never report successful validation on an inconclusive probe. |
+| D17 | P0 | DD-09, DD-11 | Operations, API | Simulate drift during a job. Lose task evidence after a failed launch. Rotate all three versions. | Block claims and publication during drift. Require positive stop evidence before retry or terminal cancellation. Preserve findings and require a fresh access check after rotation. |
+| D18 | P0 | DD-13 | Platform, packaged worker and API | Run signed probes and full scans on synthetic S3 and log fixtures through Django with network disabled for the scanner. | Both detect the seeded email. No cleartext value or object key in callbacks. The sealed route stays outside the URL. Both tasks must finish before results publish. |
 
 ## Pending Staging and Acceptance Cases
 

@@ -6,7 +6,13 @@ This is an implementation review record. No AWS deployment, real customer access
 
 The draft PR integrates with Hunter `9e959fb30dc27ccbecaaafe30ca5c300d3ab4349`. The unreleased discovery migration now follows the Threat Modeller migrations as `0111_data_discovery`.
 
-## Current Candidate
+## Managed runtime review · 13 December 2026
+
+The [managed runtime](managed-runtime.md) builds on the separately published [onboarding commit](https://github.com/tommycharade/Ostya-hunter/commit/a54b6ba93561c8b4a75535973950ea3bd22592a6). Review D15–D18 alongside D01–D14. The verification boundary is disposable EC2 containers, synthetic credentials, local classification, fake AWS responses and Django HTTP handlers. The encrypted callback route travels in a header. Release verification, worker execution and live infrastructure acceptance are independent gates.
+
+The earlier two-group CloudWatch import exercised a one-off path. It cannot establish managed execution or positive live detection. Live S3 and CloudWatch fixtures, end-to-end scheduled execution, effective access and revocation, network restrictions and operational acceptance are outstanding. S01–S10 and MT-012 remain pending. No public environment change is authorised by this record.
+
+## Original pilot candidate
 
 The [strategy](testing-strategy.md) and [matrix](test-matrix.md) define separate integration and pilot decisions. The following results supersede the initial local counts below. The worker under test is commit `d88f7eed9`. The independent synthetic inputs and scoring contract were frozen at `5d8bc7a67` before the detector change. The [v2 image record](local-image-v2.json) binds the inputs, report hashes and local image digests. No live cloud service was used.
 

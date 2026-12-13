@@ -46,7 +46,10 @@ async function fetchSources(path: "" | "/export", asset?: string) {
 const start = z.strictObject({ key: z.uuid() });
 const empty = z.strictObject({});
 const forms = {
-  validate: start,
+  validate: z.union([
+    start,
+    start.extend({ runtime: z.uuid(), confirm_probe: z.literal(true) }),
+  ]),
   verify: start,
   pause: empty,
   posture: empty,

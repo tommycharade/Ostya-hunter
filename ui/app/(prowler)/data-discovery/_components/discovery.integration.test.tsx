@@ -116,6 +116,37 @@ describe("Data Discovery scan history", () => {
     expect(page.getByRole("alert").query()).toBeNull();
   });
 
+  it("shows runtime availability and revokes an open confirmation after a refresh", async () => {
+    const row = previousSource();
+    row.attributes.overview.runs = [];
+    row.attributes.enabled = row.attributes.validated = false;
+    row.attributes.scope = {
+      ...row.attributes.scope,
+      setup: "approved",
+      runtime: crypto.randomUUID(),
+      runtime_state: "ready",
+      runtime_expires: "2026-12-19T12:00:00Z",
+    };
+    const view = await render(<Discovery rows={[row]} manage connect review />);
+    await page.getByRole("tab", { name: /Sources/ }).click();
+    await expect
+      .element(page.getByRole("button", { name: "New scan" }))
+      .toBeDisabled();
+    await page.getByRole("button", { name: "Validate access" }).click();
+    await page.getByRole("checkbox").click();
+    const next = structuredClone(row);
+    next.attributes.scope.runtime = crypto.randomUUID();
+    await view.rerender(<Discovery rows={[next]} manage connect review />);
+    await expect.element(page.getByRole("checkbox")).not.toBeChecked();
+    const offline = structuredClone(next);
+    offline.attributes.scope.runtime_state = "offline";
+    await view.rerender(<Discovery rows={[offline]} manage connect review />);
+    await expect
+      .element(page.getByText(/Access checks are unavailable/))
+      .toBeVisible();
+    await expect.element(page.getByRole("checkbox")).not.toBeInTheDocument();
+  });
+
   it("shows empty history after a successful empty response", async () => {
     await render(<Discovery rows={[]} manage connect review />);
 

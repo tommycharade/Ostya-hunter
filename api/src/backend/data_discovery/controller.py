@@ -11,7 +11,7 @@ from architecture_evidence.agent_access import policy_for
 from botocore.exceptions import ClientError
 from data_discovery.access import may_manage_scan
 from data_discovery.bindings import approved_scope
-from data_discovery.registry import current_runtime
+from data_discovery.registry import permitted
 from data_discovery.service import audit, finish
 from django.utils import timezone
 
@@ -59,7 +59,12 @@ def attest_task(b, run, attempt, ecs):
 
 
 def authorised(source, run, b):
-    if not source.enabled or b.get("drain") or not current_runtime(source):
+    if source.scope.get("managed") and (
+        run.context.get("runtime") != b.get("runtime")
+        or (run.intent == "validate" and run.context.get("probe_confirmed") is not True)
+    ):
+        return False
+    if b.get("drain") or not permitted(source, run.intent):
         return False
     try:
         if approved_scope(b, source.resource) != source.scope:
@@ -104,7 +109,12 @@ def reconcile(binding, b, sfn, ecs):
             .filter(tenant_id=b["tenant"], binding=binding)
             .first()
         )
-        if not source:
+        if not source or (
+            source.scope.get("managed")
+            and not b.get("drain")
+            and source.scope.get("runtime") != b.get("runtime")
+        ):
+            # An older poll cannot cancel work on a replacement runtime.
             return
         run = source.runs.select_for_update().filter(state__in=ACTIVE).first()
         if not run:
@@ -210,6 +220,11 @@ def reconcile(binding, b, sfn, ecs):
         )
     else:
         success = False
+    # A missing managed task is ambiguous even after the legacy grace period.
+    if source.scope.get("managed") and (
+        not tasks or state not in {"SUCCEEDED", "FAILED", "TIMED_OUT", "ABORTED"}
+    ):
+        return
     if run.state == "CANCEL_REQUESTED" and (
         not tasks or state not in {"SUCCEEDED", "FAILED", "TIMED_OUT", "ABORTED"}
     ):

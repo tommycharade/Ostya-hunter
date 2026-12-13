@@ -133,15 +133,39 @@ def validate_manifest(manifest, run):
     if run.intent == "validate":
         require(manifest["count"] == 0)
         checks = manifest["checks"]
+        managed = run.source.scope.get("managed")
+        fields = {"identity", "network", "read", "decrypt"}
+        if managed:
+            fields.add("trust")
+            require(
+                run.context.get("probe_confirmed") is True
+                and run.context.get("runtime") == run.source.scope.get("runtime")
+            )
         require(
-            set(checks) == {"identity", "network", "read", "decrypt"}
+            set(checks) == fields
             and all(
                 v in ("PASS", "UNKNOWN", "FAIL", "NOT_REQUIRED")
                 for v in checks.values()
             )
         )
-        require(manifest["reason"] in REASONS | {"ACCESS_OK", "EMPTY", "WRONG_ACCOUNT"})
+        require(
+            manifest["reason"]
+            in REASONS
+            | {
+                "ACCESS_OK",
+                "EMPTY",
+                "WRONG_ACCOUNT",
+                "ZERO_LENGTH",
+                "INCONCLUSIVE",
+                "TRUST_FAILED",
+            }
+        )
         if manifest["reason"] == "ACCESS_OK":
+            if managed:
+                require(
+                    checks["trust"] == "PASS"
+                    and checks["decrypt"] in ("PASS", "NOT_REQUIRED")
+                )
             require(all(checks[k] == "PASS" for k in ("identity", "network", "read")))
     else:
         require(manifest["reason"] in REASONS and "checks" not in manifest)

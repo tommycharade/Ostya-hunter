@@ -1,6 +1,9 @@
 import { z } from "zod";
 const counts = z.record(z.string(), z.number());
 const scope = z.object({
+  runtime: z.uuid().optional(),
+  runtime_state: z.enum(["ready", "offline", "expired"]).optional(),
+  runtime_expires: z.string().optional(),
   can_revisit: z.boolean().optional(),
   setup: z
     .enum(["approved", "revoking", "revoked", "historical", "unavailable"])

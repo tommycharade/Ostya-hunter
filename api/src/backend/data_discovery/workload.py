@@ -17,7 +17,7 @@ from data_discovery.contract import (
     validate_manifest,
     validate_unit,
 )
-from data_discovery.registry import current_runtime, routed_binding
+from data_discovery.registry import current_runtime, permitted, routed_binding
 from data_discovery.service import create_run
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.exceptions import ValidationError as ModelError
@@ -36,6 +36,12 @@ def submit(source, b, msg):
     run = DiscoveryRun.objects.select_for_update().get(
         source=source, id=msg["run"], tenant_id=source.tenant_id
     )
+    require(permitted(source, run.intent))
+    if source.scope.get("managed"):
+        require(
+            run.context.get("runtime") == b.get("runtime")
+            and (run.intent != "validate" or run.context.get("probe_confirmed") is True)
+        )
     attempt = DiscoveryAttempt.objects.get(
         run=run, id=msg["attempt"], tenant_id=source.tenant_id
     )
@@ -87,6 +93,7 @@ def submit(source, b, msg):
                 )
             },
             "intent": run.intent,
+            "managed": bool(source.scope.get("managed")),
             "locator_key": b["locator_key"],
             "start": run.context.get("start"),
             "end": run.context.get("end"),
@@ -149,9 +156,12 @@ def scheduled(source, b, msg):
 
 @csrf_exempt
 @require_POST
-def callback(request, binding, route=None):
+def callback(request, binding, managed=False):
     try:
         require(0 < int(request.META["CONTENT_LENGTH"]) <= 200000)
+        # URL paths are captured by normal access logging. Keep the sealed route out.
+        route = request.headers.get("Discovery-Route")
+        require(bool(route) == managed)
         raw = request.body
         stamp = request.headers["Discovery-Time"]
         require(abs(time.time() - int(stamp)) <= 90)
@@ -166,11 +176,11 @@ def callback(request, binding, route=None):
             source = DiscoverySource.objects.select_for_update().get(
                 binding=binding,
                 tenant_id=b["tenant"],
-                enabled=True,
                 resource__provider__connected=True,
             )
             require(
                 bool(route) == bool(source.scope.get("managed"))
+                and (not tick or source.enabled)
                 and current_runtime(source)
                 and approved_scope(b, source.resource) == source.scope
             )

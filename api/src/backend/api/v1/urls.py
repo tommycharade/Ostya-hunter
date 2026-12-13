@@ -143,8 +143,9 @@ integrations_router.register(
 
 urlpatterns = [
     path(
-        "internal/data-discovery/<uuid:binding>/<str:route>",
+        "internal/data-discovery/<uuid:binding>/managed",
         callback,
+        {"managed": True},
         name="discovery-managed",
     ),
     path("internal/data-discovery/<uuid:binding>", callback, name="discovery-callback"),

@@ -4,7 +4,7 @@
 
 Read the [access, coverage and offboarding guide](foundation.md) before upgrading. Discovery is disabled until an organisation administrator grants selected roles access.
 
-Start new connections with the [inventory and approval workflow](onboarding.md). The earlier operator binding file is for existing pilot sources only.
+Start new connections with the [inventory and approval workflow](onboarding.md). For managed sources, continue with the [signed runtime and access check](managed-runtime.md). The earlier operator binding file is for existing pilot sources only.
 
 Use the [testing strategy](testing-strategy.md) and [traceability matrix](test-matrix.md) to plan engineering review and pilot acceptance.
 

@@ -225,6 +225,7 @@ export function Discovery({
     finding?: Finding;
   }>();
   const origin = useRef<HTMLElement | null>(null);
+  const [recheck, setRecheck] = useState(false);
   const [scan, setScan] = useState("");
   const [key, requestKey] = useState("");
   const [problem, error] = useState("");
@@ -242,7 +243,8 @@ export function Discovery({
     setInspect(undefined);
     error("");
   }
-  function launch(id = "all") {
+  function launch(id = "all", check = false) {
+    setRecheck(check);
     origin.current = document.activeElement as HTMLElement;
     requestKey(crypto.randomUUID());
     setScan(id);
@@ -307,14 +309,28 @@ export function Discovery({
   const running =
     inspect && active(inspect.source.attributes.overview.runs[0]?.state);
   function eligible({ attributes }: Source) {
-    if (!attributes.enabled) return false;
+    if (attributes.scope.setup && attributes.scope.runtime_state !== "ready")
+      return false;
+    if (!attributes.enabled)
+      return connect && attributes.scope.runtime_state === "ready";
     if (!attributes.validated) return connect;
     return manage && (!attributes.overview.scheduled || connect);
   }
-  const selected = visible.filter(
-    (source) => eligible(source) && (scan === "all" || scan === source.id),
+  const selected = visible.filter((source) =>
+    recheck
+      ? connect && scan === source.id
+      : eligible(source) &&
+        (scan === "all"
+          ? !source.attributes.scope.setup || source.attributes.validated
+          : scan === source.id),
   );
-  const newScan = manage && visible.some(eligible);
+  const newScan =
+    manage &&
+    visible.some(
+      (source) =>
+        eligible(source) &&
+        (!source.attributes.scope.setup || source.attributes.validated),
+    );
   const banner = problem && (
     <Alert variant="error">
       <AlertDescription>{problem}</AlertDescription>
@@ -563,13 +579,27 @@ export function Discovery({
                                 : s.setup === "revoked"
                                   ? "Disconnected"
                                   : s.setup === "approved"
-                                    ? "Approved · Awaiting AWS setup"
+                                    ? s.runtime_state === "expired"
+                                      ? "Runtime expired"
+                                      : s.runtime_state === "offline"
+                                        ? "Controller offline"
+                                        : s.runtime_state === "ready"
+                                          ? "Validation required"
+                                          : "Approved · Awaiting AWS setup"
                                     : "Disabled"}
                           </p>
                           <p>
                             Processed in {s.processing} ·{" "}
                             {o.scheduled ? "Scheduled" : "On demand"}
                           </p>
+                          {s.runtime_expires && (
+                            <p className="text-text-neutral-secondary">
+                              {s.runtime_state === "expired"
+                                ? "Expired"
+                                : "Runtime expires"}{" "}
+                              {date(s.runtime_expires)}
+                            </p>
+                          )}
                           {setup && s.can_revisit && (
                             <SavedApproval key={id} api={setup} source={id} />
                           )}
@@ -608,28 +638,25 @@ export function Discovery({
                               access.
                             </p>
                           )}
-                          {(validated ? manage : connect) && enabled && (
-                            <Button
-                              size="sm"
-                              disabled={
-                                active(run?.state) ||
-                                (!!o.scheduled && !connect)
-                              }
-                              onClick={() => launch(id)}
-                            >
-                              {validated ? "New scan" : "Validate access"}
-                            </Button>
-                          )}
+                          {(validated ? manage : connect) &&
+                            (enabled || s.runtime_state === "ready") && (
+                              <Button
+                                size="sm"
+                                disabled={
+                                  active(run?.state) ||
+                                  (!!o.scheduled && !connect)
+                                }
+                                onClick={() => launch(id, !validated)}
+                              >
+                                {validated ? "New scan" : "Validate access"}
+                              </Button>
+                            )}
                           {connect && validated && (
                             <Button
                               variant="outline"
                               size="sm"
                               disabled={busy || active(run?.state)}
-                              onClick={() =>
-                                submit(id, "validate", {
-                                  key: crypto.randomUUID(),
-                                })
-                              }
+                              onClick={() => launch(id, true)}
                             >
                               Revalidate
                             </Button>
@@ -775,7 +802,9 @@ export function Discovery({
           <DialogHeader>
             <DialogTitle>
               {scan
-                ? "New scan"
+                ? recheck
+                  ? "Check source access"
+                  : "New scan"
                 : finding
                   ? entity(finding.issue.entity)
                   : "Scan details"}
@@ -789,6 +818,7 @@ export function Discovery({
           {scan && (
             <ScanForm
               rows={selected}
+              recheck={recheck}
               submit={submit}
               busy={busy}
               requestKey={key}

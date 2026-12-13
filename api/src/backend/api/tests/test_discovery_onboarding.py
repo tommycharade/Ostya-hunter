@@ -352,6 +352,7 @@ def test_managed_resolver_is_pinned_and_tenant_scoped(authenticated_client, inve
             tenant_id=tenant,
             grant=grant,
             revision=n,
+            release=b"test-only",
             cluster="arn:aws:ecs:eu-west-2:111111111111:cluster/synthetic",
             machine="arn:aws:states:eu-west-2:111111111111:stateMachine:synthetic",
             schedule="arn:aws:scheduler:eu-west-2:111111111111:schedule/default/synthetic",
@@ -434,11 +435,12 @@ def check_managed_callback(client, grant, binding, loader, runtime):
         ).encode()
         mac = hmac.digest(key.encode(), stamp.encode() + b"." + body, "sha256").hex()
         return client.post(
-            reverse("discovery-managed", kwargs={"binding": grant.pk, "route": token}),
+            reverse("discovery-managed", kwargs={"binding": grant.pk}),
             body,
             content_type="application/json",
             HTTP_DISCOVERY_TIME=stamp,
             HTTP_DISCOVERY_SIGNATURE=mac,
+            HTTP_DISCOVERY_ROUTE=token,
         ).status_code
 
     source = grant.source
@@ -446,12 +448,14 @@ def check_managed_callback(client, grant, binding, loader, runtime):
         assert deliver(route, binding["schedule_key"]) == 403
         read.assert_not_called()
         # Simulate a verified source only in this disposable database.
-        source.enabled = True
+        source.enabled = source.validated = True
+        source.controller_seen = timezone.now()
         source.scope = approved_scope(binding, source.resource)
         source.save()
         assert deliver(route, binding["schedule_key"]) == 403
         read.assert_not_called()
         with override_settings(DISCOVERY_MANAGED_EXECUTION=True):
+            assert deliver("", binding["schedule_key"]) == 403
             assert deliver("tampered" + route, binding["schedule_key"]) == 403
             read.assert_not_called()
             assert deliver(route, binding["worker_key"]) == 403

@@ -33,6 +33,7 @@ class DiscoverySource(Record):
     validated = models.BooleanField(default=False)
     enabled = models.BooleanField(default=True)
     schedule = models.UUIDField(null=True)
+    controller_seen = models.DateTimeField(null=True)
     grant_pending = models.BooleanField(default=False)
 
     class Meta:
@@ -231,6 +232,7 @@ class DiscoveryRuntime(Record):
     schedule = models.TextField()
     definition = models.TextField()
     digest = models.CharField(max_length=71)
+    release = models.BinaryField(null=True)
     secret_arn = models.TextField()
     secret_version = models.CharField(max_length=64)
     expires = models.DateTimeField()

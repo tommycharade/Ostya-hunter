@@ -19,6 +19,7 @@ async function mount({
   validated = true,
   connect = true,
   running = false,
+  managed = false,
 } = {}) {
   const submit = vi.fn();
   const source: Source = {
@@ -27,6 +28,11 @@ async function mount({
       validated,
       enabled: true,
       scope: {
+        ...(managed && {
+          runtime: id,
+          runtime_state: "ready" as const,
+          setup: "approved" as const,
+        }),
         kind: logs ? "logs" : "s3",
         region: "eu-west-2",
         account: "111111111111",
@@ -95,6 +101,26 @@ describe("Data Discovery scan submission", () => {
       key: requestKey,
     });
   });
+
+  it.each([true, false])(
+    "requires separate consent bound to the managed runtime (logs %s)",
+    async (logs) => {
+      const submit = await mount({ validated: false, managed: true, logs });
+      const button = page.getByRole("button", { name: "Validate access" });
+      await expect.element(button).toBeDisabled();
+      const consent = page.getByRole("checkbox", {
+        name: logs ? /one masked event/ : /one byte/,
+      });
+      await consent.click();
+      await expect.element(button).toBeEnabled();
+      await button.click();
+      expect(submit).toHaveBeenCalledExactlyOnceWith(id, "validate", {
+        key: requestKey,
+        runtime: id,
+        confirm_probe: true,
+      });
+    },
+  );
 
   it("directs a scan manager without registration permission to an administrator", async () => {
     await mount({ validated: false, connect: false });
