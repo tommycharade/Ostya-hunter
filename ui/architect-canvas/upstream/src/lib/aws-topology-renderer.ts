@@ -45,6 +45,7 @@ type Settings = Pick<LayoutVariant, "direction" | "spacing"> & {
   rendererVersion?: LayoutVariant["rendererVersion"];
 };
 type Input = Settings & {
+  workload?: boolean;
   graph: ArchitectureDiagram;
   topology: AwsTopology;
   subjects: Record<string, AwsDiagramSubject>;
@@ -55,6 +56,7 @@ type Input = Settings & {
 type DrawingBoundary = Omit<AwsBoundary, "kind"> & { kind: AwsBoundary["kind"] | "cloud" | "flow" | "origins" | "compute" | "actors" | "shared" | "subnet-span" | "workflow" };
 type Frame = Box & AwsZoneColumn & {
   boundary: DrawingBoundary;
+  workload?: boolean;
   notes?: string[];
   elkHeading?: { left: number; lines: string[]; size: number };
   detachedSpan?: boolean;
@@ -63,7 +65,7 @@ type Frame = Box & AwsZoneColumn & {
   subnetSpan?: { subnetIds: string[]; nodeIds: string[]; description: string };
 };
 type CardMode = "service" | "task" | "actor" | "attachment" | "companion" | "reference";
-type Card = Box & { iconSize?: number; mode: CardMode; id: string; title: string; headings: string[]; status: string[]; icon?: string };
+type Card = Box & { workload?: boolean; iconSize?: number; mode: CardMode; id: string; title: string; headings: string[]; status: string[]; icon?: string };
 type Layout = { width: number; height: number; frames: Frame[]; cards: Card[] };
 const ink = "#182638", muted = "#42536a";
 const cardWidth = 144, edgeWidth = 146, headingHeight = 33, padding = 12;
@@ -997,7 +999,7 @@ function frameSvg(frame: Frame, subnetOverlays: boolean, captionMask: string, al
   const [fill, stroke] = boundary.tier === "public" ? ["#eff4e7", "#457000"] : styles[boundary.kind];
   const dashed = ["region", "az", "unplaced"].includes(boundary.kind) ? 'stroke-dasharray="6 4"' : "";
   const groupIcon = boundary.kind === "cloud" || frame.cloudHeader ? "cloud" : boundary.kind === "region" ? "aws-region" :
-    boundary.kind === "vpc" ? "vpc" : boundary.kind === "subnet" ? boundary.tier === "public" ? "public-subnet" : "private-subnet" : undefined;
+    boundary.kind === "vpc" ? "vpc" : boundary.kind === "subnet" && !frame.workload ? boundary.tier === "public" ? "public-subnet" : "private-subnet" : undefined;
   const icon = groupIcon ? artwork(groupIcon) : boundary.kind === "compute" ? officialIcon("ecs") : undefined;
   const symbol = icon ? `<image x="${frame.elkHeading?.left ?? x + 1}" y="${y + 1}" width="30" height="30" href="${icon}"/>` : "";
   if (frame.subnetSpan) {
@@ -1046,6 +1048,12 @@ function cardGeometry(card: Card) {
   const label = { x: center - width / 2, y: titleY - 15, width, height: 19 + (card.headings.length + card.status.length - 1) * 17 };
   const hitWidth = Math.max(card.icon ? size : 0, width);
   const hit = { x: center - hitWidth / 2, y: card.y, width: hitWidth, height: label.y + label.height - card.y };
+  // Reserve the live Hunter annotations before ELK chooses ports and routes.
+  if (card.workload) {
+    hit.width = Math.max(hit.width + 12, 204);
+    hit.x = center - hit.width / 2;
+    hit.height += 78;
+  }
   return { icon, label, titleY, center, hit };
 }
 
@@ -1091,11 +1099,24 @@ function collides(a: Box, b: Box) {
 }
 
 /** Use the same measured artwork, service identities and flow captions for both renderers. */
+// Observed groups are explicit. Do not infer new parents or hide unconnected
+// resources using the narrative layout heuristics for authored designs.
+function workloadSeed({ graph, topology }: Input): Layout {
+  const nodes = new Map(graph.nodes.map(n => [n.id, n]));
+  const frames = topology.boundaries.map(boundary => ({ boundary, workload: true, x: 0, y: 0, width: 0, height: 0 }));
+  const cards = topology.placements.map(p => {
+    const node = nodes.get(p.nodeId)!;
+    const icon = p.resourceIcon ? artwork(p.resourceIcon) : node.icon ? officialIcon(node.icon) : artwork("cloud");
+    return { ...cardLayout(node.id, node.label, icon, "service", 184).cards[0], workload: true };
+  });
+  return { width: 0, height: 0, cards, frames };
+}
+
 export async function renderElkAwsTopology(source: string, engine: ELK): Promise<RenderedDiagram> {
   const input: Input = JSON.parse(source.slice(prefix.length));
   const manifest = awsLayoutManifest(source)!;
   const order = input.rendererVersion === orderFlowRendererVersion && awsOrderFlow(input.graph, input.topology);
-  const seed = diagramLayout(
+  const seed = input.workload ? workloadSeed(input) : diagramLayout(
     input,
     false,
     false,
@@ -1121,6 +1142,7 @@ export async function renderElkAwsTopology(source: string, engine: ELK): Promise
       idForKey(manifest.frames["frame:synthetic:" + b.id] ?? manifest.frames["frame:" + b.id]) ??
       b.parentId ??
       undefined;
+    if (input.workload) parent = b.parentId ?? undefined;
     if (b.kind === "actors" && !containing(f)) parent = undefined;
     if (f.subnetSpan)
       parent = input.topology.placements.find((p) => p.nodeId === f.subnetSpan!.nodeIds[0])?.boundaryId;
@@ -1136,7 +1158,9 @@ export async function renderElkAwsTopology(source: string, engine: ELK): Promise
   const glyphs = seed.cards.map((card) => {
     const { hit, icon } = cardGeometry(card);
     const span = seed.frames.find((f) => f.subnetSpan?.nodeIds.includes(card.id));
-    const declared = idForKey(manifest.identity.nodes.find((n) => n.key === card.id)?.frame);
+    const declared = input.workload
+      ? input.topology.placements.find(p => p.nodeId === card.id)?.boundaryId
+      : idForKey(manifest.identity.nodes.find((n) => n.key === card.id)?.frame);
     return {
       id: card.id,
       width: hit.width,
@@ -1205,12 +1229,15 @@ export async function renderElkAwsTopology(source: string, engine: ELK): Promise
       }
       continue;
     }
-    const badge =
+    const badge = f.workload && f.boundary.kind === "subnet" ? 0 :
       ["cloud", "vpc", "region", "subnet", "compute"].includes(f.boundary.kind) || f.cloudHeader ? 37 : 0;
     const centred = f.boundary.kind === "az";
     let best = Infinity;
-    for (const size of [15.5, 13.5]) {
-      const lines = wrap(f.boundary.label, Math.max(20, f.width - badge - 6), size, Infinity);
+    for (const size of f.workload ? [15.5, 13.5, 12] : [15.5, 13.5]) {
+      // Leave room for a vertical connection through the middle of a header.
+      const available = f.workload && size === 12 && f.boundary.kind !== "region" ? f.width / 2 - 6 : f.width;
+      const lines = wrap(f.boundary.label, Math.max(20, available - badge - 6), size, Infinity);
+      if (f.workload && lines.length > 2) continue;
       const width = Math.max(0, ...lines.map((l) => widthOf(l, size))) + badge;
       const target = centred ? (f.width - width) / 2 : 2;
       for (let dx = 2; dx <= Math.max(2, f.width - width - 2); dx += 4) {

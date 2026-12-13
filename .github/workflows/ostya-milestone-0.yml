@@ -109,7 +109,7 @@ jobs:
             export POSTGRES_USER="$POSTGRES_ADMIN_USER"
             export POSTGRES_PASSWORD="$POSTGRES_ADMIN_PASSWORD"
             unset DJANGO_TOKEN_SIGNING_KEY DJANGO_TOKEN_VERIFYING_KEY
-            uv run --no-sync python -m pytest -q architecture_evidence/tests api/tests/test_architecture_snapshots.py --tb=short
+            uv run --no-sync python -m pytest -q architecture_evidence/tests api/tests/test_architecture_snapshots.py api/tests/test_workloads.py api/tests/test_discovery.py --tb=short
           OSTYA_TESTS
       - name: Verify provider onboarding and fixture scan
         run: scripts/ostya/smoke

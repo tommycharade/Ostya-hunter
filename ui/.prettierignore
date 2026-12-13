@@ -14,6 +14,7 @@ CHANGELOG.md
 eslint-suppressions.json
 next-env.d.ts
 public/mockServiceWorker.js
+public/architect-canvas/
 
 # Lockfiles
 package-lock.json

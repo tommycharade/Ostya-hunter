@@ -9,6 +9,7 @@ import {
   loadFindingTriageDetail,
   loadLatestFindingTriageNote,
 } from "@/actions/findings";
+import { WorkloadLink } from "@/components/architecture/workload-link";
 import { FloatingSelectionActions } from "@/components/findings/floating-selection-actions";
 import { FindingDetailDrawer } from "@/components/findings/table";
 import {
@@ -261,6 +262,9 @@ export const ResourceDetailContent = ({
             region={attributes.region}
             className="justify-start self-start"
           />
+          {providerData.provider === "aws" && resourceId && (
+            <WorkloadLink resource={resourceId} />
+          )}
           {discovery && (
             <NextLink
               className="text-button-primary self-start text-sm underline"

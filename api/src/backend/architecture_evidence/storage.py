@@ -1,5 +1,6 @@
 """Publish a version only if its source still resolves in the tenant."""
 
+import logging
 from datetime import UTC, datetime
 
 from api.db_utils import rls_transaction
@@ -15,6 +16,7 @@ from architecture_evidence.contract import (
     content_digest,
     validate_snapshot,
 )
+from architecture_evidence.workload_index import index_snapshot
 from django.db import DatabaseError, transaction
 from neo4j.exceptions import DriverError, Neo4jError
 
@@ -60,12 +62,20 @@ def publish_snapshot(tenant_id, scan_id, payload, *, include_assessments=False):
             raise EvidenceContractError(
                 "Architecture evidence exceeds the snapshot size limit"
             )
-        snapshot, _ = ArchitectureSnapshot.objects.get_or_create(
+        snapshot, created = ArchitectureSnapshot.objects.get_or_create(
             tenant_id=tenant_id,
             scan_id=scan_id,
             digest=content_digest(payload),
             defaults={"payload": payload},
         )
+        if created:
+            try:
+                with transaction.atomic():
+                    index_snapshot(snapshot, capture_tags=True)
+            except DatabaseError:
+                logging.getLogger(__name__).warning(
+                    "Workload index unavailable for snapshot %s", snapshot.pk
+                )
         return snapshot
 
 

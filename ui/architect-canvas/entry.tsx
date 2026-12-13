@@ -18,6 +18,7 @@ import {
 import "./upstream/src/index.css";
 import "./upstream/src/app.css";
 import "./embed.css";
+import { WorkloadCanvas } from "./workload-canvas";
 
 const root = createRoot(document.getElementById("root")!);
 const origin = window.location.origin;
@@ -98,11 +99,32 @@ window.addEventListener("message", (event: MessageEvent) => {
     event.source !== window.parent ||
     event.origin !== origin ||
     event.data?.protocol !== canvasProtocol ||
-    event.data?.type !== "design"
+    !["design", "workload"].includes(event.data?.type)
   )
     return;
 
   try {
+    if (event.data.type === "workload") {
+      const payload = event.data.payload;
+      if (
+        !Array.isArray(payload?.nodes) ||
+        !payload.nodes.length ||
+        !Array.isArray(payload.links)
+      )
+        throw new Error("Invalid workload");
+      window.clearInterval(readyPoll);
+      window.clearTimeout(startupTimeout);
+      root.render(
+        <TooltipProvider>
+          <WorkloadCanvas
+            payload={payload}
+            inspect={(key) => post({ type: "inspect", key })}
+          />
+        </TooltipProvider>,
+      );
+      post({ type: "workload-ready" });
+      return;
+    }
     const data: CanvasPayload = event.data.payload;
     const identity = JSON.stringify([
       data.projectId,

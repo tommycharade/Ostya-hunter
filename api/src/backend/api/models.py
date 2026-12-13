@@ -3554,3 +3554,8 @@ from api.discovery_models import (  # noqa: E402,F401
     DiscoverySource,
     DiscoveryUnit,
 )
+from api.workload_models import (  # noqa: E402,F401
+    WorkloadChange,
+    WorkloadIndex,
+    WorkloadLayout,
+)

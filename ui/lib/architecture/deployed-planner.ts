@@ -9,6 +9,9 @@ export const deployedPlannerVersion = "deployed-evidence-v2";
 export const deployedPageLimits = { resources: 20, relationships: 30 } as const;
 
 const resourceTypes: Readonly<Record<string, string>> = {
+  "s3/bucket": "S3 bucket",
+  "dynamodb/table": "DynamoDB table",
+  "logs/log-group": "CloudWatch log group",
   "ec2/vpc": "VPC",
   "ec2/subnet": "Subnet",
   "ec2/instance": "EC2 instance",
@@ -104,7 +107,7 @@ function requirePermutation(
 }
 
 export function buildDeployedPresentation(
-  snapshot: ArchitectureEvidenceV1,
+  snapshot: Pick<ArchitectureEvidenceV1, "resources" | "relationships">,
   resourceIds: readonly string[],
   relationshipIds: readonly string[],
 ) {
@@ -152,7 +155,10 @@ export function buildDeployedPresentation(
   const modelInput = {
     resources: Array.from(nodes, ([id, node]) => ({
       id,
-      type: resourceTypes[`${node.service}/${node.kind}`] ?? "Cloud resource",
+      type:
+        node.kind === "group"
+          ? "Service group"
+          : (resourceTypes[`${node.service}/${node.kind}`] ?? "Cloud resource"),
       placement: node.region === "global" ? "global" : "regional",
     })),
     connections: Array.from(connections, ([id, edge]) => ({

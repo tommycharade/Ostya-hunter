@@ -23,4 +23,38 @@ export interface CanvasPayload {
 
 export type CanvasAction =
   | { type: "ready" | "history" | "latest" | "invalid" }
+  | { type: "inspect"; key: string | null }
+  | { type: "workload-ready" }
   | { type: "discuss"; serviceId: string; intent: "explain" | "change" };
+
+// The frame receives only visible topology and display summaries. Inspecting a
+// node is handled by Hunter, where the authorised evidence stays.
+export interface WorkloadNetwork {
+  vpc?: string;
+  zone?: string;
+  subnets?: { name: string; zone?: string | null }[];
+}
+export interface CanvasResource {
+  key: string;
+  name: string;
+  service: string;
+  kind: string;
+  account: string;
+  region: string;
+  network?: WorkloadNetwork;
+  caption: string;
+  suggested: boolean;
+  group: boolean;
+  alert: boolean;
+  security: string;
+  data: string;
+  coverage: string;
+}
+export interface WorkloadCanvasPayload {
+  title: string;
+  direction?: "TB" | "LR";
+  nodes: CanvasResource[];
+  links: { source: string; target: string; label: string; kind: string }[];
+  selected: string | null;
+  dark: boolean;
+}

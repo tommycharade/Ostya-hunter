@@ -40,6 +40,7 @@ export interface ArchitectureEvidenceV1 {
     nativeId: string;
     evidence: string[];
     workloadGroups?: string[];
+    originReferences?: string[];
     tracingMode?: "active" | "pass-through";
     placement?: {
       vpc?: string;

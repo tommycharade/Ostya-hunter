@@ -90,6 +90,34 @@ The [source schema](../api/src/backend/architecture_evidence/evidence-v1.schema.
 
 Deleting a scan removes its snapshots, generation jobs and runtime samples. Editable designs retain their frozen baseline and the original scan identifiers. Provider disconnection or lost provider-group access hides the evidence and designs. Provider or tenant deletion removes the corresponding design records and revisions.
 
+## Investigating Deployed Workloads
+
+Open **Workloads** to see applications from completed Amazon Web Services (AWS) scans. Application tags and CloudFormation stack identities establish membership. A configured route can suggest an additional resource or a connected group. The same application can have separate environment diagrams. Matching names alone never join accounts. Use **Manage** to merge environments, move, split or share resources, and review suggestions. A shared finding contributes once to the total across visible workloads.
+
+Workload diagrams use the [Ostya Architect canvas](../ui/architect-canvas/README.md) with ELK Layered. The production image builds it automatically. For a local UI checkout, build and copy the canvas bundle as described in its README before starting Hunter. Account and region boundaries come from the visible resources. The diagram adds VPC, zone and subnet boundaries when the retained scan establishes placement. Use the arrow to switch orientation, adjust spacing or zoom, and select **Fit diagram** to see the entire deployment.
+
+The default **Overview** combines open, unmuted findings with data categories. Select a node or choose a resource from the list. **Security** and **Data** keep that selection. **View architecture** in a finding, inventory record or discovery report opens the surrounding environment. If several environments match, choose a destination. A user with partial account visibility gets a filtered, read-only diagram. Changing membership requires permission to manage scans and access to every affected account.
+
+**Latest results** resolves verified checks and retained discovery summaries independently of the architecture scan. A later pass for the same check and finding clears that failure. Data coverage belongs to the displayed scope. Samples, partial reads, stale results, unsupported services and unscanned stores leave coverage gaps. Opening a workload starts no content inspection. The [Data Discovery pilot](data-discovery/README.md) covers approved S3 and CloudWatch Logs sources and still requires live validation.
+
+Use **View history** for a read-only view as of a retained scan, editor decision, check or discovery result. The API replays saved membership changes against the available source records using current permissions. Removing a source also removes its evidence from these views. If a revision is unavailable, choose another retained revision.
+
+### Setup and Rollout
+
+1. Apply API migrations through `0112_deployed_workloads`. New scan publication captures the inventory and grouping evidence. To index existing snapshots, run the following in the API container for each tenant. Repeating the command skips indexed snapshots.
+
+   ```sh
+   python manage.py index_workloads --tenant <tenant-uuid>
+   ```
+
+   Older scans may show a provisional name or **Unassigned** environment. Backfill avoids applying current tags to past scans. Review the evidence before renaming or merging these groups.
+
+2. Check access with a full viewer, a restricted viewer and a scan manager. Compare the visible counts with the source findings. Confirm that a later verified result updates all affected workloads and that a historical link stays read-only. The scan viewer, saved designs and profiles remain separate.
+3. To enable automatic layout, configure the existing private Architect endpoint and model controls described above. Set `OSTYA_WORKLOAD_ARCHITECT_TENANTS` on the API and worker to a JSON object mapping tenant UUIDs to a positive job limit per rolling 24 hours, for example `{"00000000-0000-4000-8000-000000000001":10}`. The default empty map disables generation. Restart the API and worker after a change.
+4. Open an eligible environment as a scan manager. The diagram appears immediately. The worker sends aliases, resource types and connections to Architect. It checks permissions and the graph again before saving a layout. Opening another tab or updating findings reuses the same layout. Oversized diagrams use expandable groups. If the grouped overview exceeds 20 nodes or 30 links, or generation fails, the scan layout remains available.
+
+To stop automatic generation, remove the tenant from the map and restart both services. Existing validated layouts remain bound to the same graph. To roll back the UI and API, restore the prior application images together and retain the workload tables for recovery. Test live account connections, coverage and model access in an authorized pilot before enabling generation broadly.
+
 ## Release and roll back
 
 Use the local build and fixture smoke for routine development. Run the **Ostya foundation** workflow manually to build the images, run the Architecture API suite against PostgreSQL, and verify the branded fixture in the browser. To publish a verified commit, run the workflow from the default branch with its publish input selected. It tags the tested API, UI and MCP images using the fork commit and writes a release manifest containing the commit, upstream revision and registry digests. Publishing uses the repository owner's GitHub Container Registry packages.

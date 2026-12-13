@@ -27,7 +27,7 @@ export function DiagramCanvasStage({ artwork, scale, inspectionRight = 0, inspec
 }
 
 export function ArchitectureImage({
-  referenceNodes,onSelectReference,
+  referenceNodes,onSelectReference, serviceContent,
   sources,
   viewport,
   name,
@@ -41,6 +41,7 @@ export function ArchitectureImage({
   inspectInDialog = false,
   onSelectService,
 }: {
+  serviceContent?: (id: string) => ReactNode;
   referenceNodes?:{id:string;capabilityId:string;name:string}[];
   onSelectReference?:(id:string)=>void;
   sources: readonly string[];
@@ -65,12 +66,14 @@ export function ArchitectureImage({
   const original = mostReadableDiagram(results?.diagrams ?? [], viewport);
   const diagram = displayed?.source===original?.source ? displayed??original : original;
   const ready = results?.key === sourceKey;
+  // Workload findings and their account labels remain legible during inspection.
+  const keepContext = Boolean(serviceContent);
   const focused = useMemo(
     () =>
       ready && diagram && selectedService && !editing
-        ? focusDiagram(diagram.svg, selectedService,selectedConnection)
+        ? focusDiagram(diagram.svg, selectedService,selectedConnection,keepContext)
         : null,
-    [diagram, ready, selectedService,selectedConnection,editing],
+    [diagram, ready, selectedService,selectedConnection,editing,keepContext],
   );
   useLayoutEffect(() => {
     onLayout?.(scale);
@@ -165,7 +168,7 @@ export function ArchitectureImage({
                   aria-label={`Inspect ${service.name}, ${service.instance}`}
                   aria-haspopup={inspectInDialog ? "dialog" : undefined}
                   aria-pressed={inspectInDialog ? undefined : selectedService === region.id}
-                  aria-controls={inspectInDialog ? undefined : "service-details"}
+                  aria-controls={inspectInDialog || serviceContent ? undefined : "service-details"}
                   title={`${service.name} · ${service.instance} — select for details`}
                   style={{
                     left: region.x * scale,
@@ -174,7 +177,7 @@ export function ArchitectureImage({
                     height: region.height * scale,
                   }}
                   onClick={event => onSelectService(region.id, event.currentTarget)}
-                />
+                >{serviceContent?.(region.id)}</button>
               )
             );
           })}
@@ -182,7 +185,7 @@ export function ArchitectureImage({
       </div>
       <span className="sr-only" role="status">
         {focused &&
-          `${services.find((service) => service.id === selectedService)?.name} selected. ${selectedConnection ? "The selected interaction is highlighted" : "Direct connections are highlighted"}; the rest of the diagram is dimmed. Close service details or press Escape to clear the highlight.`}
+          `${services.find((service) => service.id === selectedService)?.name} selected. ${keepContext ? "Direct connections are highlighted. Press Escape to clear the highlight." : `${selectedConnection ? "The selected interaction is highlighted" : "Direct connections are highlighted"}; the rest of the diagram is dimmed. Close service details or press Escape to clear the highlight.`}`}
       </span>
       {!ready && (
         <span className="render-indicator" role="status">

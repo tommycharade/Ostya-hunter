@@ -84,6 +84,7 @@ celery_app.conf.task_annotations = {
 celery_app.conf.imports = (
     *celery_app.conf.imports,
     "architecture_evidence.generation",
+    "architecture_evidence.workload_layout",
     "architecture_evidence.design_runs",
     "architecture_evidence.observations",
     "architecture_evidence.threat_jobs",
