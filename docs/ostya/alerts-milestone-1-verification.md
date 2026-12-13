@@ -66,3 +66,14 @@ The UI results combine the full runs with focused retests. No failure remained u
 EC2 ran the final API and watcher from the same image. The API's application files and the entire UI matched the build inputs. Two test-only backend changes followed the image build. They added the permanent review suite and corrected the all-permissions fixture. The final UI build passed production compilation and TypeScript. Ruff, ESLint, Prettier and Git whitespace checks passed for the changed files.
 
 The signed-out API returned 401. The preview redirected Alerts, Inbox, Data Discovery and Agents to sign-in. The final phone-width check showed the unassigned backup, blocked Update ownership, then accepted an authorised replacement and recorded the transfer. The archived notice remained restricted to Atlas. The fixture cleanup removed eight synthetic rules, nine scans, 27 findings, ten resources, the temporary role and its verified test user. Both synthetic organisations returned to zero rules, scans and notices, with their two pre-existing resources each. The old fixture link then returned the unavailable-evidence message.
+
+## Screenshots from the authenticated preview
+
+All four captures use synthetic data. The temporary fixtures have been removed.
+
+| Viewport | Review step |
+| --- | --- |
+| Phone, 375 × 812 | [Review an omitted scan filter before saving](screenshots/alerts-m1/review-phone.jpeg) |
+| Phone, 375 × 812 | [Choose a replacement for an unavailable backup](screenshots/alerts-m1/transfer-phone.jpeg) |
+| Tablet, 768 × 1024 | [Recover a missed evaluation in UTC](screenshots/alerts-m1/restore-tablet.jpeg) |
+| Desktop, 1440 × 900 | [Follow the two original matches after archive](screenshots/alerts-m1/archived-evidence.jpeg) |
