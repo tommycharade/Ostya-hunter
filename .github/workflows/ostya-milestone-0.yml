@@ -105,9 +105,11 @@ jobs:
       - name: Verify architecture API against PostgreSQL
         shell: bash
         run: |
-          scripts/ostya/stack exec -T -e DJANGO_SETTINGS_MODULE=config.django.testing api sh -eu <<'OSTYA_TESTS'
-            export POSTGRES_USER="$POSTGRES_ADMIN_USER"
-            export POSTGRES_PASSWORD="$POSTGRES_ADMIN_PASSWORD"
+          # Only the one-shot schema service can create the temporary pytest database.
+          scripts/ostya/stack run --rm --no-deps -T --entrypoint sh \
+            -e DJANGO_SETTINGS_MODULE=config.django.testing migrate -eu <<'OSTYA_TESTS'
+            export POSTGRES_USER="${POSTGRES_ADMIN_USER:?Missing migration user}"
+            export POSTGRES_PASSWORD="${POSTGRES_ADMIN_PASSWORD:?Missing migration password}"
             unset DJANGO_TOKEN_SIGNING_KEY DJANGO_TOKEN_VERIFYING_KEY
             uv run --no-sync python -m pytest -q architecture_evidence/tests api/tests/test_architecture_snapshots.py api/tests/test_workloads.py api/tests/test_discovery.py --tb=short
           OSTYA_TESTS

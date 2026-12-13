@@ -14,12 +14,16 @@ from django.contrib.auth import get_user_model
 if get_user_model().objects.using("admin").exists():
     raise SystemExit("Fixture smoke needs a fresh database")
 '
-scripts/ostya/stack exec -T api sh -e <<'SH'
-    uv run --no-sync python manage.py migrate --check --database admin
-    for fixture in api/fixtures/dev/*.json; do
-        uv run --no-sync python manage.py loaddata "$fixture" --database admin
-    done
-SH
+scripts/ostya/stack run --rm --no-deps -T --entrypoint uv -e OSTYA_DB_PHASE=migrate \
+    migrate run --no-sync python manage.py migrate --check --database admin
+
+# Load identity records only. The smoke creates its own provider and scan
+# through the API and worker using their normal runtime permissions.
+scripts/ostya/stack exec -T api uv run --no-sync python manage.py loaddata \
+    api/fixtures/dev/0_dev_users.json api/fixtures/dev/1_dev_tenants.json \
+    api/fixtures/dev/6_dev_rbac.json --database admin \
+    --exclude api.providergroup --exclude api.providergroupmembership \
+    --exclude api.roleprovidergrouprelationship
 # Check the images and the Python import site independently of the API payload.
 api_id=$(scripts/ostya/stack images -q api)
 for service in worker worker-beat; do
@@ -57,6 +61,7 @@ tokens = api_data("tokens", {"type": "tokens", "attributes": {
     "email": "e2e@prowler.com", "password": "Thisisapassword123@",
 }})
 headers["Authorization"] = f"Bearer {tokens['attributes']['access']}"
+(tenant,) = api_data("tenants")
 provider_id = api_data("providers", {"type": "providers", "attributes": {
     "provider": "aws", "uid": "000000000000", "alias": "Ostya fixture AWS account",
 }})["id"]
@@ -67,7 +72,7 @@ secret_id = api_data("providers/secrets", {
         "secret_type": "role",
         "secret": {
             "role_arn": "arn:aws:iam::000000000000:role/OstyaFixture",
-            "external_id": "ostya-foundation-fixture",
+            "external_id": tenant["id"],
         },
     },
     "relationships": {"provider": {"data": {"type": "providers", "id": provider_id}}},
