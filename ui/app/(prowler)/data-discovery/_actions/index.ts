@@ -9,12 +9,21 @@ import { apiBaseUrl, getAuthHeaders } from "@/lib";
 
 const base = apiBaseUrl + "/data-discovery";
 export async function sources(asset?: string) {
+  return fetchSources("", asset);
+}
+
+export async function exportSources() {
+  return fetchSources("/export");
+}
+
+async function fetchSources(path: "" | "/export", asset?: string) {
   if (asset && !z.uuid().safeParse(asset).success) return null;
   const rows: Source[] = [];
   try {
     for (let page = 1; page <= 100; page++) {
       const response = await fetch(
         base +
+          path +
           "?page[number]=" +
           page +
           "&page[size]=20" +

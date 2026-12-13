@@ -4,7 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 
-import { change, register } from "@/app/(prowler)/data-discovery/_actions";
+import {
+  change,
+  exportSources,
+  register,
+} from "@/app/(prowler)/data-discovery/_actions";
 import {
   active,
   assessment,
@@ -55,6 +59,8 @@ interface Props {
   manage: boolean;
   connect: boolean;
   review: boolean;
+  inspectEvidence?: boolean;
+  download?: boolean;
 }
 const tabs = [
   "Overview",
@@ -199,7 +205,15 @@ function RunDetail({ source, run }: { source: Source; run: Run }) {
     </div>
   );
 }
-export function Discovery({ rows, asset, manage, connect, review }: Props) {
+export function Discovery({
+  rows,
+  asset,
+  manage,
+  connect,
+  review,
+  inspectEvidence,
+  download,
+}: Props) {
   const router = useRouter();
   const [tab, go] = useState(asset ? "Sources" : "Overview");
   const [account, setAccount] = useState("all");
@@ -293,10 +307,15 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
   const finding = inspect?.finding;
   const running =
     inspect && active(inspect.source.attributes.overview.runs[0]?.state);
+  function eligible({ attributes }: Source) {
+    if (!attributes.enabled) return false;
+    if (!attributes.validated) return connect;
+    return manage && (!attributes.overview.scheduled || connect);
+  }
   const selected = visible.filter(
-    (s) => s.attributes.enabled && (scan === "all" || scan === s.id),
+    (source) => eligible(source) && (scan === "all" || scan === source.id),
   );
-  const newScan = manage && visible.some((s) => s.attributes.enabled);
+  const newScan = manage && visible.some(eligible);
   const banner = problem && (
     <Alert variant="error">
       <AlertDescription>{problem}</AlertDescription>
@@ -319,8 +338,22 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
         <div className="flex gap-2">
           <Button
             variant="outline"
-            disabled={!visible.length}
-            onClick={() => exportReport(visible)}
+            disabled={!download || !visible.length || busy}
+            onClick={() =>
+              start(async () => {
+                error("");
+                const fresh = await exportSources();
+                const ids = new Set(visible.map((source) => source.id));
+                const selected = fresh?.filter((source) => ids.has(source.id));
+                if (!selected || selected.length !== ids.size) {
+                  error(
+                    "Export unavailable. Refresh and check your permissions.",
+                  );
+                  return;
+                }
+                exportReport(selected);
+              })
+            }
           >
             <Upload data-icon="inline-start" />
             Export
@@ -376,7 +409,9 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
         <span className="text-text-neutral-tertiary w-4/5 flex-auto text-xs sm:ml-auto sm:w-auto sm:flex-none">
           {history[0]
             ? "Latest request · " + date(history[0].run.at)
-            : "No scans yet"}
+            : rows
+              ? "No scans yet"
+              : "Scan history unavailable"}
         </span>
         <Button
           variant="ghost"
@@ -409,17 +444,21 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
                   <Database className="size-4" />
                   {all.length
                     ? "No sources match this view"
-                    : "Connect an approved source"}
+                    : connect
+                      ? "Connect an approved source"
+                      : "No sources available"}
                 </h2>
               </CardHeader>
               <CardContent className="text-text-neutral-secondary text-sm">
                 {all.length
                   ? "Clear filters or select another account."
-                  : "Register an inventory bucket or log group with a dedicated content role and processing region. Approved sources appear here for access validation. Inventory credentials alone cannot read content."}
+                  : !connect
+                    ? "Ask an organisation administrator to connect a source or check your provider access."
+                    : "Register an inventory bucket or log group with a dedicated content role and processing region. Approved sources appear here for access validation. Inventory credentials alone cannot read content."}
               </CardContent>
             </Card>
           )}
-          {connect && manage && (!all.length || tab === "Sources") && (
+          {connect && (!all.length || tab === "Sources") && (
             <details className="border-border-neutral-secondary rounded-lg border p-4">
               <summary className="cursor-pointer text-sm font-semibold">
                 Register a source
@@ -580,18 +619,25 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
                           )}
                         </div>
                         <div className="flex flex-wrap gap-2">
-                          {manage && enabled && (
+                          {manage && o.scheduled && !connect && (
+                            <p className="text-text-neutral-secondary text-sm">
+                              Replacing a schedule requires source configuration
+                              access.
+                            </p>
+                          )}
+                          {(validated ? manage : connect) && enabled && (
                             <Button
                               size="sm"
                               disabled={
-                                active(run?.state) || (!validated && !connect)
+                                active(run?.state) ||
+                                (!!o.scheduled && !connect)
                               }
                               onClick={() => launch(id)}
                             >
                               {validated ? "New scan" : "Validate access"}
                             </Button>
                           )}
-                          {manage && connect && validated && (
+                          {connect && validated && (
                             <Button
                               variant="outline"
                               size="sm"
@@ -605,7 +651,7 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
                               Revalidate
                             </Button>
                           )}
-                          {manage && connect && o.scheduled && (
+                          {connect && o.scheduled && (
                             <Button
                               size="sm"
                               variant="outline"
@@ -769,7 +815,7 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
           {inspect && (
             <>
               <RunDetail source={inspect.source} run={inspect.run} />
-              {manage && inspect.run.intent !== "validate" && (
+              {inspectEvidence && inspect.run.intent !== "validate" && (
                 <Locations source={inspect.source} run={inspect.run} />
               )}
             </>

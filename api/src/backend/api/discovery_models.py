@@ -33,6 +33,7 @@ class DiscoverySource(Record):
     validated = models.BooleanField(default=False)
     enabled = models.BooleanField(default=True)
     schedule = models.UUIDField(null=True)
+    grant_pending = models.BooleanField(default=False)
 
     class Meta:
         constraints = [
@@ -106,6 +107,7 @@ class DiscoveryAttempt(Record):
         DiscoveryRun, related_name="attempts", on_delete=models.CASCADE
     )
     execution = models.TextField()
+    runtime = models.JSONField(default=dict)
     task = models.TextField(blank=True)
     deadline = models.DateTimeField()
     state = models.CharField(max_length=24, default="CLAIMED")

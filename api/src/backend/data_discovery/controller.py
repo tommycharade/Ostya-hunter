@@ -7,8 +7,9 @@ from uuid import uuid4
 from api.db_utils import rls_transaction
 from api.discovery_models import ACTIVE
 from api.models import DiscoveryAttempt, DiscoveryRun, DiscoverySource
-from architecture_evidence.authorization import may_manage_scan
+from architecture_evidence.agent_access import policy_for
 from botocore.exceptions import ClientError
+from data_discovery.access import may_manage_scan
 from data_discovery.bindings import approved_scope
 from data_discovery.service import audit, finish
 from django.utils import timezone
@@ -56,9 +57,47 @@ def attest_task(b, run, attempt, ecs):
             ).update(task=arns[0], updated_at=timezone.now())
 
 
+def authorised(source, run, b):
+    if not source.enabled or b.get("drain"):
+        return False
+    try:
+        if approved_scope(b, source.resource) != source.scope:
+            return False
+    except (KeyError, ValueError):
+        return False
+    return may_manage_scan(b["tenant"], run.actor, source.resource.provider, run.intent)
+
+
+def start_if_current(b, run, attempt, sfn):
+    # Freeze, cancellation and launch share the same lock order. The durable
+    # attempt was committed separately, so a lost response is safe to replay.
+    with rls_transaction(b["tenant"]):
+        policy_for(b["tenant"], lock=True)
+        source = DiscoverySource.objects.select_for_update().get(pk=run.source_id)
+        current = source.runs.select_for_update().get(pk=run.pk)
+        if (
+            current.state != "PLANNING"
+            or not authorised(source, current, b)
+            or not current.attempts.filter(
+                pk=attempt.pk, state="CLAIMED", deadline__gt=timezone.now()
+            ).exists()
+        ):
+            return
+        try:
+            sfn.start_execution(
+                stateMachineArn=b["machine"],
+                name=str(attempt.id),
+                input=json.dumps({"run": str(run.id), "attempt": str(attempt.id)}),
+            )
+        except ClientError as err:
+            if err.response["Error"]["Code"] != "ExecutionAlreadyExists":
+                raise
+
+
 def reconcile(binding, b, sfn, ecs):
     # The durable attempt is committed before StartExecution. Replays use identical name and input.
     with rls_transaction(b["tenant"]):
+        policy_for(b["tenant"], lock=True)
         source = (
             DiscoverySource.objects.select_for_update()
             .filter(tenant_id=b["tenant"], binding=binding)
@@ -70,15 +109,7 @@ def reconcile(binding, b, sfn, ecs):
         if not run:
             return
         attempt = run.attempts.order_by("-inserted_at").first()
-        try:
-            changed = source.scope != approved_scope(b, source.resource)
-        except ValueError:
-            changed = True
-        if (
-            not source.enabled
-            or not may_manage_scan(b["tenant"], run.actor, source.resource.provider)
-            or changed
-        ):
+        if not authorised(source, run, b):
             run.state = "CANCEL_REQUESTED"
             run.save()
         if run.state == "CANCEL_REQUESTED" and (
@@ -102,6 +133,11 @@ def reconcile(binding, b, sfn, ecs):
                 tenant_id=b["tenant"],
                 run=run,
                 execution=execution,
+                runtime={
+                    key: b[key]
+                    for key in ("cluster", "definition", "region", "digest")
+                    if key in b
+                },
                 deadline=timezone.now()
                 + timedelta(
                     seconds=(run.policy.settings["seconds"] if run.policy_id else 120)
@@ -112,6 +148,9 @@ def reconcile(binding, b, sfn, ecs):
             run.save()
     if not attempt:
         return
+    if attempt.runtime:
+        # Always inspect the originally launched runtime even after rotation.
+        b = {**b, **attempt.runtime}
     stopping = run.state == "CANCEL_REQUESTED" or timezone.now() >= attempt.deadline
     try:
         state = sfn.describe_execution(executionArn=attempt.execution)["status"]
@@ -119,15 +158,7 @@ def reconcile(binding, b, sfn, ecs):
         if exc.response["Error"]["Code"] != "ExecutionDoesNotExist":
             raise
         if not stopping:
-            try:
-                sfn.start_execution(
-                    stateMachineArn=b["machine"],
-                    name=str(attempt.id),
-                    input=json.dumps({"run": str(run.id), "attempt": str(attempt.id)}),
-                )
-            except ClientError as err:
-                if err.response["Error"]["Code"] != "ExecutionAlreadyExists":
-                    raise
+            start_if_current(b, run, attempt, sfn)
             return
         state = "MISSING"
     if state == "RUNNING" and not stopping:
@@ -136,20 +167,26 @@ def reconcile(binding, b, sfn, ecs):
         return
     if state == "RUNNING":
         sfn.stop_execution(executionArn=attempt.execution)
-    tasks = ecs.list_tasks(cluster=b["cluster"], startedBy=str(attempt.id))["taskArns"]
+    page = ecs.list_tasks(cluster=b["cluster"], startedBy=str(attempt.id))
+    tasks = list(page["taskArns"])
+    # A single task is expected. Incomplete discovery is never proof of stop.
+    if page.get("nextToken") or len(tasks) > 1:
+        return
     if attempt.task and attempt.task not in tasks:
         tasks.append(attempt.task)
     if tasks:
         info = ecs.describe_tasks(cluster=b["cluster"], tasks=tasks)
         if info.get("failures") or len(info["tasks"]) != len(tasks):
             return
+        if len(tasks) != 1 or any(
+            task["taskArn"] not in tasks
+            or task["startedBy"] != str(attempt.pk)
+            or task["taskDefinitionArn"] != b["definition"]
+            for task in info["tasks"]
+        ):
+            return
         live = [task for task in info["tasks"] if task["lastStatus"] != "STOPPED"]
         for task in live:
-            if (
-                task["startedBy"] != str(attempt.id)
-                or task["taskDefinitionArn"] != b["definition"]
-            ):
-                raise ValueError("Unexpected task identity")
             ecs.stop_task(cluster=b["cluster"], task=task["taskArn"])
         if live:
             return
@@ -172,11 +209,16 @@ def reconcile(binding, b, sfn, ecs):
         )
     else:
         success = False
+    if run.state == "CANCEL_REQUESTED" and (
+        not tasks or state not in {"SUCCEEDED", "FAILED", "TIMED_OUT", "ABORTED"}
+    ):
+        return
     if state == "RUNNING" or (
         not tasks and timezone.now() < attempt.updated_at + timedelta(seconds=60)
     ):
         return
     with rls_transaction(b["tenant"]):
+        policy_for(b["tenant"], lock=True)
         source = DiscoverySource.objects.select_for_update().get(pk=source.id)
         run = DiscoveryRun.objects.select_for_update().get(source=source, id=run.id)
         attempt.refresh_from_db()
@@ -186,6 +228,16 @@ def reconcile(binding, b, sfn, ecs):
             "FINALISING",
         ):
             return
+        publish = authorised(source, run, b)
+        if not publish or run.state == "CANCEL_REQUESTED":
+            if not tasks or state not in {
+                "SUCCEEDED",
+                "FAILED",
+                "TIMED_OUT",
+                "ABORTED",
+            }:
+                return
+            run.state = "CANCEL_REQUESTED"
         # Only retry failed launches. Never silently re-read committed units or reset their budget.
         if (
             not success
@@ -198,4 +250,4 @@ def reconcile(binding, b, sfn, ecs):
             run.state = "REQUESTED"
             run.save()
             return
-        finish(run, attempt, success)
+        finish(run, attempt, success, publish=publish)

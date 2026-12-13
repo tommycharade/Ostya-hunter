@@ -320,3 +320,23 @@ def test_mismatched_profile_fails_before_credentials_or_data(monkeypatch):
     with pytest.raises(RuntimeError, match="profile"):
         worker.main()
     sts.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "fmt,content",
+    [
+        ("text", b""),
+        ("text", b"  \r\n"),
+        ("csv", b"header\n"),
+        ("json", b"{}"),
+        ("json", b'[null,""]'),
+    ],
+)
+def test_empty_content_is_not_assessable(fmt, content):
+    detector = Mock()
+    detector.find.return_value = ()
+    assert inspect(content, fmt, detector) == {
+        "outcome": "FULL",
+        "fields": 0,
+        "hits": [],
+    }

@@ -3597,6 +3597,7 @@ class AgentPolicy(RowLevelSecurityProtectedModel):
     inserted_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     rules = models.JSONField(default=dict)
+    discovery = models.JSONField(default=dict)
     lifecycle = models.CharField(max_length=16, default="active")
     frozen_at = models.DateTimeField(null=True)
 

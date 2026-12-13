@@ -108,6 +108,23 @@ def main():
                 {**policy, "agent_key": agent},
                 200,
             )
+        assert client.get(reverse("discovery-list")).status_code == 403
+        post(
+            client,
+            "discovery-access",
+            "discovery-sources",
+            {
+                "enabled": True,
+                "read": [role],
+                "scan": [],
+                "configure": [],
+                "review": [],
+                "evidence": [],
+                "export": [],
+            },
+            200,
+        )
+        assert client.get(reverse("discovery-export")).status_code == 403
         return client, tenant, link
 
     a, b = onboard(1), onboard(2)

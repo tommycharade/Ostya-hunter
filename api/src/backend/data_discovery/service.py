@@ -9,16 +9,20 @@ from api.models import (
     DiscoveryFinding,
     DiscoveryPolicy,
     DiscoveryRun,
+    DiscoverySource,
     DiscoveryUnit,
     ResourceFindingMapping,
 )
+from architecture_evidence.agent_access import policy_for
+from data_discovery.access import may_manage_scan
+from data_discovery.contract import require, validate_manifest, validate_unit
 from data_discovery.operations import admit
 from django.db import transaction
 from django.utils import timezone
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 
 PROFILE = "uk-english-pilot-v2"
-PARSER = "utf8-ordinal-v1"
+PARSER = "utf8-ordinal-v2"
 PUBLIC_CHECK = "s3_bucket_public_access"
 
 
@@ -122,9 +126,34 @@ def context(source):
     return record
 
 
+def lock_for_admission(source, actor, intent):
+    # Service-level callers must not enqueue against a cached, pre-freeze source.
+    policy_for(source.tenant_id, lock=True)
+    current = DiscoverySource.objects.select_for_update().get(
+        pk=source.pk, tenant_id=source.tenant_id
+    )
+    if (
+        not current.enabled
+        or current.scope != source.scope
+        or current.resource_id != source.resource_id
+        or not may_manage_scan(
+            current.tenant_id, actor, current.resource.provider, intent
+        )
+    ):
+        raise PermissionDenied("Discovery access or the approved scope has changed.")
+    return current
+
+
+@transaction.atomic
 def create_policy(source, actor, settings):
-    if not source.validated:
+    current = lock_for_admission(source, actor, "scan")
+    if (current.schedule or settings.get("frequency")) and not may_manage_scan(
+        current.tenant_id, actor, current.resource.provider, "validate"
+    ):
+        raise PermissionDenied("Source configuration access is required.")
+    if not current.validated:
         raise ValidationError("Validate this source first.")
+
     revision = source.policies.count() + 1
     policy = DiscoveryPolicy.objects.create(
         source=source,
@@ -171,6 +200,7 @@ def create_run(source, actor, key, policy=None, *, intent="scan", issue=None, at
         )
     ):
         raise ValidationError("Invalid scan scope.")
+    source = lock_for_admission(source, actor, intent)
     prior = source.runs.filter(tenant_id=source.tenant_id, key=key).first()
     target = issue.pk if issue else None
     if prior:
@@ -261,21 +291,28 @@ def review(issue, actor, action, reason, owner="", days=None):
     )
 
 
-def summarize(attempt):
+def summarize(run, attempt):
+    require(attempt.run_id == run.pk and attempt.tenant_id == run.tenant_id)
+    assessable = 0
     outcomes = Counter()
     matches = Counter()
     total = fields = 0
-    for unit in (
-        DiscoveryUnit.objects.filter(attempt=attempt)
-        .values_list("result", flat=True)
+    for locator, unit in (
+        DiscoveryUnit.objects.filter(attempt=attempt, tenant_id=run.tenant_id)
+        .values_list("locator", "result")
         .iterator()
     ):
+        require(run.policy_id and locator == unit["locator"])
+        validate_unit(unit, run.source.scope, run)
+        if unit["outcome"] == "FULL" and unit["fields"] and unit["bytes"]:
+            assessable += 1
         outcomes[unit["outcome"]] += 1
         total += unit["bytes"]
         fields += unit["fields"]
         matches.update(hit["entity"] for hit in unit["hits"])
     return {
         "selected": sum(outcomes.values()),
+        "assessable": assessable,
         "outcomes": dict(outcomes),
         "matches": dict(matches),
         "bytes": total,
@@ -316,7 +353,7 @@ def assess(run):
         verified = (
             run.state == "COMPLETED"
             and run.coverage == "FULL"
-            and bool(run.summary["selected"])
+            and run.summary["assessable"] > 0
         )
         absent = verified and issue.entity not in run.summary["matches"]
         result = (
@@ -333,12 +370,35 @@ def assess(run):
         audit(run.source, run.actor, result, run, issue)
 
 
-def finish(run, attempt, success):
+def finish(run, attempt, success, *, publish=True):
     # Called under the same lock as result commits, only once compute is terminal.
     if run.state not in ACTIVE:
         return
-    report = summarize(attempt)
     manifest = attempt.manifest or {}
+    try:
+        report = summarize(run, attempt)
+        require(report["selected"] == run.summary.get("selected", 0))
+        require(report["bytes"] == run.summary.get("bytes", 0))
+        if run.policy_id:
+            require(current_profile(run.policy))
+            require(run.policy.source_id == run.source_id)
+            require(run.policy.tenant_id == run.tenant_id)
+            require(report["selected"] <= run.policy.settings["units"])
+            require(report["bytes"] <= run.policy.settings["bytes"])
+        if manifest:
+            validate_manifest(manifest, run)
+    except (KeyError, ValueError, TypeError, AttributeError):
+        # Preserve the underlying records for investigation. Never publish
+        # counts or findings derived from an invalid evidence set.
+        manifest = {"reason": "INVALID_EVIDENCE"}
+        report = {
+            "selected": 0,
+            "assessable": 0,
+            "outcomes": {},
+            "matches": {},
+            "bytes": 0,
+            "fields": 0,
+        }
     valid = success and manifest.get("count") == report["selected"]
     reason = manifest.get("reason", "NO_MANIFEST")
     complete = valid and reason == "END"
@@ -364,19 +424,26 @@ def finish(run, attempt, success):
     )
     run.summary = report
     outcomes = set(report["outcomes"])
-    if run.intent == "validate":
+    if not publish:
+        # Keep resource accounting and the audit trail without releasing a
+        # verdict or per-entity counts from a revoked attempt.
+        run.summary = {key: report[key] for key in ("selected", "bytes", "usage")}
+        run.summary.update(reason="ACCESS_REVOKED", enumerated=False)
+        run.coverage = "NONE"
+    elif run.intent == "validate":
         run.source.validated = run.state == "COMPLETED" and reason == "ACCESS_OK"
         run.source.actor = run.actor
         run.source.save()
         report["checks"] = manifest.get("checks", {})
         run.coverage = "NONE"
-    elif (
-        not outcomes
+    elif not report["matches"] and (
+        not report["fields"]
         or not outcomes.intersection({"FULL", "MATCH_LIMIT", "FIELD_LIMIT"})
-        and not report["matches"]
     ):
         run.coverage = "NONE"
     elif run.state != "COMPLETED" or not complete or outcomes - {"FULL", "SAMPLED_OUT"}:
+        run.coverage = "PARTIAL"
+    elif report["assessable"] < report["outcomes"].get("FULL", 0):
         run.coverage = "PARTIAL"
     elif run.policy.settings["mode"] == "sample":
         run.coverage = "SAMPLED"
@@ -385,6 +452,6 @@ def finish(run, attempt, success):
     attempt.state = "COMMITTED" if run.state == "COMPLETED" else run.state
     attempt.save()
     run.save()
-    if run.policy_id:
+    if publish and run.policy_id:
         assess(run)
     audit(run.source, run.actor, run.state, run, coverage=run.coverage)

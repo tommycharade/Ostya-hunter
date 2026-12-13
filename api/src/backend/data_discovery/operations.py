@@ -129,6 +129,10 @@ def status(source):
             "KMS_DENIED",
         ):
             alerts.add(run.summary["reason"])
+    if states["CANCEL_REQUESTED"]:
+        alerts.add("STOP_PENDING")
+    if not source.enabled and source.grant_pending:
+        alerts.add("REVOCATION_PENDING")
     if outcomes["DENIED"] or outcomes["KMS_DENIED"]:
         alerts.add("ACCESS_DENIED")
     if DiscoveryAttempt.objects.filter(
@@ -184,6 +188,7 @@ def retention(source, *, apply=False):
             finished__lt=cutoff,
             state__in=("COMPLETED", "CANCELLED", "FAILED"),
         )
+        .exclude(attempts__state__in=("CLAIMED", "RUNNING", "FINALISING"))
         .exclude(pk__in=protected.values("last_run_id"))
         .exclude(pk__in=events.values("run_id"))
     )

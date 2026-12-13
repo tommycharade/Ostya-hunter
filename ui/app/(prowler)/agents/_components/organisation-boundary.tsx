@@ -27,9 +27,11 @@ function subscribe(refresh: () => void) {
 // Drop the entire old conversation, including pending requests, before displaying another workspace.
 export function OrganisationBoundary({
   scope,
+  discovery = false,
   children,
 }: {
   scope: string | null;
+  discovery?: boolean;
   children: ReactNode;
 }) {
   const { data, status } = useSession();
@@ -51,8 +53,11 @@ export function OrganisationBoundary({
     return (
       <p role="status">
         Your session has changed.{" "}
-        <a className="underline" href="/agents">
-          Reload Agents
+        <a
+          className="underline"
+          href={discovery ? "/data-discovery" : "/agents"}
+        >
+          {discovery ? "Reload Data Discovery" : "Reload Agents"}
         </a>
       </p>
     );

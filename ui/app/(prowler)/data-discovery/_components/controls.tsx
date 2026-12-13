@@ -191,11 +191,15 @@ export function ScanForm({
                 label="Schedule"
                 value={frequency}
                 onChange={setFrequency}
-                options={[
-                  ["0", "Once"],
-                  ["1", "Hourly"],
-                  ["24", "Daily at midnight"],
-                ]}
+                options={
+                  connect
+                    ? [
+                        ["0", "Once"],
+                        ["1", "Hourly"],
+                        ["24", "Daily at midnight"],
+                      ]
+                    : [["0", "Once"]]
+                }
               />
             </Field>
             {[

@@ -1,10 +1,12 @@
 from api.base_views import BaseRLSViewSet
+from api.db_router import MainRouter
 from api.discovery_models import ACTIVE
-from api.models import DiscoveryFinding, DiscoverySource, DiscoveryUnit
+from api.models import DiscoveryFinding, DiscoverySource, DiscoveryUnit, Role
 from api.rbac.permissions import Permissions
 from api.v1.mixins import ProviderVisibilityMixin
 from api.v1.serializers import BaseSerializerV1, RLSSerializer
-from data_discovery import bindings
+from architecture_evidence.agent_access import actor_role, policy_for
+from data_discovery import access, bindings
 from data_discovery.report import report
 from data_discovery.service import (
     audit,
@@ -16,11 +18,12 @@ from data_discovery.service import (
 )
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import FilterSet
 from drf_spectacular.utils import extend_schema, extend_schema_field
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework_json_api import serializers
 
@@ -36,7 +39,21 @@ class SourceSerializer(RLSSerializer):
 
     @extend_schema_field(dict)
     def get_overview(self, obj):
-        return report(obj)
+        overview = report(obj)
+        rights = getattr(self.context.get("view"), "rights", ())
+        if "evidence" not in rights and "review" not in rights:
+            for issue in overview["issues"]:
+                issue["history"] = []
+        for policy in overview["policies"]:
+            policy.pop("scope", None)
+        return overview
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["scope"] = {
+            key: value for key, value in data["scope"].items() if key != "authority"
+        }
+        return data
 
     class Meta:
         model = DiscoverySource
@@ -52,6 +69,16 @@ class Command(BaseSerializerV1):
         if set(self.initial_data) - set(self.fields) - {"id", "type"}:
             raise ValidationError("Unexpected parameters.")
         return data
+
+
+class Grants(Command):
+    enabled = serializers.BooleanField()
+    read = serializers.ListField(child=serializers.UUIDField())
+    configure = serializers.ListField(child=serializers.UUIDField())
+    scan = serializers.ListField(child=serializers.UUIDField())
+    evidence = serializers.ListField(child=serializers.UUIDField())
+    review = serializers.ListField(child=serializers.UUIDField())
+    export = serializers.ListField(child=serializers.UUIDField())
 
 
 class Connect(Command):
@@ -103,8 +130,83 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             ]
         elif self.action == "review":
             self.required_permissions = [Permissions.MANAGE_ACCOUNT]
-        elif self.action in ("list", "retrieve"):
+        elif self.action in ("list", "retrieve", "access", "export"):
             self.required_permissions = []
+
+    def _get_request_db_alias(self, request):
+        # Never authorise a grant or export from a lagging replica.
+        return MainRouter.default_db
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if self.action == "access":
+            return
+        action_name = {
+            "list": "read",
+            "retrieve": "read",
+            "create": "configure",
+            "validate": "configure",
+            "pause": "configure",
+            "units": "evidence",
+            "run": "scan",
+            "cancel": "scan",
+            "verify": "scan",
+            "posture": "scan",
+            "review": "review",
+            "export": "export",
+        }.get(self.action)
+        self.user_role = access.require_access(
+            request.tenant_id,
+            request.user.pk,
+            action_name,
+            lock=request.method == "POST",
+        )
+
+        self.rights = access.capabilities(policy_for(request.tenant_id), self.user_role)
+
+    @extend_schema(request=Grants, responses={200: dict})
+    @action(detail=False, methods=["get", "post"])
+    def access(self, request):
+        tenant = request.tenant_id
+        role = actor_role(tenant, request.user.pk)
+        if request.method == "POST":
+            if not role.manage_account:
+                raise PermissionDenied()
+            policy = access.configure(tenant, request.user.pk, self.command())
+        else:
+            policy = policy_for(tenant)
+        attrs = {"rights": access.capabilities(policy, role)}
+        if role.manage_account:
+            attrs.update(
+                roles=list(
+                    Role.objects.filter(tenant_id=tenant)
+                    .order_by("name")
+                    .values(
+                        "id",
+                        "name",
+                        "manage_scans",
+                        "manage_providers",
+                        "manage_account",
+                    )
+                ),
+                rules=policy.discovery if policy else {},
+                frozen=bool(policy and policy.lifecycle != "active"),
+            )
+        return JsonResponse(
+            {
+                "data": {
+                    "type": "discovery-access",
+                    "id": str(tenant),
+                    "attributes": attrs,
+                }
+            },
+            content_type="application/vnd.api+json",
+        )
+
+    @extend_schema(responses=SourceSerializer(many=True))
+    @action(detail=False, methods=["get"])
+    def export(self, request):
+        return self.list(request)
 
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
@@ -123,6 +225,7 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
 
     def get_serializer_class(self):
         return {
+            "access": Grants,
             "create": Connect,
             "run": Scan,
             "validate": Start,
@@ -180,6 +283,8 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         settings = self.command()
         from django.utils import timezone
 
+        if settings["frequency"] or source.schedule:
+            access.require_access(request.tenant_id, request.user.pk, "configure")
         if "until" in settings:
             if (
                 source.scope["kind"] != "logs"

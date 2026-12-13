@@ -8,10 +8,17 @@ from uuid import UUID
 
 import boto3
 from api.db_utils import rls_transaction
-from api.models import AgentJob, AgentPolicy, AgentSource, CostConnection
+from api.models import (
+    AgentJob,
+    AgentPolicy,
+    AgentSource,
+    CostConnection,
+    DiscoverySource,
+)
 from architecture_evidence.agent_access import COST, record
 from architecture_evidence.agent_storage import FAMILIES
 from botocore.config import Config
+from data_discovery import lifecycle as discovery
 from django.db.models import Q
 from django.utils import timezone
 
@@ -28,6 +35,10 @@ def freeze(tenant):
         policy, _ = AgentPolicy.objects.select_for_update().get_or_create(
             tenant_id=tenant
         )
+        discovery.disable(DiscoverySource.objects.filter(tenant_id=tenant))
+        if policy.discovery:
+            policy.discovery = {}
+            policy.save(update_fields=["discovery", "updated_at"])
         if policy.lifecycle != "active":
             return
         now = timezone.now()
@@ -61,9 +72,9 @@ def deletion_ready(tenant):
             .exists()
         ):
             return False
-        return not any(
+        return discovery.drained(tenant) and not any(
             model.objects.filter(tenant_id=tenant).exists()
-            for model in (AgentJob, CostConnection, AgentSource)
+            for model in (AgentJob, CostConnection, AgentSource, DiscoverySource)
         )
 
 
@@ -137,7 +148,7 @@ def erase_archive(family, tenant):
 
 
 def _drained(tenant):
-    return (
+    return discovery.drained(tenant) and (
         not AgentJob.objects.filter(tenant_id=tenant)
         .filter(
             Q(
@@ -174,7 +185,7 @@ def purge(tenant, clean=erase_archive):
             return
         if policy.lifecycle != "frozen" or not _drained(tenant):
             raise PendingCleanup
-        for model in (AgentJob, CostConnection, AgentSource):
+        for model in (AgentJob, CostConnection, AgentSource, DiscoverySource):
             model.objects.filter(tenant_id=tenant).delete()
         policy.lifecycle = "purged"
         policy.save(update_fields=["lifecycle", "updated_at"])

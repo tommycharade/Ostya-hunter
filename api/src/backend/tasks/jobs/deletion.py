@@ -69,6 +69,11 @@ def delete_provider(tenant_id: str, pk: str):
             logger.info(f"Provider `{pk}` already deleted, skipping")
             return {}
 
+        from architecture_evidence.agent_lifecycle import PendingCleanup
+        from data_discovery.lifecycle import provider_ready
+
+        if not provider_ready(tenant_id, pk):
+            raise PendingCleanup
         compliance_ids = list(
             ProviderComplianceScore.objects.filter(provider=instance)
             .values_list("compliance_id", flat=True)
