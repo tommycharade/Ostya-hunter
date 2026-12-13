@@ -6,7 +6,14 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { workloadLayout } from "@/actions/architecture/workloads";
-import { Button } from "@/components/shadcn";
+import {
+  Button,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/shadcn";
 import { useArchitectureJobPolling } from "@/hooks/use-architecture-job-polling";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import {
@@ -19,7 +26,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { DeploymentCanvas } from "./deployment-canvas";
-import { MembershipEditor, selectClass } from "./membership-editor";
+import { MembershipEditor } from "./membership-editor";
 import { ResourceInspector, stamp } from "./resource-inspector";
 
 interface Props {
@@ -98,27 +105,35 @@ export function WorkloadScreen({ app, initial, focus }: Props) {
           </p>
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-2">
-          <select
-            aria-label="Environment"
-            className={selectClass}
+          <Select
             value={view.key}
-            onChange={(e) =>
+            onValueChange={(environment) =>
               router.push(
                 diagramLink(
                   app.id,
-                  e.target.value,
+                  environment,
                   undefined,
                   view.at ?? undefined,
                 ),
               )
             }
           >
-            {app.environments.map((env) => (
-              <option key={env.key} value={env.key}>
-                {env.title}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              size="sm"
+              iconSize="sm"
+              className="w-auto max-w-full"
+              aria-label="Environment"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {app.environments.map((env) => (
+                <SelectItem key={env.key} value={env.key}>
+                  {env.title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           {view.at ? (
             <Button asChild variant="outline">
               <Link href={diagramLink(app.id, view.key, node?.key)}>
@@ -126,27 +141,30 @@ export function WorkloadScreen({ app, initial, focus }: Props) {
               </Link>
             </Button>
           ) : (
-            <label className="flex max-w-full min-w-0 items-center gap-1.5">
-              <History className="size-4 shrink-0" aria-hidden="true" />
-              <select
+            <Select
+              value=""
+              onValueChange={(at) =>
+                router.push(diagramLink(app.id, view.key, node?.key, at))
+              }
+              disabled={!view.history.length}
+            >
+              <SelectTrigger
+                size="sm"
+                iconSize="sm"
                 aria-label="View history"
-                className={cn(selectClass, "w-36")}
-                defaultValue=""
-                onChange={(e) => {
-                  if (e.target.value)
-                    router.push(
-                      diagramLink(app.id, view.key, node?.key, e.target.value),
-                    );
-                }}
+                className="w-auto max-w-full"
               >
-                <option value="">Latest results</option>
+                <History className="size-4 shrink-0" aria-hidden="true" />
+                <SelectValue placeholder="Latest results" />
+              </SelectTrigger>
+              <SelectContent width="wide" align="end">
                 {view.history.map((h) => (
-                  <option key={h.at} value={h.at}>
+                  <SelectItem key={h.at} value={h.at}>
                     {revisionTimestamp(h.at)} · {h.reason}
-                  </option>
+                  </SelectItem>
                 ))}
-              </select>
-            </label>
+              </SelectContent>
+            </Select>
           )}
           {view.editable && (
             <Button size="sm" variant="outline" onClick={() => edit("confirm")}>
@@ -226,20 +244,30 @@ export function WorkloadScreen({ app, initial, focus }: Props) {
             </Button>
           ))}
         </div>
-        <select
-          className={cn(selectClass, "w-64")}
-          aria-label="Select a resource"
-          value={selected ?? ""}
-          onChange={(e) => select(e.target.value || null)}
+        <Select
+          value={selected ?? "all"}
+          onValueChange={(value) => select(value === "all" ? null : value)}
         >
-          <option value="">All resources ({view.nodes.length})</option>
-          {view.nodes.map((n) => (
-            <option key={n.key} value={n.key}>
-              {n.review ? "Review · " : ""}
-              {n.name} · {n.account}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger
+            size="sm"
+            iconSize="sm"
+            aria-label="Select a resource"
+            className="w-64 max-w-full"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent width="wide" align="end">
+            <SelectItem value="all">
+              All resources ({view.nodes.length})
+            </SelectItem>
+            {view.nodes.map((n) => (
+              <SelectItem key={n.key} value={n.key}>
+                {n.review ? "Review · " : ""}
+                {n.name} · {n.account}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       <div
         className={cn(

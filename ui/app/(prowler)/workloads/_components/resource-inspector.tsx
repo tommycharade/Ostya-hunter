@@ -83,9 +83,15 @@ export function ResourceInspector({
             <Button size="sm" onClick={() => edit("confirm")}>
               Confirm
             </Button>
-            <Button size="sm" variant="outline" onClick={() => edit("dismiss")}>
-              Dismiss
-            </Button>
+            {node.membership === "suggested" && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => edit("dismiss")}
+              >
+                Dismiss
+              </Button>
+            )}
           </div>
         )}
         <div className="flex flex-wrap gap-3 text-xs">
@@ -217,18 +223,22 @@ export function ResourceInspector({
             );
             return (
               target && (
-                <button
-                  type="button"
-                  className="hover:text-button-primary cursor-pointer text-left"
-                  key={i}
-                  onClick={() => select(target.key)}
-                >
-                  {edge.source === node.key ? "To " : "From "}
-                  {target.name}
+                <div key={i} className="min-w-0">
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="link-sm"
+                    onClick={() => select(target.key)}
+                  >
+                    <span className="text-left break-all whitespace-normal">
+                      {edge.source === node.key ? "To " : "From "}
+                      {target.name}
+                    </span>
+                  </Button>
                   <span className="text-text-neutral-secondary block text-xs">
                     {edge.kind} · {edge.label}
                   </span>
-                </button>
+                </div>
               )
             );
           })}

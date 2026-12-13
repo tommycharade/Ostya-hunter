@@ -82,6 +82,19 @@ def command(client, item, action, **extra):
     )
 
 
+def test_dismiss_requires_explicit_suggestions(authenticated_client, deployed):
+    scan, payload = deployed
+    publish_snapshot(scan.tenant_id, scan.id, payload)
+    client = authenticated_client
+    (item,) = listing(client)
+    path = reverse("workload-detail", kwargs={"pk": item["id"]})
+    view = client.get(path).json()["data"]["attributes"]["view"]
+    assert view["confirmed"] == view["suggested"] == 1
+    for selection in ([], [node["key"] for node in view["nodes"]]):
+        assert command(client, item, "dismiss", selection=selection).status_code == 400
+    assert listing(client) == [item]
+
+
 def test_decisions_are_versioned(authenticated_client, deployed):
     scan, payload = deployed
     publish_snapshot(scan.tenant_id, scan.id, payload)

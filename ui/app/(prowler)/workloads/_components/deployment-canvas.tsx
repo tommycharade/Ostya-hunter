@@ -90,7 +90,10 @@ export function DeploymentCanvas({ view, selected, select, mode }: Props) {
     >
       <div className="border-border-neutral-secondary text-text-neutral-secondary flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-xs">
         <span>
-          {view.nodes.length} resources · {view.edges.length} connections
+          {view.nodes.length}{" "}
+          {view.nodes.length === 1 ? "resource" : "resources"} ·{" "}
+          {view.edges.length}{" "}
+          {view.edges.length === 1 ? "connection" : "connections"}
         </span>
         {useGroups && (
           <Button

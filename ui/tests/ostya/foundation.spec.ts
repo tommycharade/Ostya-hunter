@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
 import { TEST_CREDENTIALS } from "../helpers";
+import { WorkloadsPage } from "./workloads-page";
 
 async function signInToFixture(
   page: Page,
@@ -116,41 +117,50 @@ test("an AWS scan opens its saved architecture evidence", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("a suggested workload opens a deployment with keyboard navigation and retained history", async ({
-  page,
-}) => {
-  test.setTimeout(90_000);
-  await signInToFixture(page, "workloads");
-  await page.getByRole("link", { name: "main", exact: true }).click();
-  const canvas = page.frameLocator(
-    'iframe[title="Ostya Architect workload canvas"]',
-  );
-  await expect(canvas.getByText("ELK Layered")).toBeVisible();
-  await expect(canvas.getByRole("img", { name: /Services:/ })).toHaveAttribute(
-    "src",
-    /data-aws-topology/,
-  );
-  const main = canvas.getByRole("button", { name: /SQS · Suggested main/ });
-  await expect(main).toBeVisible();
-  await main.press("Enter");
-  const inspector = page.getByRole("complementary", {
-    name: "Resource details",
-  });
-  await expect(
-    inspector.getByRole("heading", { name: "main", exact: true }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Data", exact: true }).click();
-  await expect(inspector.getByText(/unsupported|not supported/i)).toBeVisible();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
-  await expect(main).toHaveAttribute("aria-pressed", "true");
-  const history = page.getByRole("combobox", { name: "View history" });
-  await history.selectOption({ index: 1 });
-  await expect(page.getByText(/Historical view/)).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Manage", exact: true }),
-  ).toHaveCount(0);
-  await expect(main).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("link", { name: "Latest results" }).click();
-  await expect(history).toBeVisible();
-});
+test(
+  "a suggested workload opens a deployment with keyboard navigation and retained history",
+  { tag: ["@e2e", "@workloads", "@WORKLOAD-E2E-001"] },
+  async ({ page }) => {
+    test.setTimeout(90_000);
+    await signInToFixture(page, "workloads");
+    await page.getByRole("link", { name: "main", exact: true }).click();
+    const workloads = new WorkloadsPage(page);
+    const canvas = workloads.canvas;
+    await expect(canvas.getByText("ELK Layered")).toBeVisible();
+    await expect(
+      canvas.getByRole("img", { name: /Services:/ }),
+    ).toHaveAttribute("src", /data-aws-topology/);
+    const main = canvas.getByRole("button", { name: /SQS · Suggested main/ });
+    await expect(main).toBeVisible();
+    await main.press("Enter");
+    const inspector = page.getByRole("complementary", {
+      name: "Resource details",
+    });
+    await expect(
+      inspector.getByRole("heading", { name: "main", exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Data", exact: true }).click();
+    await expect(
+      inspector.getByText(/unsupported|not supported/i),
+    ).toBeVisible();
+    const dialog = await workloads.reviewSuggestions();
+    const apply = dialog.getByRole("button", { name: "Apply change" });
+    await expect(apply).toBeDisabled();
+    await dialog
+      .getByRole("checkbox", { name: /^main\b/i })
+      .first()
+      .click();
+    await expect(apply).toBeEnabled();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await expect(main).toHaveAttribute("aria-pressed", "true");
+    await workloads.openLatestRevision();
+    await expect(page.getByText(/Historical view/)).toBeVisible();
+    await expect(workloads.manage).toHaveCount(0);
+    await expect(main).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("link", { name: "Latest results" }).click();
+    await expect(workloads.history).toBeVisible();
+  },
+);

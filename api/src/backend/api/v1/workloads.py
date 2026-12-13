@@ -44,9 +44,13 @@ class LayoutSerializer(BaseSerializerV1):
     class JSONAPIMeta:
         resource_name = "workloads"
 
+    def validate(self, data):
+        if set(self.initial_data) - set(self.fields) - {"type", "id"}:
+            raise ValidationError("Unexpected parameters.")
+        return data
 
-class EditSerializer(BaseSerializerV1):
-    key = serializers.CharField(max_length=36)
+
+class EditSerializer(LayoutSerializer):
     action = serializers.ChoiceField(
         choices=[
             "confirm",
@@ -62,21 +66,12 @@ class EditSerializer(BaseSerializerV1):
             "add",
         ]
     )
-    revision_id = serializers.RegexField("^[a-f0-9]{64}$")
     selection = serializers.ListField(
         child=serializers.CharField(max_length=36), default=list, max_length=12000
     )
     name = serializers.CharField(max_length=100, required=False)
     target = serializers.CharField(max_length=36, required=False)
     target_revision = serializers.CharField(max_length=64, required=False)
-
-    class JSONAPIMeta:
-        resource_name = "workloads"
-
-    def validate(self, data):
-        if set(self.initial_data) - set(self.fields) - {"type", "id"}:
-            raise ValidationError("Unexpected parameters.")
-        return data
 
 
 class WorkloadViewSet(ProviderVisibilityMixin, BaseRLSViewSet):

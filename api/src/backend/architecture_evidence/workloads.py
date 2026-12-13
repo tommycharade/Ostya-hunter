@@ -376,9 +376,7 @@ class Catalogue:
 
         group = checked(key, revision_id)
         members = group["members"]
-        nodes = set(selection) or (
-            set(members) if action in {"confirm", "dismiss"} else set()
-        )
+        nodes = set(selection) or (set(members) if action == "confirm" else set())
         cmd = {
             "action": action,
             "key": key,
@@ -390,6 +388,8 @@ class Catalogue:
             raise NotFound()
         if action != "add" and nodes - members.keys():
             raise ValidationError("Select resources in this environment.")
+        if action == "dismiss" and any(members[k] != "suggested" for k in nodes):
+            raise ValidationError("Only suggested resources can be dismissed.")
         if (
             action in {"rename", "rename_environment", "split", "new_environment"}
             and not name
