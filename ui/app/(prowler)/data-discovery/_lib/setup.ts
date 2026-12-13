@@ -47,6 +47,13 @@ export type InventoryPage = z.infer<typeof inventoryPage>;
 export type Candidate = InventoryPage["data"][number];
 export type Review = z.infer<typeof review>;
 export interface SetupActions {
+  begin: (source: string, runtime: string) => Promise<ConsoleReview | null>;
+  finish: (
+    source: string,
+    runtime: string,
+    ticket: string,
+    role: string,
+  ) => Promise<boolean>;
   revisit: (
     source: string,
   ) => Promise<{ digest: string; template: string } | null>;
@@ -55,3 +62,16 @@ export interface SetupActions {
   approve: (value: z.infer<typeof approval>) => Promise<boolean>;
   disconnect: (source: string) => Promise<boolean>;
 }
+
+export const consoleReview = z.object({
+  source: z.uuid(),
+  runtime: z.uuid(),
+  account: z.string().regex(/^\d{12}$/),
+  region: z.literal("eu-west-2"),
+  stack: z.string().regex(/^OstyaDiscoveryReader-[a-f0-9]{32}$/),
+  ticket: z.string().min(1).max(4096),
+  template: z.string().min(1).max(1048576),
+  expires: z.iso.datetime({ offset: true }),
+  digest: z.string().regex(/^[a-f0-9]{64}$/),
+});
+export type ConsoleReview = z.infer<typeof consoleReview>;

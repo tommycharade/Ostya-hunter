@@ -73,6 +73,15 @@
       "Type": "String",
       "Default": "",
       "AllowedPattern": "(?:|[a-zA-Z0-9-]{32,64})"
+    },
+    "TimerState": {
+      "Type": "String",
+      "AllowedValues": [
+        "DISABLED",
+        "ENABLED"
+      ],
+      "Default": "DISABLED",
+      "Description": "Only enable for a separately reviewed managed release."
     }
   },
   "Resources": {
@@ -669,7 +678,10 @@
           },
           "Input": "{\"arn\":\"<aws.scheduler.schedule-arn>\",\"time\":\"<aws.scheduler.scheduled-time>\"}"
         },
-        "State": "DISABLED"
+        "State": {
+          "Ref": "TimerState"
+        },
+        "ScheduleExpressionTimezone": "UTC"
       }
     },
     "ControllerPolicy": {
@@ -753,6 +765,16 @@
                   }
                 }
               }
+            },
+            {
+              "Effect": "Allow",
+              "Action": "scheduler:GetSchedule",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Timer",
+                  "Arn"
+                ]
+              }
             }
           ]
         }
@@ -814,6 +836,22 @@
       "Condition": "NamedWorkerEnabled",
       "Value": {
         "Ref": "ControllerPolicy"
+      }
+    },
+    "TimerTargetArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Tick",
+          "Arn"
+        ]
+      }
+    },
+    "TimerRoleArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "TimerRole",
+          "Arn"
+        ]
       }
     }
   },
@@ -912,6 +950,29 @@
             ]
           },
           "AssertDescription": "ControllerSuffix is required for managed runtimes."
+        }
+      ]
+    },
+    "ManagedSchedule": {
+      "RuleCondition": {
+        "Fn::Equals": [
+          {
+            "Ref": "TimerState"
+          },
+          "ENABLED"
+        ]
+      },
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "NamedWorker"
+              },
+              "yes"
+            ]
+          },
+          "AssertDescription": "Only managed workers accept scheduled delivery."
         }
       ]
     }

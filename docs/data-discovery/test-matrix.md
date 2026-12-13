@@ -16,7 +16,7 @@ Run from the indicated directory with the repository prerequisites installed. Us
 | Full UI | ui | `pnpm run healthcheck && pnpm run lint:knip && pnpm run test:unit && pnpm run test:integration && pnpm run build` |
 | Templates | Repository root | `cfn-lint -r eu-west-2 -t infra/data-discovery/*.json` |
 | Packaged worker | services/data-scanner | Follow [offline verification](verification.md#offline-worker-verification) on the reviewed Linux image. |
-| Managed release | api/src/backend | `python -m pytest -q api/tests/test_discovery_onboarding.py api/tests/test_discovery_runtime.py` with repository templates mounted at the repository root or under `/code` |
+| Managed release | api/src/backend | `python -m pytest -q api/tests/test_discovery_onboarding.py api/tests/test_discovery_runtime.py api/tests/test_discovery_scheduling.py` with repository templates mounted at the repository root or under `/code` |
 | Worker and API contract | Repository root | Set `API_IMAGE` and `SCANNER_IMAGE` to the reviewed local images and run `bash scripts/data-discovery/contract.sh` as described in the [runtime guide](managed-runtime.md). |
 
 ## Local and Pull Request Cases
@@ -41,6 +41,9 @@ Run from the indicated directory with the repository prerequisites installed. Us
 | D16 | P0 | DD-09 | Security, scanner and browser | Replace the runtime after confirmation. Try a missing or wrong external ID, wrong session, empty group, continuation page and zero-length encrypted object. | Consent is specific to one revision. No trust failure permits a read. Never report successful validation on an inconclusive probe. |
 | D17 | P0 | DD-09, DD-11 | Operations, API | Simulate drift during a job. Lose task evidence after a failed launch. Rotate all three versions. | Block claims and publication during drift. Require positive stop evidence before retry or terminal cancellation. Preserve findings and require a fresh access check after rotation. |
 | D18 | P0 | DD-13 | Platform, packaged worker and API | Run signed probes and full scans on synthetic S3 and log fixtures through Django with network disabled for the scanner. | Both detect the seeded email. No cleartext value or object key in callbacks. The sealed route stays outside the URL. Both tasks must finish before results publish. |
+| D19 | P0 | Console | Browser and API | Change workspace, account, role, ticket, expiry or runtime. Inspect the downloaded bytes, URL and audit. Replay a valid return. | Only the exact template downloads. No ticket in the URL or file. Only the original decision is accepted. A separate access check is mandatory. |
+| D20 | P0 | Timer integrity | Controller and API | Attempt disabled scheduling. Change target, input, timezone or timer state. Deliver the pinned Lambda payload twice and substitute the worker key. | Reject drift or the wrong key. Admit at most one job and retain the UTC slot. |
+| D21 | P0 | Schedule controls | Browser, API and worker | Change limits after consent, pause, resume, replace and rotate. Submit a one-off scan. Deliver stale, missed, overlapping, denied and over-budget occurrences. | No backfill. Show slot outcomes. Reconfirm changes. Manual scans preserve schedules. Rotation closes paused schedules and invalidates console tickets. |
 
 ## Pending Staging and Acceptance Cases
 

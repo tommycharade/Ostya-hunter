@@ -4,6 +4,8 @@ import { auth } from "@/auth.config";
 import { requestAgent } from "@/lib/architecture/agent-request";
 
 import {
+  beginHandoff,
+  finishHandoff,
   listInventory,
   prepareScope,
   approveScope,
@@ -42,4 +44,49 @@ it("checks bounds, tenant and response type before rendering a review", async ()
     }),
   ).toBeNull();
   expect(requestAgent).toHaveBeenCalledOnce();
+});
+
+it("checks the workspace before and after the AWS console handoff", async () => {
+  const source = crypto.randomUUID(),
+    runtime = crypto.randomUUID();
+  vi.mocked(auth).mockResolvedValue(session as never);
+  vi.mocked(requestAgent).mockClear();
+  expect(await beginHandoff("other", source, runtime)).toBeNull();
+  expect(await finishHandoff("other", source, runtime, "ticket", "role")).toBe(
+    false,
+  );
+  expect(requestAgent).not.toHaveBeenCalled();
+  const response = () =>
+    Response.json({
+      data: {
+        id: session.tenantId,
+        type: "discovery-setup",
+        attributes: { source, runtime, state: "returned" },
+      },
+    });
+  vi.mocked(requestAgent)
+    .mockResolvedValueOnce(response())
+    .mockResolvedValueOnce(response());
+  vi.mocked(auth)
+    .mockResolvedValueOnce(session as never)
+    .mockResolvedValueOnce({
+      ...session,
+      tenantId: crypto.randomUUID(),
+    } as never);
+  expect(
+    await finishHandoff(workspace, source, runtime, "ticket", "role"),
+  ).toBe(false);
+  expect(
+    await finishHandoff(workspace, source, runtime, "ticket", "role"),
+  ).toBe(true);
+  expect(requestAgent).toHaveBeenLastCalledWith(
+    "data-discovery/" + source + "/complete",
+    "POST",
+    expect.objectContaining({
+      data: {
+        type: "discovery-sources",
+        attributes: { key: expect.any(String), ticket: "ticket", role: "role" },
+      },
+    }),
+  );
 });

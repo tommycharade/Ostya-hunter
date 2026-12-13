@@ -6,7 +6,7 @@ from api.rbac.permissions import Permissions
 from api.v1.mixins import ProviderVisibilityMixin
 from api.v1.serializers import BaseSerializerV1, RLSSerializer
 from architecture_evidence.agent_access import actor_role, policy_for
-from data_discovery import access, bindings, inventory, onboarding
+from data_discovery import access, bindings, inventory, onboarding, scheduling
 from data_discovery.report import report
 from data_discovery.service import (
     audit,
@@ -45,7 +45,10 @@ class SourceSerializer(RLSSerializer):
             for issue in overview["issues"]:
                 issue["history"] = []
         for policy in overview["policies"]:
-            policy.pop("scope", None)
+            for key in ("scope", "schedule_request", "operation", "previous"):
+                policy.pop(key, None)
+        if obj.scope.get("managed"):
+            overview["schedule"] = scheduling.overview(obj)
         return overview
 
     def to_representation(self, instance):
@@ -64,6 +67,8 @@ class SourceSerializer(RLSSerializer):
             if runtime and grant.state == "approved":
                 ready = healthy(instance, runtime)
                 data["scope"].update(
+                    timer=ready and scheduling.available(instance),
+                    handoff="returned" if onboarding.returned(instance) else "required",
                     runtime_state="ready"
                     if ready
                     else "expired"
@@ -72,6 +77,7 @@ class SourceSerializer(RLSSerializer):
                     runtime_expires=runtime.expires.isoformat(),
                 )
                 if not ready:
+                    data["overview"]["schedule"]["next"] = None
                     data["enabled"] = data["validated"] = False
             data["scope"]["setup"] = grant.state if grant else "unavailable"
             data["scope"]["can_revisit"] = bool(
@@ -169,6 +175,23 @@ class Start(Command):
     key = serializers.UUIDField()
 
 
+class Handoff(Start):
+    runtime = serializers.UUIDField()
+
+
+class Complete(Start):
+    ticket = serializers.CharField(max_length=4096)
+    role = serializers.CharField(max_length=256)
+
+
+class Pause(Handoff):
+    previous = serializers.UUIDField()
+
+
+class Resume(Pause):
+    confirm_schedule = serializers.BooleanField()
+
+
 class Probe(Start):
     confirm_probe = serializers.BooleanField(required=False)
     runtime = serializers.UUIDField(required=False)
@@ -183,6 +206,12 @@ class Scan(Start):
     mode = serializers.ChoiceField(choices=["sample", "full"])
     rule = serializers.ChoiceField(choices=["expected", "clarify", "prohibit"])
     frequency = serializers.ChoiceField(choices=[0, 1, 24])
+
+
+class Schedule(Scan):
+    runtime = serializers.UUIDField()
+    previous = serializers.UUIDField(allow_null=True)
+    confirm_schedule = serializers.BooleanField()
 
 
 class Review(Command):
@@ -211,6 +240,10 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         if self.action in (
             "validate",
             "pause",
+            "handoff",
+            "complete",
+            "schedule",
+            "resume",
             "create",
             "candidates",
             "prepare",
@@ -246,6 +279,10 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             "disconnect": "configure",
             "validate": "configure",
             "pause": "configure",
+            "handoff": "configure",
+            "complete": "configure",
+            "schedule": "configure",
+            "resume": "configure",
             "units": "evidence",
             "run": "scan",
             "cancel": "scan",
@@ -334,6 +371,11 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             "approve": Approve,
             "disconnect": Disconnect,
             "run": Scan,
+            "handoff": Handoff,
+            "complete": Complete,
+            "schedule": Schedule,
+            "resume": Resume,
+            "pause": Pause,
             "validate": Probe,
             "verify": Start,
             "review": Review,
@@ -377,6 +419,24 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
     def approval(self, request, pk=None):
         return setup_response(
             request.tenant_id, onboarding.approval(self.get_object(), request.user.pk)
+        )
+
+    @extend_schema(request=Handoff, responses={200: dict})
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def handoff(self, request, pk=None):
+        return setup_response(
+            request.tenant_id,
+            onboarding.handoff(self.get_object(), request.user.pk, self.command()),
+        )
+
+    @extend_schema(request=Complete, responses={200: dict})
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def complete(self, request, pk=None):
+        return setup_response(
+            request.tenant_id,
+            onboarding.handoff(self.get_object(), request.user.pk, self.command()),
         )
 
     @extend_schema(request=Disconnect, responses={200: dict})
@@ -448,8 +508,12 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         from django.utils import timezone
 
         if source.scope.get("managed") and settings["frequency"]:
-            raise ValidationError("Scheduled execution is not active for this runtime.")
-        if settings["frequency"] or source.schedule:
+            raise ValidationError(
+                "Save a recurring schedule separately from an immediate scan."
+            )
+        if settings["frequency"] or (
+            source.schedule and not source.scope.get("managed")
+        ):
             access.require_access(request.tenant_id, request.user.pk, "configure")
         if "until" in settings:
             if (
@@ -487,10 +551,33 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             create_run(source, request.user.id, key, policy)
         return self.output(source, 202)
 
-    @extend_schema(request=None, responses=SourceSerializer)
+    def edit_schedule(self, request):
+        source = self.get_object()
+        data = self.command()
+        if self.action != "pause" and request.data.get("confirm_schedule") is not True:
+            raise ValidationError("Explicit schedule confirmation required.")
+        scheduling.schedule(source, request.user.pk, self.action, data)
+        return self.output(source)
+
+    @extend_schema(request=Schedule, responses=SourceSerializer)
     @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def schedule(self, request, pk=None):
+        return self.edit_schedule(request)
+
+    @extend_schema(request=Resume, responses=SourceSerializer)
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def resume(self, request, pk=None):
+        return self.edit_schedule(request)
+
+    @extend_schema(request=Pause, responses=SourceSerializer)
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
     def pause(self, request, pk=None):
         source = self.get_object()
+        if source.scope.get("managed"):
+            return self.edit_schedule(request)
         source.schedule = None
         source.save()
         audit(source, request.user.id, "SCHEDULE_PAUSED")

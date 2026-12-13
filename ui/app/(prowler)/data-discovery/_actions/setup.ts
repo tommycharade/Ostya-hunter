@@ -7,6 +7,7 @@ import { requestAgent } from "@/lib/architecture/agent-request";
 
 import {
   approval,
+  consoleReview,
   inventoryPage,
   review,
   selection,
@@ -55,7 +56,12 @@ export async function listInventory(
 
 async function post(
   scope: string,
-  action: "prepare" | "approve" | "disconnect",
+  action:
+    | "prepare"
+    | "approve"
+    | "disconnect"
+    | `${string}/handoff`
+    | `${string}/complete`,
   attributes: object,
 ) {
   const tenant = await current(scope);
@@ -115,5 +121,49 @@ export async function revisitScope(scope: string, source: string) {
     return review.pick({ digest: true, template: true }).parse(data.attributes);
   } catch {
     return null;
+  }
+}
+
+export async function beginHandoff(
+  scope: string,
+  source: string,
+  runtime: string,
+) {
+  try {
+    const id = z.uuid().parse(source);
+    const review = consoleReview.parse(
+      await post(scope, `${id}/handoff`, {
+        key: crypto.randomUUID(),
+        runtime: z.uuid().parse(runtime),
+      }),
+    );
+    if (review.source !== source || review.runtime !== runtime) return null;
+    return review;
+  } catch {
+    return null;
+  }
+}
+
+export async function finishHandoff(
+  scope: string,
+  source: string,
+  runtime: string,
+  ticket: string,
+  role: string,
+) {
+  try {
+    const id = z.uuid().parse(source);
+    const response = await post(scope, `${id}/complete`, {
+      key: crypto.randomUUID(),
+      ticket: z.string().min(1).max(4096).parse(ticket),
+      role: z.string().trim().min(1).max(256).parse(role),
+    });
+    return (
+      response?.state === "returned" &&
+      response.source === source &&
+      response.runtime === runtime
+    );
+  } catch {
+    return false;
   }
 }

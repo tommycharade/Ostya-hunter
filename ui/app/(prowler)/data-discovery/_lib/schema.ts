@@ -2,6 +2,8 @@ import { z } from "zod";
 const counts = z.record(z.string(), z.number());
 const scope = z.object({
   runtime: z.uuid().optional(),
+  handoff: z.enum(["required", "returned"]).optional(),
+  timer: z.boolean().optional(),
   runtime_state: z.enum(["ready", "offline", "expired"]).optional(),
   runtime_expires: z.string().optional(),
   can_revisit: z.boolean().optional(),
@@ -112,6 +114,28 @@ export const source = z.object({
       provider: z.uuid(),
       alias: z.string().nullable(),
       scheduled: z.string().nullable(),
+      schedule: z
+        .object({
+          recent: z.array(
+            z.object({
+              at: z.string(),
+              revision: z.number(),
+              outcome: z.string(),
+            }),
+          ),
+          id: z.uuid().optional(),
+          paused: z.boolean().optional(),
+          next: z.string().nullable().optional(),
+          frequency: z.number().optional(),
+          revision: z.number().optional(),
+          units: z.number().optional(),
+          bytes: z.number().optional(),
+          seconds: z.number().optional(),
+          rule: z.string().optional(),
+          mode: z.string().optional(),
+          hours: z.number().optional(),
+        })
+        .optional(),
       latest: run.nullable(),
       runs: z.array(run),
       policies: z.array(policy),

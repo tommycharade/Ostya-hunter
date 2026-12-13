@@ -40,6 +40,7 @@ import { useArchitectureJobPolling } from "@/hooks/use-architecture-job-polling"
 
 import type { SetupActions } from "../_lib/setup";
 
+import { ConsoleHandoff } from "./console-handoff";
 import {
   Choice,
   Locations,
@@ -48,6 +49,7 @@ import {
   type Submit,
 } from "./controls";
 import { Findings, Overview, type Finding } from "./overview";
+import { ScheduleStatus } from "./schedule-status";
 import { Setup, Disconnect, SavedApproval } from "./setup";
 
 interface Props {
@@ -264,9 +266,12 @@ export function Discovery({
       if (await change(...args).catch(() => false)) {
         close();
         if (["run", "verify", "validate"].includes(args[1])) go("Scan history");
+        if (["schedule", "pause", "resume"].includes(args[1])) go("Sources");
         notify(
           {
             run: "Scan requested",
+            schedule: "Schedule saved",
+            resume: "Schedule resumed",
             validate: "Validation requested",
             verify: "Verification requested",
             pause: "Schedule paused",
@@ -311,10 +316,14 @@ export function Discovery({
   function eligible({ attributes }: Source) {
     if (attributes.scope.setup && attributes.scope.runtime_state !== "ready")
       return false;
+    if (attributes.scope.handoff === "required") return false;
     if (!attributes.enabled)
       return connect && attributes.scope.runtime_state === "ready";
     if (!attributes.validated) return connect;
-    return manage && (!attributes.overview.scheduled || connect);
+    return (
+      manage &&
+      (!!attributes.scope.setup || !attributes.overview.scheduled || connect)
+    );
   }
   const selected = visible.filter((source) =>
     recheck
@@ -584,13 +593,19 @@ export function Discovery({
                                       : s.runtime_state === "offline"
                                         ? "Controller offline"
                                         : s.runtime_state === "ready"
-                                          ? "Validation required"
+                                          ? s.handoff === "required"
+                                            ? "AWS setup required"
+                                            : "Validation required"
                                           : "Approved · Awaiting AWS setup"
                                     : "Disabled"}
                           </p>
                           <p>
                             Processed in {s.processing} ·{" "}
-                            {o.scheduled ? "Scheduled" : "On demand"}
+                            {o.schedule?.paused
+                              ? "Schedule paused"
+                              : o.scheduled
+                                ? "Scheduled"
+                                : "On demand"}
                           </p>
                           {s.runtime_expires && (
                             <p className="text-text-neutral-secondary">
@@ -632,19 +647,20 @@ export function Discovery({
                               }}
                             />
                           )}
-                          {manage && o.scheduled && !connect && (
+                          {manage && o.scheduled && !s.setup && !connect && (
                             <p className="text-text-neutral-secondary text-sm">
                               Replacing a schedule requires source configuration
                               access.
                             </p>
                           )}
-                          {(validated ? manage : connect) &&
+                          {s.handoff !== "required" &&
+                            (validated ? manage : connect) &&
                             (enabled || s.runtime_state === "ready") && (
                               <Button
                                 size="sm"
                                 disabled={
                                   active(run?.state) ||
-                                  (!!o.scheduled && !connect)
+                                  (!s.setup && !!o.scheduled && !connect)
                                 }
                                 onClick={() => launch(id, !validated)}
                               >
@@ -661,7 +677,7 @@ export function Discovery({
                               Revalidate
                             </Button>
                           )}
-                          {connect && o.scheduled && (
+                          {connect && !s.setup && o.scheduled && (
                             <Button
                               size="sm"
                               variant="outline"
@@ -672,6 +688,44 @@ export function Discovery({
                             </Button>
                           )}
                         </div>
+                        {s.handoff === "required" &&
+                          s.runtime_state === "ready" &&
+                          s.runtime &&
+                          (setup && s.can_revisit ? (
+                            <ConsoleHandoff
+                              key={s.runtime}
+                              source={id}
+                              runtime={s.runtime}
+                              begin={setup.begin}
+                              finish={setup.finish}
+                              done={() => {
+                                notify(
+                                  "Stack output confirmed. Validate access before scanning.",
+                                );
+                                router.refresh();
+                              }}
+                            />
+                          ) : (
+                            <p className="basis-full text-sm">
+                              The original approver must complete setup in AWS.
+                            </p>
+                          ))}
+                        {s.runtime &&
+                          o.schedule &&
+                          (o.schedule.id || o.schedule.recent.length > 0) && (
+                            <ScheduleStatus
+                              key={s.runtime + "/" + o.schedule.id}
+                              source={id}
+                              runtime={s.runtime}
+                              schedule={o.schedule}
+                              connect={connect}
+                              canResume={
+                                !!s.timer && validated && manage && connect
+                              }
+                              busy={busy}
+                              submit={submit}
+                            />
+                          )}
                       </section>
                     );
                   },

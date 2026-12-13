@@ -6,6 +6,7 @@ import { render } from "@/__tests__/render-browser";
 import type { Source } from "../_lib/schema";
 
 import { ScanForm } from "./controls";
+import { ScheduleStatus } from "./schedule-status";
 
 vi.mock("@/app/(prowler)/data-discovery/_actions", () => ({
   evidence: vi.fn(),
@@ -30,6 +31,7 @@ async function mount({
       scope: {
         ...(managed && {
           runtime: id,
+          timer: true,
           runtime_state: "ready" as const,
           setup: "approved" as const,
         }),
@@ -164,6 +166,31 @@ describe("Data Discovery scan submission", () => {
     });
   });
 
+  it("saves a managed schedule without starting a scan", async () => {
+    const submit = await mount({ managed: true, logs: true });
+    await page.getByRole("combobox", { name: "Schedule" }).click();
+    await page.getByRole("option", { name: "Hourly" }).click();
+    const save = page.getByRole("button", { name: "Save schedule" });
+    await expect.element(save).toBeDisabled();
+    await page.getByRole("checkbox", { name: /recurring/ }).click();
+    await expect.element(save).toBeEnabled();
+    await page.getByRole("spinbutton", { name: "Event limit" }).fill("10");
+    await expect.element(save).toBeDisabled();
+    await expect.element(page.getByText(/240 events/)).toBeVisible();
+    await page.getByRole("checkbox", { name: /recurring/ }).click();
+    await save.click();
+    expect(submit).toHaveBeenCalledExactlyOnceWith(
+      id,
+      "schedule",
+      expect.objectContaining({
+        frequency: "1",
+        runtime: id,
+        previous: null,
+        confirm_schedule: true,
+      }),
+    );
+  });
+
   it("drops the fixed end time when switching a historical log window to hourly", async () => {
     const submit = await mount({ logs: true });
     const end = page.getByLabelText(/Window end in local time/);
@@ -185,3 +212,52 @@ describe("Data Discovery scan submission", () => {
     });
   });
 });
+
+it.each([true, false])(
+  "pins the displayed revision for schedule changes (paused %s)",
+  async (paused) => {
+    const submit = vi.fn();
+    const previous = crypto.randomUUID();
+    await render(
+      <ScheduleStatus
+        source={id}
+        runtime={id}
+        schedule={{
+          id: previous,
+          frequency: 24,
+          mode: "sample",
+          revision: 3,
+          units: 30,
+          bytes: 1048576,
+          seconds: 300,
+          paused,
+          recent: [
+            { revision: 3, outcome: "BUDGET", at: "2026-12-13T00:00:00Z" },
+          ],
+        }}
+        connect
+        canResume
+        busy={false}
+        submit={submit}
+      />,
+    );
+    const action = page.getByRole("button", {
+      name: paused ? "Resume schedule" : "Pause schedule",
+    });
+    if (paused) {
+      await expect.element(action).toBeDisabled();
+      await page.getByRole("checkbox", { name: /future runs/ }).click();
+    }
+    await action.click();
+    expect(submit).toHaveBeenCalledExactlyOnceWith(
+      id,
+      paused ? "resume" : "pause",
+      {
+        runtime: id,
+        previous,
+        key: expect.any(String),
+        ...(paused && { confirm_schedule: true }),
+      },
+    );
+  },
+);

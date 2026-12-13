@@ -5,7 +5,7 @@ from api.models import DiscoveryAttempt, DiscoveryGrant, DiscoveryRun, Discovery
 from architecture_evidence.agent_access import policy_for
 from data_discovery.bindings import bindings
 from data_discovery.operations import controls
-from data_discovery.service import audit
+from data_discovery.service import audit, clear_schedule
 from django.db.models import Q
 from django.utils import timezone
 
@@ -19,8 +19,16 @@ def disable(sources):
             tenant_id=source.tenant_id, source=source, state="approved"
         ).update(state="revoking", updated_at=timezone.now())
         source.enabled = source.validated = False
-        source.schedule = None
-        source.save(update_fields=["enabled", "validated", "schedule", "updated_at"])
+        clear_schedule(source, "OFFBOARDING")
+        source.save(
+            update_fields=[
+                "enabled",
+                "validated",
+                "schedule",
+                "paused_policy",
+                "updated_at",
+            ]
+        )
         for run in source.runs.select_for_update().filter(state__in=ACTIVE):
             pending = run.attempts.exclude(state__in=TERMINAL).exists()
             state = "CANCEL_REQUESTED" if pending else "CANCELLED"
@@ -37,7 +45,10 @@ def disable(sources):
 def unsettled(sources):
     return (
         sources.filter(
-            Q(enabled=True) | Q(validated=True) | Q(schedule__isnull=False)
+            Q(enabled=True)
+            | Q(validated=True)
+            | Q(schedule__isnull=False)
+            | Q(paused_policy__isnull=False)
         ).exists()
         or DiscoveryRun.objects.filter(source__in=sources, state__in=ACTIVE).exists()
         or DiscoveryAttempt.objects.filter(run__source__in=sources)

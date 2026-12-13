@@ -133,6 +133,10 @@ def submit(source, b, msg):
 
 
 def scheduled(source, b, msg):
+    if source.scope.get("managed"):
+        from data_discovery.scheduling import received
+
+        return received(source, b, msg)
     at = datetime.fromisoformat(msg["time"])
     require(
         msg["arn"] == b["schedule"]

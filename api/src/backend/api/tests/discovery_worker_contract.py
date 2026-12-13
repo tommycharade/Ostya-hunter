@@ -3,11 +3,15 @@
 import json
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
+from data_discovery import scheduling
 from django.urls import reverse
+from django.utils import timezone
 
 from .test_discovery_runtime import inventory, platform  # noqa: F401
+from .test_discovery_scheduling import request, tick
 
 pytestmark = pytest.mark.django_db
 
@@ -34,65 +38,93 @@ def take(path):
 
 
 @pytest.mark.parametrize("platform", [False, True], indirect=True, ids=["s3", "logs"])
-def test_packaged_worker_with_synthetic_aws(platform):  # noqa: F811
+def test_packaged_worker_with_synthetic_aws(platform, settings):  # noqa: F811
     p = platform
+    recurring = p.source.scope["kind"] == "logs"
+    if recurring:
+        settings.DISCOVERY_MANAGED_SCHEDULING = True
+        p.prepare(timer=True)
     p.register()
     p.cycle()
+    p.handoff()
     url = reverse(
         "discovery-managed",
         kwargs={"binding": p.uid},
     )
-    for operation in ("validate", "scan"):
-        assert (p.probe() if operation == "validate" else p.run()).status_code == 202
-        p.launch(claim=False)
-        assert p.job.intent == operation
-        put(
-            "job",
-            {
-                "RUN": str(p.job.pk),
-                "ATTEMPT": str(p.attempt.pk),
-                "TASK": p.task["taskArn"],
-                "WORKER_KEY": p.keys["worker_key"],
-                "CALLBACK_ROUTE": p.doc["parameters"]["CallbackRoute"],
-                "CALLBACK": "https://fixture.invalid" + url,
-                "AWS_REGION": "eu-west-2",
-            },
-        )
-        ops = []
-        while True:
-            msg = take("request")
-            op = json.loads(msg["data"])["op"]
-            assert msg["route"] and msg["route"] not in msg["url"]
-            assert msg["url"] == "https://fixture.invalid" + url
-            assert (
-                "fixture-email@" not in msg["data"] and "private.txt" not in msg["data"]
+    now = timezone.now
+    with patch("django.utils.timezone.now", side_effect=now) as clock:
+        for operation in ("validate", "scheduled" if recurring else "scan"):
+            if operation == "scheduled":
+                assert (
+                    p.post(
+                        "schedule", **request(p, units=5, bytes=4096, seconds=180)
+                    ).status_code
+                    == 200
+                )
+                at = scheduling.next_window(p.source.policies.get())
+                offset = at - now()
+                clock.side_effect = lambda: now() + offset
+                p.cycle()
+                for _ in range(2):
+                    assert tick(p, at).status_code == 200
+                assert p.source.runs.filter(intent="scheduled").count() == 1
+            else:
+                assert (
+                    p.probe() if operation == "validate" else p.run()
+                ).status_code == 202
+            p.launch(claim=False)
+            assert p.job.intent == operation
+            put(
+                "job",
+                {
+                    "RUN": str(p.job.pk),
+                    "ATTEMPT": str(p.attempt.pk),
+                    "TASK": p.task["taskArn"],
+                    "WORKER_KEY": p.keys["worker_key"],
+                    "CALLBACK_ROUTE": p.doc["parameters"]["CallbackRoute"],
+                    "CALLBACK": "https://fixture.invalid" + url,
+                    "AWS_REGION": "eu-west-2",
+                },
             )
-            ops.append(op)
-            response = p.api.post(
-                url,
-                msg["data"].encode(),
-                content_type="application/json",
-                HTTP_DISCOVERY_ROUTE=msg["route"],
-                HTTP_DISCOVERY_TIME=msg["time"],
-                HTTP_DISCOVERY_SIGNATURE=msg["signature"],
-            )
-            put("response", {"status": response.status_code, "data": response.json()})
-            assert response.status_code == 200, op
-            if op == "manifest":
-                break
-        assert ops[0] == "claim" and ops[-1] == "manifest"
-        assert ops.count("unit") == int(operation == "scan")
-        p.stop()
-        job = p.source.runs.get(pk=p.job.pk)
-        assert job.state == "COMPLETED" and p.source.validated
-        if operation == "scan":
-            findings = set(
-                p.source.policies.get().issues.values_list("entity", flat=True)
-            )
-            assert "EMAIL_ADDRESS" in findings and job.coverage == "FULL"
-        else:
-            assert (
-                job.summary["reason"] == "ACCESS_OK"
-                and job.summary["checks"]["trust"] == "PASS"
-            )
-        print("PASS", p.source.scope["kind"], operation, ops, flush=True)
+            ops = []
+            while True:
+                msg = take("request")
+                op = json.loads(msg["data"])["op"]
+                assert msg["route"] and msg["route"] not in msg["url"]
+                assert msg["url"] == "https://fixture.invalid" + url
+                assert (
+                    "fixture-email@" not in msg["data"]
+                    and "private.txt" not in msg["data"]
+                )
+                ops.append(op)
+                response = p.api.post(
+                    url,
+                    msg["data"].encode(),
+                    content_type="application/json",
+                    HTTP_DISCOVERY_ROUTE=msg["route"],
+                    HTTP_DISCOVERY_TIME=msg["time"],
+                    HTTP_DISCOVERY_SIGNATURE=msg["signature"],
+                )
+                put(
+                    "response",
+                    {"status": response.status_code, "data": response.json()},
+                )
+                assert response.status_code == 200, op
+                if op == "manifest":
+                    break
+            assert ops[0] == "claim" and ops[-1] == "manifest"
+            assert ops.count("unit") == int(operation != "validate")
+            p.stop()
+            job = p.source.runs.get(pk=p.job.pk)
+            assert job.state == "COMPLETED" and p.source.validated
+            if operation != "validate":
+                findings = set(
+                    p.source.policies.get().issues.values_list("entity", flat=True)
+                )
+                assert "EMAIL_ADDRESS" in findings and job.coverage == "FULL"
+            else:
+                assert (
+                    job.summary["reason"] == "ACCESS_OK"
+                    and job.summary["checks"]["trust"] == "PASS"
+                )
+            print("PASS", p.source.scope["kind"], operation, ops, flush=True)

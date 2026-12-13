@@ -38,6 +38,21 @@ def audit(source, actor, action, run=None, issue=None, **detail):
     )
 
 
+def clear_schedule(source, reason):
+    """Caller holds a source lock and saves both pointers with the transition."""
+    prior = source.schedule or source.paused_policy
+    if prior and source.scope.get("managed"):
+        policy = source.policies.get(tenant_id=source.tenant_id, pk=prior)
+        audit(
+            source,
+            policy.actor,
+            "SCHEDULE_CLOSED",
+            revision=policy.revision,
+            reason=reason,
+        )
+    source.paused_policy = source.schedule = None
+
+
 def context(source):
     asset = source.resource
     tags = {tag.key.lower(): tag.value for tag in asset.tags.all()}
@@ -149,7 +164,10 @@ def lock_for_admission(source, actor, intent):
 @transaction.atomic
 def create_policy(source, actor, settings):
     current = lock_for_admission(source, actor, "scan")
-    if (current.schedule or settings.get("frequency")) and not may_manage_scan(
+    if (
+        (current.schedule and not current.scope.get("managed"))
+        or settings.get("frequency")
+    ) and not may_manage_scan(
         current.tenant_id, actor, current.resource.provider, "validate"
     ):
         raise PermissionDenied("Source configuration access is required.")
@@ -170,8 +188,9 @@ def create_policy(source, actor, settings):
             "scope": source.scope,
         },
     )
-    source.schedule = policy.id if settings.get("frequency") else None
-    source.save(update_fields=["schedule", "updated_at"])
+    if not current.scope.get("managed"):
+        source.schedule = policy.id if settings.get("frequency") else None
+        source.save(update_fields=["schedule", "updated_at"])
     audit(source, actor, "POLICY_CREATED", revision=revision)
     return policy
 
@@ -213,6 +232,13 @@ def create_run(
         )
     ):
         raise ValidationError("Confirm the access check for this runtime.")
+    if intent == "validate" and source.scope.get("managed"):
+        from data_discovery.onboarding import returned
+
+        if not returned(source):
+            raise ValidationError(
+                "Complete the AWS console handoff before the access check."
+            )
     prior = source.runs.filter(tenant_id=source.tenant_id, key=key).first()
     target = issue.pk if issue else None
     if prior:
@@ -459,7 +485,7 @@ def finish(run, attempt, success, *, publish=True):
         if run.source.scope.get("managed"):
             run.source.enabled = run.source.validated
             if not run.source.validated:
-                run.source.schedule = None
+                clear_schedule(run.source, "CHECK_FAILED")
         run.source.actor = run.actor
         run.source.save()
         report["checks"] = manifest.get("checks", {})

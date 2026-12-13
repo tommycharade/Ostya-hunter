@@ -19,12 +19,13 @@ from data_discovery import registry
 from data_discovery.bindings import approved_scope
 from data_discovery.controller import reconcile
 from data_discovery.onboarding import encode, open_seal
-from data_discovery.service import audit
+from data_discovery.service import audit, clear_schedule
 from django.conf import settings
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-TEMPLATE_SHA256 = "a46aedc1e05c2cbb07d93adf0a455958c2e0695875286568e1db0d14ce4bcf41"
+TEMPLATE_SHA256 = "0abf8123e2db78cb5118d4c41e2b8c37adf3bb96f10da5ae387912f5e24e41d1"
+PREVIOUS_TEMPLATE = "a46aedc1e05c2cbb07d93adf0a455958c2e0695875286568e1db0d14ce4bcf41"
 DOMAIN = b"ostya-discovery-runtime-v1:"
 PARAMETERS = {
     "RepositoryName": r"[a-z0-9]+(?:[._/-][a-z0-9]+)*",
@@ -64,7 +65,16 @@ def require(ok):
         raise ValidationError(registry.UNAVAILABLE)
 
 
-def plan(tenant, binding, parameters, expires, *, revision=None, route=None):
+def plan(
+    tenant,
+    binding,
+    parameters,
+    expires,
+    *,
+    revision=None,
+    route=None,
+    template=TEMPLATE_SHA256,
+):
     """Derive all grant-specific fields. Only deployment metadata may be supplied."""
     grant, terms = registry.authority(tenant, binding)
     when = datetime.fromisoformat(expires)
@@ -92,6 +102,13 @@ def plan(tenant, binding, parameters, expires, *, revision=None, route=None):
         "WorkerSecret": secrets + r"worker-[A-Za-z0-9]{6}",
         "ScheduleSecret": secrets + r"schedule-[A-Za-z0-9]{6}",
     }
+    if template == TEMPLATE_SHA256:
+        parameters = {"TimerState": "DISABLED", **parameters}
+        patterns["TimerState"] = "DISABLED|ENABLED"
+        if parameters["TimerState"] == "ENABLED":
+            require(settings.DISCOVERY_MANAGED_SCHEDULING is True)
+    else:
+        require(template == PREVIOUS_TEMPLATE and revision is not None)
     require(
         set(parameters) == set(patterns)
         and all(re.fullmatch(pattern, parameters[k]) for k, pattern in patterns.items())
@@ -110,7 +127,7 @@ def plan(tenant, binding, parameters, expires, *, revision=None, route=None):
         "grant": grant.digest,
         "revision": revision,
         "runtime": str(rid),
-        "template": TEMPLATE_SHA256,
+        "template": template,
         "account": account,
         "region": region,
         "expires": expires,
@@ -141,6 +158,8 @@ def verify(tenant, binding, release):
     require(type(revision) is int and 0 < revision <= 2147483647)
     params = document["parameters"]
     platform = {k: params[k] for k in (*PARAMETERS, "WorkerSecret", "ScheduleSecret")}
+    if document["template"] == TEMPLATE_SHA256:
+        platform["TimerState"] = params["TimerState"]
     require(
         document
         == plan(
@@ -150,6 +169,7 @@ def verify(tenant, binding, release):
             document["expires"],
             revision=revision,
             route=params["CallbackRoute"],
+            template=document["template"],
         )
     )
     return document
@@ -171,6 +191,40 @@ def pairs(items, key, value):
     return result
 
 
+def observe_timer(doc, outputs, expected):
+    region, account = doc["region"], doc["account"]
+    arn = outputs["TimerArn"]
+    match = re.fullmatch(
+        f"arn:aws:scheduler:{region}:{account}:schedule/default/([A-Za-z0-9_.-]+)", arn
+    )
+    require(
+        match
+        and re.fullmatch(
+            f"arn:aws:lambda:{region}:{account}:function:[A-Za-z0-9_-]+",
+            outputs["TimerTargetArn"],
+        )
+        and re.fullmatch(
+            f"arn:aws:iam::{account}:role/[A-Za-z0-9+=,.@_-]+", outputs["TimerRoleArn"]
+        )
+    )
+    timer = client("scheduler", region).get_schedule(GroupName="default", Name=match[1])
+    require(
+        timer["Arn"] == arn
+        and timer["State"] == doc["parameters"]["TimerState"]
+        and timer["ScheduleExpression"] == expected["ScheduleExpression"]
+        and timer["ScheduleExpressionTimezone"] == "UTC"
+        and timer["FlexibleTimeWindow"] == {"Mode": "OFF"}
+        and not timer.get("StartDate")
+        and not timer.get("EndDate")
+        and timer["Target"]
+        == {
+            **expected["Target"],
+            "Arn": outputs["TimerTargetArn"],
+            "RoleArn": outputs["TimerRoleArn"],
+        }
+    )
+
+
 def observe(doc):
     """Compare the original stack, outputs and live workflow to the signed plan."""
     region = doc["region"]
@@ -190,7 +244,7 @@ def observe(doc):
     ]
     if isinstance(template, str):
         template = json.loads(template)
-    require(hashlib.sha256(encode(template)).hexdigest() == TEMPLATE_SHA256)
+    require(hashlib.sha256(encode(template)).hexdigest() == doc["template"])
     outputs = pairs(stack["Outputs"], "OutputKey", "OutputValue")
     require(
         set(outputs) == set(template["Outputs"])
@@ -226,6 +280,8 @@ def observe(doc):
         and live["roleArn"] == outputs["WorkflowRoleArn"]
         and live["stateMachineArn"] == outputs["StateMachine"]
     )
+    if doc["template"] == TEMPLATE_SHA256:
+        observe_timer(doc, outputs, template["Resources"]["Timer"]["Properties"])
     definition = template["Resources"]["Workflow"]["Properties"]["Definition"]
     task = definition["States"]["Inspect"]["Parameters"]
     task.update(Cluster=outputs["ClusterArn"], TaskDefinition=outputs["TaskDefinition"])
@@ -291,7 +347,8 @@ def register(tenant, binding, release):
         b = registry.resolve(tenant, binding, registry.load_secret)
         source.scope = approved_scope(b, source.resource)
         source.enabled = source.validated = False
-        source.schedule = source.controller_seen = None
+        clear_schedule(source, "RUNTIME_REPLACED")
+        source.controller_seen = None
         source.save()
         audit(
             source,
@@ -325,6 +382,10 @@ def poll(tenant, binding):
         require(approved_scope(b, source.resource) == source.scope)
         source.controller_seen = timezone.now()
         source.save(update_fields=["controller_seen"])
+        if source.schedule and b.get("timer"):
+            from data_discovery.scheduling import missed
+
+            missed(source)
         return b
 
 
@@ -334,12 +395,14 @@ def fence(tenant, binding, revision):
         source = locked(tenant, binding)
         if source.scope.get("runtime") != revision:
             return
-        source.controller_seen = source.schedule = None
+        clear_schedule(source, "RUNTIME_UNAVAILABLE")
+        source.controller_seen = None
         source.enabled = source.validated = False
         source.save(
             update_fields=[
                 "controller_seen",
                 "schedule",
+                "paused_policy",
                 "enabled",
                 "validated",
                 "updated_at",

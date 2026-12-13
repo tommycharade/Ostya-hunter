@@ -56,6 +56,8 @@ function actions() {
     approve: vi.fn().mockResolvedValue(true),
     disconnect: vi.fn(),
     revisit: vi.fn(),
+    begin: vi.fn(),
+    finish: vi.fn(),
   };
 }
 const button = (name: string | RegExp) => page.getByRole("button", { name });

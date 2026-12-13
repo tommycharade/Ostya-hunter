@@ -175,7 +175,15 @@ def resolve(tenant, binding, load):
             isinstance(v, str) for v in secrets.values()
         ):
             raise ValueError
+        params = (
+            open_seal(bytes(runtime.release), "runtime")["approval"]["plan"][
+                "parameters"
+            ]
+            if runtime.release
+            else {}
+        )
         b = {
+            "timer": params.get("TimerState") == "ENABLED",
             **secrets,
             **{
                 k: terms[k]

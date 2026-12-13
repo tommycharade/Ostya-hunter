@@ -90,6 +90,12 @@ export function ScanForm({
   const [id, setId] = useState(rows[0]?.id);
   const [confirmed, confirm] = useState("");
   const [frequency, setFrequency] = useState("0");
+  const [limits, setLimits] = useState<Record<string, number>>({
+    units: 100,
+    bytes: 64,
+    seconds: 300,
+  });
+  const runs = frequency === "1" ? 24 : 1;
   const source = rows.find((r) => r.id === id);
   if (!source)
     return (
@@ -100,11 +106,16 @@ export function ScanForm({
     );
   const { scope, validated, overview } = source.attributes;
   const check = !validated || recheck;
+  const recurring = !!scope.setup && frequency !== "0";
+  const reference = overview.schedule?.id ?? null;
+  const consentId = [id, scope.runtime, reference, frequency].join("/");
+  const canSchedule = connect && scope.timer === true;
   const ready =
     !scope.setup ||
     (scope.setup === "approved" &&
       scope.runtime_state === "ready" &&
-      !!scope.runtime);
+      !!scope.runtime &&
+      scope.handoff !== "required");
   const needsConsent = !!scope.setup && confirmed !== scope.runtime;
   const logs = scope.kind === "logs";
   const running = active(overview.runs[0]?.state);
@@ -125,7 +136,13 @@ export function ScanForm({
         }
         if (data.until) data.until = new Date(String(data.until)).toISOString();
         else delete data.until;
-        submit(id, "run", {
+        if (recurring && (!canSchedule || confirmed !== consentId)) return;
+        submit(id, recurring ? "schedule" : "run", {
+          ...(recurring && {
+            runtime: scope.runtime,
+            previous: reference,
+            confirm_schedule: true,
+          }),
           ...data,
           hours: data.hours ?? 1,
           bytes: Number(data.bytes) * 1048576,
@@ -210,6 +227,7 @@ export function ScanForm({
             <FieldLabel>Policy for detected identifiers</FieldLabel>
             <Choice
               name="rule"
+              onChange={() => confirm("")}
               label="Policy"
               initial="clarify"
               options={[
@@ -224,6 +242,7 @@ export function ScanForm({
               <FieldLabel>Inspection</FieldLabel>
               <Choice
                 name="mode"
+                onChange={() => confirm("")}
                 label="Inspection"
                 initial="full"
                 options={[
@@ -238,9 +257,12 @@ export function ScanForm({
                 name="frequency"
                 label="Schedule"
                 value={frequency}
-                onChange={setFrequency}
+                onChange={(value) => {
+                  confirm("");
+                  setFrequency(value);
+                }}
                 options={
-                  connect && !scope.setup
+                  connect && (!scope.setup || canSchedule)
                     ? [
                         ["0", "Once"],
                         ["1", "Hourly"],
@@ -263,7 +285,12 @@ export function ScanForm({
                   name={String(key)}
                   type="number"
                   required
-                  defaultValue={initial}
+                  defaultValue={limits[String(key)] ?? initial}
+                  onChange={(event) => {
+                    confirm("");
+                    const value = Number(event.target.value);
+                    setLimits((old) => ({ ...old, [String(key)]: value }));
+                  }}
                   min={min}
                   max={max}
                 />
@@ -278,16 +305,60 @@ export function ScanForm({
               <Input id="until" name="until" type="datetime-local" />
             </Field>
           )}
-          {scope.setup && (
-            <p className="text-sm">
-              This managed source supports on-demand scans only.
-            </p>
-          )}
           <p className="text-text-neutral-tertiary text-xs">
-            UK English pilot · Experimental detectors · 2 MiB per object. This
-            saves the policy and replaces any existing schedule for this scope.
+            UK English pilot · Experimental detectors
+            {logs ? "." : " · 2 MiB per object."}
+            {scope.setup
+              ? recurring
+                ? " The limits above apply to each run."
+                : " This scan leaves saved schedules unchanged."
+              : " This saves the policy and replaces any existing schedule for this scope."}
           </p>
-          <Button disabled={busy}>Start scan</Button>
+          {recurring && (
+            <div className="bg-bg-neutral-secondary flex flex-col gap-2 rounded-md p-3 text-sm">
+              <p>
+                {frequency === "1"
+                  ? "Every hour on the hour, up to 24 runs per day."
+                  : "Once a day at 00:00 UTC."}{" "}
+                Saving does not start a scan.
+              </p>
+              <p>
+                Daily maximum · {(runs * limits.units).toLocaleString("en-GB")}{" "}
+                {logs ? "events" : "objects"} ·{" "}
+                {(runs * limits.bytes).toLocaleString("en-GB")} MiB ·{" "}
+                {(runs * limits.seconds).toLocaleString("en-GB")} seconds. All
+                scans share the organisation’s rolling 24-hour budget.
+              </p>
+              {logs && (limits.hours ?? 1) !== Number(frequency) && (
+                <p role="status">
+                  {(limits.hours ?? 1) < Number(frequency)
+                    ? "This window leaves gaps between runs. Choose 24 previous hours for a full day."
+                    : "These windows overlap. Some events may be inspected more than once."}
+                </p>
+              )}
+              <label className="flex items-start gap-2">
+                <Checkbox
+                  disabled={busy}
+                  checked={confirmed === consentId}
+                  onCheckedChange={(v) => confirm(v === true ? consentId : "")}
+                />
+                {reference
+                  ? "I approve replacing the saved schedule with this recurring policy."
+                  : "I approve recurring scans with these limits."}
+              </label>
+            </div>
+          )}
+          <Button
+            disabled={
+              busy || (recurring && (!canSchedule || confirmed !== consentId))
+            }
+          >
+            {recurring
+              ? reference
+                ? "Replace schedule"
+                : "Save schedule"
+              : "Start scan"}
+          </Button>
         </>
       )}
     </form>

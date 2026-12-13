@@ -6,6 +6,8 @@ import { ContentLayout } from "@/components/shadcn/content-layout";
 import { sources } from "./_actions";
 import { discoveryAccess, saveDiscoveryAccess } from "./_actions/access";
 import {
+  beginHandoff,
+  finishHandoff,
   listInventory,
   revisitScope,
   prepareScope,
@@ -48,6 +50,8 @@ export default async function Page({
             setup={
               current && rights.includes("configure")
                 ? {
+                    begin: beginHandoff.bind(null, current.scope),
+                    finish: finishHandoff.bind(null, current.scope),
                     list: listInventory.bind(null, current.scope),
                     revisit: revisitScope.bind(null, current.scope),
                     prepare: prepareScope.bind(null, current.scope),

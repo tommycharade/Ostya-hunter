@@ -46,7 +46,8 @@ def test_release_template():
     template = runtime_template()
     assert hashlib.sha256(encode(template)).hexdigest() == managed.TEMPLATE_SHA256
     props = {name: r["Properties"] for name, r in template["Resources"].items()}
-    assert props["Timer"]["State"] == "DISABLED"
+    assert props["Timer"]["State"] == {"Ref": "TimerState"}
+    assert template["Parameters"]["TimerState"]["Default"] == "DISABLED"
     task = props["Definition"]["ContainerDefinitions"][0]
     assert ":::${WorkerVersion}" in str(task["Secrets"])
     tick = props["Tick"]
@@ -96,15 +97,22 @@ class Platform:
             k: uuid4().hex for k in ("locator_key", "worker_key", "schedule_key")
         }
         self.cf, self.sfn, self.ecs = Mock(), Mock(), Mock()
-        fake = {"cloudformation": self.cf, "stepfunctions": self.sfn, "ecs": self.ecs}
+        self.scheduler = Mock()
+        fake = {
+            "scheduler": self.scheduler,
+            "cloudformation": self.cf,
+            "stepfunctions": self.sfn,
+            "ecs": self.ecs,
+        }
         monkeypatch.setattr(managed, "client", lambda service, region: fake[service])
         self.secret = Mock(return_value=self.keys)
         monkeypatch.setattr(managed.registry, "load_secret", self.secret)
         self.prepare()
 
-    def prepare(self):
+    def prepare(self, timer=False):
         prefix = f"arn:aws:secretsmanager:eu-west-2:111111111111:secret:ostya/discovery/{self.uid}/"
         self.params = {
+            "TimerState": "ENABLED" if timer else "DISABLED",
             "RepositoryName": "fixture",
             "ImageDigest": "sha256:" + "a" * 64,
             "ApiOrigin": "https://fixture.invalid",
@@ -129,6 +137,8 @@ class Platform:
             "ExecutionRoleArn": "arn:aws:iam::111111111111:role/Execution",
             "WorkflowRoleArn": "arn:aws:iam::111111111111:role/Workflow",
             "ControllerPolicyArn": "arn:aws:iam::111111111111:policy/Controller",
+            "TimerRoleArn": "arn:aws:iam::111111111111:role/Timer",
+            "TimerTargetArn": "arn:aws:lambda:eu-west-2:111111111111:function:Tick",
             "TimerArn": "arn:aws:scheduler:eu-west-2:111111111111:schedule/default/fixture",
             "TaskDefinition": "arn:aws:ecs:eu-west-2:111111111111:task-definition/fixture:"
             + str(self.doc["revision"]),
@@ -153,6 +163,14 @@ class Platform:
         self.cf.get_template.side_effect = lambda **kwargs: {
             "TemplateBody": deepcopy(self.template)
         }
+        self.scheduler.get_schedule.return_value = {
+            **deepcopy(self.template["Resources"]["Timer"]["Properties"]),
+            "State": self.params["TimerState"],
+            "Arn": self.output["TimerArn"],
+        }
+        self.scheduler.get_schedule.return_value["Target"].update(
+            Arn=self.output["TimerTargetArn"], RoleArn=self.output["TimerRoleArn"]
+        )
         flow = runtime_template()["Resources"]["Workflow"]["Properties"]["Definition"]
         flow["States"]["Inspect"]["Parameters"].update(
             Cluster=self.output["ClusterArn"],
@@ -196,6 +214,17 @@ class Platform:
             ),
             content_type="application/vnd.api+json",
         )
+
+    def handoff(self):
+        start = self.post("handoff", runtime=self.doc["runtime"])
+        assert start.status_code == 200, start.content
+        details = start.json()["data"]["attributes"]
+        response = self.post(
+            "complete",
+            ticket=details["ticket"],
+            role=self.doc["parameters"]["ContentRole"],
+        )
+        assert response.status_code == 200, response.content
 
     def probe(self):
         return self.post("validate", confirm_probe=True, runtime=self.doc["runtime"])
@@ -351,6 +380,7 @@ def test_managed_roundtrip(platform):
     p = platform
     p.register()
     p.cycle()
+    p.handoff()
     response = p.probe()
     assert response.status_code == 202, response.content
     assert response.json()["data"]["attributes"]["scope"]["runtime_state"] == "ready"
@@ -408,6 +438,7 @@ def test_drift_fences_and_drains(platform):
     p = platform
     p.register()
     p.cycle()
+    p.handoff()
     assert p.probe().status_code == 202
     p.launch()
     p.stack["StackStatus"] = "UPDATE_IN_PROGRESS"
@@ -453,6 +484,7 @@ def test_controller_commands_and_staleness(platform, monkeypatch):
     stale.save()
     assert p.probe().status_code == 403
     p.cycle()
+    p.handoff()
     assert p.probe().status_code == 202
     attrs(send(p.api, "disconnect", source=str(p.source.pk)))
     assert not p.source.enabled and p.source.runs.get().state == "CANCELLED"
@@ -466,6 +498,7 @@ def test_inconclusive_probe_cannot_enable(platform, reason):
     p = platform
     p.register()
     p.cycle()
+    p.handoff()
     assert p.probe().status_code == 202
     p.launch()
     checks = {
@@ -488,6 +521,7 @@ def test_no_restart_without_task_evidence(platform):
     p = platform
     p.register()
     p.cycle()
+    p.handoff()
     assert p.probe().status_code == 202
     p.sfn.describe_execution.side_effect = ClientError(
         {"Error": {"Code": "ExecutionDoesNotExist"}}, "DescribeExecution"

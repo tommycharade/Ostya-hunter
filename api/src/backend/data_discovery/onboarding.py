@@ -234,3 +234,73 @@ def approval(source, actor):
     ):
         raise ValidationError(INVALID)
     return {"digest": grant.digest, "template": template(terms)}
+
+
+def returned(source):
+    from api.models import DiscoveryEvent
+
+    return DiscoveryEvent.objects.filter(
+        tenant_id=source.tenant_id,
+        source=source,
+        action="CONSOLE_RETURNED",
+        detail__runtime=source.scope.get("runtime"),
+    ).exists()
+
+
+def handoff(source, actor, fields):
+    """A reported stack output establishes intent only. A separate worker checks access."""
+    from data_discovery.registry import current_runtime
+    from rest_framework.exceptions import PermissionDenied
+
+    if not source.scope.get("managed") or not current_runtime(source):
+        raise PermissionDenied(INVALID)
+    approved = approval(source, actor)
+    grant = source.grant
+    terms = open_seal(bytes(grant.sealed), "grant")
+    identity = {
+        "tenant": str(source.tenant_id),
+        "source": str(source.pk),
+        "actor": str(actor),
+        "runtime": source.scope["runtime"],
+        "decision": approved["digest"],
+    }
+    if "ticket" not in fields:
+        if str(fields["runtime"]) != identity["runtime"]:
+            raise ValidationError(INVALID)
+        expires = (timezone.now() + timedelta(minutes=15)).isoformat()
+        ticket = fernet.encrypt(
+            encode({"console": {**identity, "expires": expires}})
+        ).decode()
+        audit(source, actor, "CONSOLE_OPENED", runtime=identity["runtime"])
+        return {
+            **approved,
+            "source": str(source.pk),
+            "runtime": identity["runtime"],
+            "ticket": ticket,
+            "expires": expires,
+            "account": terms["account"],
+            "region": terms["region"],
+            "stack": "OstyaDiscoveryReader-" + grant.pk.hex,
+        }
+    proof = open_seal(fields["ticket"].encode(), "console")
+    expires = proof.pop("expires")
+    if proof != identity or datetime.fromisoformat(expires) <= timezone.now():
+        raise ValidationError(INVALID)
+    role = f"arn:aws:iam::{terms['account']}:role/{terms['reader']}"
+    if fields["role"] != role:
+        raise ValidationError(
+            "Check the AWS account and the ContentRole output for this source."
+        )
+    if not returned(source):
+        audit(
+            source,
+            actor,
+            "CONSOLE_RETURNED",
+            runtime=identity["runtime"],
+            decision=approved["digest"],
+        )
+    return {
+        "state": "returned",
+        "source": str(source.pk),
+        "runtime": identity["runtime"],
+    }

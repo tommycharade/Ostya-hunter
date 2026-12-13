@@ -90,7 +90,9 @@ def admit(tenant, policy):
     totals = usage(tenant)
     for name, increment in {"active": 1, "runs": 1, **reservation(policy)}.items():
         if totals[name] + increment > caps[name]:
-            raise ValidationError(f"Tenant discovery {name} limit reached.")
+            raise ValidationError(
+                f"Tenant discovery {name} limit reached.", code="budget"
+            )
 
 
 def status(source):

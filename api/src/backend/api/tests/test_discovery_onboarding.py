@@ -6,7 +6,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
-from api.models import DiscoverySource, Resource, ResourceScanSummary
+from api.models import DiscoverySource, Resource, ResourceScanSummary, fernet
 from django.urls import reverse
 from django.utils import timezone
 
@@ -352,7 +352,11 @@ def test_managed_resolver_is_pinned_and_tenant_scoped(authenticated_client, inve
             tenant_id=tenant,
             grant=grant,
             revision=n,
-            release=b"test-only",
+            release=fernet.encrypt(
+                json.dumps(
+                    {"runtime": {"approval": {"plan": {"parameters": {}}}}}
+                ).encode()
+            ),
             cluster="arn:aws:ecs:eu-west-2:111111111111:cluster/synthetic",
             machine="arn:aws:states:eu-west-2:111111111111:stateMachine:synthetic",
             schedule="arn:aws:scheduler:eu-west-2:111111111111:schedule/default/synthetic",
@@ -459,7 +463,7 @@ def check_managed_callback(client, grant, binding, loader, runtime):
             assert deliver("tampered" + route, binding["schedule_key"]) == 403
             read.assert_not_called()
             assert deliver(route, binding["worker_key"]) == 403
-            assert deliver(route, binding["schedule_key"]) == 200
+            assert deliver(route, binding["schedule_key"]) == 403
             assert not source.runs.exists()
             prior = grant.runtimes.get(revision=1)
             read.reset_mock()

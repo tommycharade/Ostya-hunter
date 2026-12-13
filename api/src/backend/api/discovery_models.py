@@ -33,6 +33,7 @@ class DiscoverySource(Record):
     validated = models.BooleanField(default=False)
     enabled = models.BooleanField(default=True)
     schedule = models.UUIDField(null=True)
+    paused_policy = models.UUIDField(null=True)
     controller_seen = models.DateTimeField(null=True)
     grant_pending = models.BooleanField(default=False)
 
@@ -169,6 +170,7 @@ class DiscoveryFinding(Record):
 class DiscoveryEvent(Record):
     source = models.ForeignKey(DiscoverySource, on_delete=models.CASCADE)
     actor = models.UUIDField()
+    occurrence = models.DateTimeField(null=True)
     action = models.CharField(max_length=48)
     run = models.ForeignKey(DiscoveryRun, null=True, on_delete=models.CASCADE)
     issue = models.ForeignKey(
@@ -177,7 +179,14 @@ class DiscoveryEvent(Record):
     detail = models.JSONField(default=dict)
 
     class Meta:
-        constraints = [security("event", True)]
+        constraints = [
+            security("event", True),
+            models.UniqueConstraint(
+                fields=("tenant", "source", "occurrence"),
+                condition=models.Q(occurrence__isnull=False),
+                name="discovery_occurrence",
+            ),
+        ]
 
     class JSONAPIMeta:
         resource_name = "discovery-events"

@@ -4,7 +4,7 @@
 
 Read the [access, coverage and offboarding guide](foundation.md) before upgrading. Discovery is disabled until an organisation administrator grants selected roles access.
 
-Start new connections with the [inventory and approval workflow](onboarding.md). For managed sources, continue with the [signed runtime and access check](managed-runtime.md). The earlier operator binding file is for existing pilot sources only.
+Start new connections with the [inventory and approval workflow](onboarding.md). For managed sources, see the [signed runtime and access check](managed-runtime.md) and [AWS console setup and scheduling](scheduling.md). The earlier operator binding file is for existing pilot sources only.
 
 Use the [testing strategy](testing-strategy.md) and [traceability matrix](test-matrix.md) to plan engineering review and pilot acceptance.
 
@@ -112,9 +112,11 @@ Use Hunter JSON:API at `/api/v1/data-discovery` with type `discovery-sources`. I
 | --- | --- |
 | GET collection, GET `/{source}` | Paginated inventory sources, optional `filter[resource]`. Nested reports show up to 50 latest runs, 50 policies, 100 latest issues and 20 events per issue. |
 | POST collection | Register an approved `binding` UUID. Requires provider and scan management. |
-| POST `/{source}/validate` | Requires both permissions. Supply a new UUID `key`. |
-| POST `/{source}/run` | Scan management. Supply `key`, `rule` (expected, clarify or prohibit), `mode` (full or sample), `units`, `bytes`, `seconds`, `hours`, optional ISO `until` and `frequency` (0 once, 1 hourly, 24 daily UTC). Saving a new policy replaces the schedule. The response accepts work with HTTP 202. |
-| POST `/{source}/pause` | Stop scheduled enqueueing for this source. Requires provider and scan management. |
+| POST `/{source}/validate` | Requires both permissions. Supply a new UUID key. Managed validation also requires a confirmed console return, the displayed runtime and confirm_probe set to true. |
+| POST /{source}/handoff and /{source}/complete | Original approver with configuration rights only. Start with a key and runtime. Return with a key, sealed ticket and exact ContentRole ARN. |
+| POST /{source}/schedule and /{source}/resume | Managed sources only. Include key, runtime, previous policy UUID and confirm_schedule set to true. For the first schedule use null for previous. Supply rolling scan settings and frequency 1 or 24 on save. Resume copies a paused policy into a new revision. |
+| POST `/{source}/run` | Scan management. Supply `key`, `rule` (expected, clarify or prohibit), `mode` (full or sample), `units`, `bytes`, `seconds`, `hours`, optional ISO `until` and `frequency` (0 once, 1 hourly, 24 daily UTC). For managed sources this endpoint accepts only frequency 0 and preserves recurring work. Legacy sources retain their earlier replacement behaviour. The response accepts work with HTTP 202. |
+| POST `/{source}/pause` | Stop future admissions. For managed sources include the displayed runtime, previous policy UUID and a new key. Requires provider and scan management. |
 | POST `/{source}/runs/{run}/cancel` | Set cancellation requested. Reconcile outstanding tasks before reporting cancellation. |
 | GET `/{source}/runs/{run}/units` | Scan managers only. Paginated opaque locations, field paths, outcomes and occurrence scores. |
 | POST `/{source}/findings/{issue}/review` | Account management. Action and reason required. ASSIGN takes a team or owner. FALSE_POSITIVE and EXCEPTION require 1–365 days. Never paste source values into free text. |

@@ -106,3 +106,43 @@ describe("Discovery request scope", () => {
     expect(await discoveryAccess()).toBeNull();
   });
 });
+
+it("rejects fixed windows and missing consent for recurring scans", async () => {
+  const fetcher = vi
+    .fn()
+    .mockResolvedValue(new Response(null, { status: 200 }));
+  vi.stubGlobal("fetch", fetcher);
+  const source = crypto.randomUUID();
+  const body = {
+    runtime: crypto.randomUUID(),
+    key: crypto.randomUUID(),
+    previous: null,
+    confirm_schedule: true,
+    frequency: "1",
+    mode: "full",
+    rule: "clarify",
+    bytes: 1048576,
+    seconds: "120",
+    units: "10",
+    hours: "1",
+  };
+  for (const changes of [
+    { frequency: "0" },
+    { until: "2026-12-12T11:00:00Z" },
+    { confirm_schedule: false },
+    { previous: "other" },
+  ]) {
+    expect(await change(source, "schedule", { ...body, ...changes })).toBe(
+      false,
+    );
+  }
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(await change(source, "schedule", body)).toBe(true);
+  expect(JSON.parse(fetcher.mock.calls[0][1].body).data.attributes).toEqual({
+    ...body,
+    frequency: 1,
+    seconds: 120,
+    units: 10,
+    hours: 1,
+  });
+});

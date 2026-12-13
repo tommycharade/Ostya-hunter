@@ -109,7 +109,12 @@ def approved_scope(b, asset):
     ).hex()
     return {
         **(
-            {"managed": True, "runtime": b["runtime"], "signer": b["signer"]}
+            {
+                "managed": True,
+                "runtime": b["runtime"],
+                "signer": b["signer"],
+                **({"timer": True} if b.get("timer") else {}),
+            }
             if b.get("runtime")
             else {}
         ),
