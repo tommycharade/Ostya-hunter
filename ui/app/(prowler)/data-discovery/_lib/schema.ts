@@ -2,6 +2,24 @@ import { z } from "zod";
 const counts = z.record(z.string(), z.number());
 const scope = z.object({
   runtime: z.uuid().optional(),
+  transition: z
+    .object({
+      state: z.enum([
+        "creating",
+        "failed",
+        "retiring",
+        "remove_reader",
+        "reader_present",
+        "session_wait",
+        "verified",
+      ]),
+      stack: z
+        .string()
+        .regex(/^OstyaDiscoveryReader-[a-f0-9]{32}$/)
+        .optional(),
+      after: z.iso.datetime({ offset: true }).optional(),
+    })
+    .optional(),
   handoff: z.enum(["required", "returned"]).optional(),
   timer: z.boolean().optional(),
   runtime_state: z.enum(["ready", "offline", "expired"]).optional(),

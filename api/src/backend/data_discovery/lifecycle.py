@@ -98,6 +98,15 @@ def retired_binding(tenant, uid, action):
     if source.enabled or source.schedule or source.validated:
         raise CommandError("Retire the binding before recovery.")
     if action == "confirm-revoked":
+        if (
+            source.scope.get("managed")
+            or DiscoveryGrant.objects.filter(tenant_id=tenant, source=source)
+            .exclude(state="historical")
+            .exists()
+        ):
+            raise CommandError(
+                "Managed grants require evidence from discovery_runtime."
+            )
         if unsettled(selected) or uid in bindings():
             raise CommandError("Removal or stop confirmation is outstanding.")
         grants = DiscoveryGrant.objects.filter(tenant_id=tenant, source=source)

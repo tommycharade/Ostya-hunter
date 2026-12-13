@@ -16,7 +16,7 @@ Run from the indicated directory with the repository prerequisites installed. Us
 | Full UI | ui | `pnpm run healthcheck && pnpm run lint:knip && pnpm run test:unit && pnpm run test:integration && pnpm run build` |
 | Templates | Repository root | `cfn-lint -r eu-west-2 -t infra/data-discovery/*.json` |
 | Packaged worker | services/data-scanner | Follow [offline verification](verification.md#offline-worker-verification) on the reviewed Linux image. |
-| Managed release | api/src/backend | `python -m pytest -q api/tests/test_discovery_onboarding.py api/tests/test_discovery_runtime.py api/tests/test_discovery_scheduling.py` with repository templates mounted at the repository root or under `/code` |
+| Managed release | api/src/backend | `python -m pytest -q api/tests/test_discovery_onboarding.py api/tests/test_discovery_runtime.py api/tests/test_discovery_scheduling.py api/tests/test_discovery_automation.py` with repository templates mounted at the repository root or under `/code` |
 | Worker and API contract | Repository root | Set `API_IMAGE` and `SCANNER_IMAGE` to the reviewed local images and run `bash scripts/data-discovery/contract.sh` as described in the [runtime guide](managed-runtime.md). |
 
 ## Local and Pull Request Cases
@@ -44,6 +44,9 @@ Run from the indicated directory with the repository prerequisites installed. Us
 | D19 | P0 | Console | Browser and API | Change workspace, account, role, ticket, expiry or runtime. Inspect the downloaded bytes, URL and audit. Replay a valid return. | Only the exact template downloads. No ticket in the URL or file. Only the original decision is accepted. A separate access check is mandatory. |
 | D20 | P0 | Timer integrity | Controller and API | Attempt disabled scheduling. Change target, input, timezone or timer state. Deliver the pinned Lambda payload twice and substitute the worker key. | Reject drift or the wrong key. Admit at most one job and retain the UTC slot. |
 | D21 | P0 | Schedule controls | Browser, API and worker | Change limits after consent, pause, resume, replace and rotate. Submit a one-off scan. Deliver stale, missed, overlapping, denied and over-budget occurrences. | No backfill. Show slot outcomes. Reconfirm changes. Manual scans preserve schedules. Rotation closes paused schedules and invalidates console tickets. |
+| D22 | P0 | Platform approval | Operator command and API | Preview with valid signed release. Change tenant, signer, expiry, template, processing account or action. Disconnect during identity check. | No AWS calls on preview. A single valid approval cannot authorise a different operation or cross a tenant boundary. |
+| D23 | P0 | Stack recovery | Operator command and contract | Lose the create response, substitute an event or stack, replay requests, simulate rollback and alter deployed parameters. | Require a matching root event and pinned physical ID. Never adopt by name. No forced or changed-stack deletion. |
+| D24 | P0 | Access withdrawal | API, browser and packaged worker | Retire during work. Exercise denied reads, wrong account, role reappearance, expiry and both customer checks. Inspect read-only and export views. | No legacy bypass or access expansion. Deletion stays blocked until positive evidence. Keep scan history and hide stack details from ordinary readers and exports. |
 
 ## Pending Staging and Acceptance Cases
 

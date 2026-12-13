@@ -59,6 +59,7 @@ class SourceSerializer(RLSSerializer):
             if key not in ("authority", "signer")
         }
         if data["scope"].get("managed"):
+            from data_discovery.automation import progress
             from data_discovery.registry import healthy, latest
             from django.utils import timezone
 
@@ -80,6 +81,19 @@ class SourceSerializer(RLSSerializer):
                     data["overview"]["schedule"]["next"] = None
                     data["enabled"] = data["validated"] = False
             data["scope"]["setup"] = grant.state if grant else "unavailable"
+            if grant:
+                view = self.context.get("view")
+                transition = progress(
+                    instance,
+                    grant,
+                    may_remove=(
+                        getattr(view, "action", None) in ("list", "retrieve")
+                        and grant.actor == self.context["request"].user.pk
+                        and "configure" in getattr(view, "rights", ())
+                    ),
+                )
+                if transition:
+                    data["scope"]["transition"] = transition
             data["scope"]["can_revisit"] = bool(
                 grant
                 and grant.state == "approved"

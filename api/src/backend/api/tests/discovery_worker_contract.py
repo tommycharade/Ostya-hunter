@@ -2,6 +2,7 @@
 
 import json
 import time
+from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -10,6 +11,16 @@ from data_discovery import scheduling
 from django.urls import reverse
 from django.utils import timezone
 
+from .test_discovery_automation import (
+    approved,
+    command,
+    disconnect,
+    step,
+    use_customer,
+)  # noqa: F401
+from .test_discovery_automation import (
+    ops as automation_fixture,  # noqa: F401
+)
 from .test_discovery_runtime import inventory, platform  # noqa: F401
 from .test_discovery_scheduling import request, tick
 
@@ -38,13 +49,15 @@ def take(path):
 
 
 @pytest.mark.parametrize("platform", [False, True], indirect=True, ids=["s3", "logs"])
-def test_packaged_worker_with_synthetic_aws(platform, settings):  # noqa: F811
-    p = platform
+def test_packaged_worker_with_synthetic_aws(automation_fixture, settings):  # noqa: F811
+    p = automation_fixture
     recurring = p.source.scope["kind"] == "logs"
     if recurring:
         settings.DISCOVERY_MANAGED_SCHEDULING = True
         p.prepare(timer=True)
-    p.register()
+    with patch("api.management.commands.discovery_runtime.time.sleep"):
+        assert command(p, approve=approved(p), watch=True)["state"] == "VERIFIED"
+    assert not p.source.enabled
     p.cycle()
     p.handoff()
     url = reverse(
@@ -128,3 +141,20 @@ def test_packaged_worker_with_synthetic_aws(platform, settings):  # noqa: F811
                     and job.summary["checks"]["trust"] == "PASS"
                 )
             print("PASS", p.source.scope["kind"], operation, ops, flush=True)
+
+        disconnect(p)
+        assert step(p, "deprovision")["state"] == "DELETING"
+        p.stack["StackStatus"] = "DELETE_COMPLETE"
+        assert step(p, "deprovision")["state"] == "PLATFORM_RETIRED"
+        use_customer(p)
+        assert step(p, "check-reader")["state"] == "SESSION_WAIT"
+        later = timezone.now() + timedelta(hours=13)
+        clock.side_effect = lambda: later
+        assert step(p, "check-reader")["state"] == "REVOKED"
+        assert (
+            not p.source.grant_pending
+            and not p.source.enabled
+            and not p.source.schedule
+        )
+        assert p.source.runs.filter(state="COMPLETED").count() == 2
+        print("PASS", p.source.scope["kind"], "revocation and history", flush=True)

@@ -41,6 +41,8 @@ An organisation freeze also freezes Discovery. It disables sources, removes sche
 
 Use the normal reconciler while the original approved binding is present. A missing task, an ambiguous task set or an unconfirmed workflow is a pending stop. Investigate the original execution and task under the authorised operational process. Do not delete rows or force a terminal status. Attempts now store the non-secret cluster, task definition, region and image digest in addition to the existing workflow and task IDs. No signing key or customer role is copied into this record.
 
+For managed grants follow [runtime retirement](runtime-automation.md#retirement-and-evidence). The final confirmation command below is restricted to legacy bindings and historical imports.
+
 The following commands are for the authorised operations team. They are not part of customer onboarding. Use the exact tenant and binding UUIDs. They are shown here for review only.
 
 ```sh
@@ -51,7 +53,7 @@ python manage.py discovery confirm-revoked --tenant TENANT_UUID --binding BINDIN
 
 - **Retire** disables one source and requests stops. A previous organisation freeze already does this.
 - **Drain** performs one stop-only reconciliation if the runtime file has been withdrawn. Repeat while a stop remains outstanding. It never launches work. For older attempts without references, restore the original approved configuration under change control. A completed command alone does not prove termination.
-- **Confirm revoked** records an operator attestation. First independently verify removal of the customer grant, schedule and binding, or document that the historical import never had a persistent grant. All runtime processes must use the same configuration. The command rejects a configured binding or outstanding work. It cannot independently inspect customer IAM. Managed revocation evidence remains a later delivery item.
+- **Confirm revoked** records an operator attestation. First independently verify removal of the customer grant, schedule and binding, or document that the historical import never had a persistent grant. All runtime processes must use the same configuration. The command rejects a configured binding or outstanding work. It cannot independently inspect customer IAM. Managed grants require separate platform and customer checks.
 
 Provider deletion, inventory cascades and organisation purge check the relevant work, holds and pending revocations. Complete cleanup through the existing lifecycle process. Never bypass a hold. A successful purge removes the Discovery source tree and preserves the platform audit ledger until organisation deletion.
 

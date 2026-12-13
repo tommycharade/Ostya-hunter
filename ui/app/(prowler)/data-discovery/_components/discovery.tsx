@@ -49,6 +49,7 @@ import {
   type Submit,
 } from "./controls";
 import { Findings, Overview, type Finding } from "./overview";
+import { RuntimeProgress } from "./runtime-progress";
 import { ScheduleStatus } from "./schedule-status";
 import { Setup, Disconnect, SavedApproval } from "./setup";
 
@@ -584,7 +585,7 @@ export function Discovery({
                                 ? "Connected"
                                 : "Validation required"
                               : s.setup === "revoking"
-                                ? "Awaiting AWS revocation"
+                                ? "Disconnecting"
                                 : s.setup === "revoked"
                                   ? "Disconnected"
                                   : s.setup === "approved"
@@ -596,16 +597,20 @@ export function Discovery({
                                           ? s.handoff === "required"
                                             ? "AWS setup required"
                                             : "Validation required"
-                                          : "Approved · Awaiting AWS setup"
+                                          : s.transition
+                                            ? "Approved"
+                                            : "Approved · Awaiting AWS setup"
                                     : "Disabled"}
                           </p>
                           <p>
-                            Processed in {s.processing} ·{" "}
-                            {o.schedule?.paused
-                              ? "Schedule paused"
-                              : o.scheduled
-                                ? "Scheduled"
-                                : "On demand"}
+                            Processing account {s.processing} ·{" "}
+                            {s.transition && !enabled
+                              ? "Scans disabled"
+                              : o.schedule?.paused
+                                ? "Schedule paused"
+                                : o.scheduled
+                                  ? "Scheduled"
+                                  : "On demand"}
                           </p>
                           {s.runtime_expires && (
                             <p className="text-text-neutral-secondary">
@@ -688,6 +693,7 @@ export function Discovery({
                             </Button>
                           )}
                         </div>
+                        <RuntimeProgress scope={s} connect={connect} />
                         {s.handoff === "required" &&
                           s.runtime_state === "ready" &&
                           s.runtime &&

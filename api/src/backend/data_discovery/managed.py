@@ -301,14 +301,30 @@ def locked(tenant, binding):
     )
 
 
-def register(tenant, binding, release):
+def register(tenant, binding, release, *, expected_stack_id=None):
     """Verify before any mutation. Registration cannot initiate a customer read."""
     with rls_transaction(str(tenant)):
         doc = verify(tenant, binding, release)
     actual = observe(doc)
+    if expected_stack_id is not None:
+        require(actual["stack_id"] == expected_stack_id)
     with rls_transaction(str(tenant)):
         source = locked(tenant, binding)
         verify(tenant, binding, release)
+        # A pending automation operation pins the initial plan and the physical
+        # stack across both the automated and the existing operator verifier.
+        from data_discovery.automation import digest, event
+
+        intent = event(source, "STACK_CREATE_REQUESTED")
+        if intent:
+            tracked = event(source, "STACK_IDENTIFIED")
+            require(
+                tracked
+                and tracked.detail["stack_id"] == actual["stack_id"]
+                and (
+                    doc["revision"] != 1 or intent.detail["release"] == digest(release)
+                )
+            )
         previous = registry.latest(tenant, source.grant)
         if previous and previous.revision == doc["revision"]:
             require(

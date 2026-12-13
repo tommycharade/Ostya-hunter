@@ -6,6 +6,19 @@ This is an implementation review record. No AWS deployment, real customer access
 
 The draft PR integrates with Hunter `9e959fb30dc27ccbecaaafe30ca5c300d3ab4349`. The unreleased discovery migration now follows the Threat Modeller migrations as `0111_data_discovery`.
 
+## Runtime automation review · 13 December 2026
+
+The [operator runner](runtime-automation.md) builds on [scheduling and console setup 69039187](https://github.com/tommycharade/Ostya-hunter/commit/6903918726116258d59388fe9dd0c8c842dab71b). Cases D22–D24 were exercised on the existing EC2 instance using generated reviewers, synthetic resources, disposable databases and AWS doubles. No live AWS operation, new permission or deployment took place.
+
+| Area | Evidence |
+| --- | --- |
+| Control plane | 160 focused API, Discovery, Agent and deletion tests passed. These include separate approvals, account and tenant checks, replays, wrong templates, rollback, lost responses, physical ID replacement, failed IAM reads, outstanding tasks, role reappearance and elapsed session time. The two existing Python dependency warnings remain. |
+| Worker | Two packaged scanner journeys passed, one manual S3 and one scheduled CloudWatch. Both included creation, verification, handoff, bounded access check, synthetic email detection, retirement and retained history. Additional offline checks validated the recorded requests against the installed AWS SDK input models. |
+| Isolation | The separate restricted-role PostgreSQL harness passed with two tenants, concurrent work across all three Agents, deletion, neighbouring data and rejection of an unintended database grant. No new database migration is required. |
+| UI | 13 unit and 23 Chromium checks passed. A separate 375 and 1440 pixel layout and keyboard review checked pending removal, restricted visibility, session wait, verified removal and creation or failure states. TypeScript, changed-file ESLint, Ruff and formatting checks passed. |
+
+The full release regression, independent platform signer and runner integration, observed IAM enforcement, real elapsed session expiry, billable resource lifecycle, actual customer console actions, S01–S10 and MT-012 remain open. The synthetic clock accelerated the quiet period. Temporary test infrastructure was local to the existing EC2 host.
+
 ## Scheduling and console handoff review · 13 December 2026
 
 The [scheduling and console handoff changes](scheduling.md) build on [managed runtime ee4df290](https://github.com/tommycharade/Ostya-hunter/commit/ee4df290f9e2a514effe5dd956447418591702dd). The EC2 checks used disposable databases, synthetic fixtures and local AWS substitutes. This is the D19–D21 review. No new live AWS work was performed.

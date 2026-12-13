@@ -154,3 +154,37 @@ describe("Data Discovery scan history", () => {
     expect(page.getByRole("alert").query()).toBeNull();
   });
 });
+
+it("shows the remaining AWS action until the customer session checks finish", async () => {
+  const row = previousSource();
+  row.attributes.enabled = row.attributes.validated = false;
+  row.attributes.overview.runs = [];
+  const stack = "OstyaDiscoveryReader-" + "a".repeat(32);
+  row.attributes.scope = {
+    ...row.attributes.scope,
+    setup: "revoking",
+    transition: { state: "reader_present", stack },
+  };
+  const view = await render(<Discovery rows={[row]} manage connect review />);
+  await page.getByRole("tab", { name: /Sources/ }).click();
+  await expect.element(page.getByText(stack)).toBeVisible();
+  await expect
+    .element(page.getByRole("link", { name: "Open CloudFormation" }))
+    .toHaveAttribute("rel", "noopener noreferrer");
+  await expect
+    .element(page.getByRole("button", { name: "New scan" }))
+    .toBeDisabled();
+  const waiting = structuredClone(row);
+  waiting.attributes.scope.transition = {
+    state: "session_wait",
+    after: "2026-12-19T15:30:00Z",
+  };
+  await view.rerender(<Discovery rows={[waiting]} manage connect review />);
+  await expect.element(page.getByText(/19 Dec 2026, 15:30 UTC/)).toBeVisible();
+  await expect.element(page.getByText(stack)).not.toBeInTheDocument();
+  const done = structuredClone(waiting);
+  done.attributes.scope.setup = "revoked";
+  done.attributes.scope.transition = { state: "verified" };
+  await view.rerender(<Discovery rows={[done]} manage connect review />);
+  await expect.element(page.getByText(/Role removal verified/)).toBeVisible();
+});

@@ -300,7 +300,9 @@ def test_foreign_and_unavailable_inventory(
     assert proposal(client, bucket).status_code == 404
 
 
-def test_revoke_reapprove_and_import_are_idempotent(authenticated_client, inventory):
+def test_pending_revocation_blocks_reapproval_and_legacy_import_is_idempotent(
+    authenticated_client, inventory
+):
     from api.models import DiscoveryGrant
     from data_discovery.lifecycle import retired_binding
     from data_discovery.registry import archive
@@ -315,11 +317,10 @@ def test_revoke_reapprove_and_import_are_idempotent(authenticated_client, invent
     with pytest.raises(CommandError):
         retired_binding(tenant, str(source.binding), "confirm-revoked")
     attrs(send(client, "disconnect", source=str(source.pk)))
-    retired_binding(tenant, str(source.binding), "confirm-revoked")
+    with pytest.raises(CommandError):
+        retired_binding(tenant, str(source.binding), "confirm-revoked")
     assert approve(client, p).status_code == 400
-    second = attrs(proposal(client, bucket))
-    assert second["revision"] == 2
-    attrs(approve(client, second))
+    assert DiscoverySource.objects.get().grant_pending
     old = DiscoverySource.objects.create(
         tenant_id=tenant,
         resource=bucket,
@@ -330,7 +331,7 @@ def test_revoke_reapprove_and_import_are_idempotent(authenticated_client, invent
     for _ in range(2):
         archive(tenant, old.binding)
     assert DiscoveryGrant.objects.get(source=old).state == "historical"
-    assert DiscoveryGrant.objects.count() == 3
+    assert DiscoveryGrant.objects.count() == 2
     assert not DiscoverySource.objects.filter(enabled=True).exists()
     assert not DiscoverySource.objects.filter(schedule__isnull=False).exists()
 
