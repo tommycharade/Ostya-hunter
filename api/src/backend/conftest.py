@@ -886,6 +886,7 @@ def roles_fixture(tenants_fixture):
         manage_providers=True,
         manage_integrations=True,
         manage_scans=True,
+        manage_alerts=True,
         unlimited_visibility=True,
     )
     role4 = Role.objects.create(

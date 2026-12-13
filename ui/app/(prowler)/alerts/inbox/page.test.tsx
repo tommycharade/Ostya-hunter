@@ -38,23 +38,16 @@ const match = {
   },
 };
 describe("Alert inbox", () => {
-  it("shows accepted email and links to the exact failed scan", async () => {
+  it("links to the authorised evidence of this notice", async () => {
     vi.mocked(getInbox).mockResolvedValueOnce({ data: [match] });
     render(await InboxPage(props));
     expect(screen.getByRole("main", { name: "Inbox" })).toBeVisible();
     expect(screen.getByText(/Email accepted/)).toBeVisible();
     expect(screen.getByText(/2 matching failures/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Mark as read" })).toBeVisible();
-    const url = new URL(
-      (
-        screen.getByRole("link", {
-          name: "View scan findings",
-        }) as HTMLAnchorElement
-      ).href,
-    );
-    expect(url.searchParams.get("filter[scan__in]")).toBe("s-123");
-    expect(url.searchParams.get("filter[status__in]")).toBe("FAIL");
-    expect(url.searchParams.get("filter[muted]")).toBe("false");
+    expect(
+      screen.getByRole("link", { name: "View exact matches" }),
+    ).toHaveAttribute("href", `/alerts/inbox/${match.id}`);
   });
   it("distinguishes simulation and removes the action once read", async () => {
     vi.mocked(getInbox).mockResolvedValueOnce({

@@ -14,11 +14,13 @@ import {
   type AlertRecipient,
   type AlertRule,
   type AlertTriggerKind,
+  type FilterOmission,
 } from "@/app/(prowler)/alerts/_types";
 import type { FilterChip } from "@/components/filters/filter-summary-strip";
 import { FilterSummaryStrip } from "@/components/filters/filter-summary-strip";
 import { FindingsFilterBatchControls } from "@/components/findings/findings-filters";
 import {
+  Checkbox,
   Badge,
   Button,
   Card,
@@ -77,6 +79,7 @@ interface AlertFormModalProps {
   uniqueGroups?: string[];
   editingAlert?: AlertRule | null;
   seededCondition?: AlertCondition | null;
+  omissions?: FilterOmission[];
   selectedFindingsFilterChips?: FilterChip[];
   defaultName?: string;
   onOpenChange: (open: boolean) => void;
@@ -153,6 +156,17 @@ const getPreviewSeverityLabel = (severity: string): string =>
 
 const getPreviewMessage = (data: AlertPreviewResponse): string => {
   const totalFindings = data.summary.finding_count_total ?? 0;
+  if (data.coverage?.state === "not_evaluated")
+    return "Not evaluated. No completed scan covers these filters.";
+  if (data.coverage?.state === "partial")
+    return (
+      "Partial coverage. " +
+      formatPreviewNumber(totalFindings) +
+      (totalFindings === 1 ? " observed failure. " : " observed failures. ") +
+      data.coverage.missing.join(". ")
+    );
+  if (totalFindings === 0 && data.coverage?.state === "evaluated")
+    return "No matches in the evaluated scope.";
   if (totalFindings === 0) {
     return "These filters did not match any findings for the latest scan.";
   }
@@ -206,6 +220,13 @@ const PreviewSummary = ({ preview }: { preview: PreviewState }) => {
         </span>
         <p className="text-text-neutral-secondary text-sm">
           {getPreviewMessage(data)}
+          {data.coverage?.last_completed_at && (
+            <span className="mt-1 block">
+              Last scan{" "}
+              {new Date(data.coverage.last_completed_at).toLocaleString()} ·{" "}
+              {data.coverage.observed} of {data.coverage.providers} providers
+            </span>
+          )}
         </p>
       </CardContent>
     </Card>
@@ -294,7 +315,7 @@ const AlertRecipientsSelect = ({
         <MultiSelectContent
           search={{
             placeholder: "Search recipients...",
-            emptyMessage: "No confirmed recipients found.",
+            emptyMessage: "No matching recipients.",
           }}
           width="wide"
         >
@@ -346,11 +367,13 @@ const AlertFormModalContent = ({
   uniqueGroups = [],
   editingAlert = null,
   seededCondition = null,
+  omissions = [],
   selectedFindingsFilterChips = [],
   defaultName = "Findings filter alert",
   onOpenChange,
   onSubmit,
 }: AlertFormModalProps) => {
+  const [acknowledged, setAcknowledged] = useState(false);
   const canEditFilters = Boolean(editingAlert || !seededCondition);
   const defaults = editingAlert
     ? getAlertFormDefaults(editingAlert)
@@ -412,9 +435,9 @@ const AlertFormModalContent = ({
   });
 
   const handlePreview = async () => {
-    if (!canEditFilters) return;
-
-    const seedResult = await seedAlertRule(pendingFilters);
+    const seedResult = canEditFilters
+      ? await seedAlertRule(pendingFilters)
+      : null;
     if (seedResult?.error) {
       setPreview({
         status: "error",
@@ -423,7 +446,11 @@ const AlertFormModalContent = ({
       return;
     }
 
-    const values = buildCurrentValues(seedResult.data.attributes.condition);
+    const previewCondition = {
+      ...(seedResult?.data.attributes.condition ?? defaults.condition),
+    };
+    delete previewCondition.review_token;
+    const values = buildCurrentValues(previewCondition);
     const parsed = alertFormSchema.safeParse(values);
     if (!parsed.success) {
       setPreview({
@@ -457,6 +484,7 @@ const AlertFormModalContent = ({
   };
 
   const handleSubmit = async () => {
+    if (omissions.length && !acknowledged) return;
     const seedResult = canEditFilters
       ? await seedAlertRule(pendingFilters)
       : null;
@@ -511,11 +539,8 @@ const AlertFormModalContent = ({
       }
       onOpenAutoFocus={allowInitialDialogFocus}
       size={canEditFilters ? "5xl" : "xl"}
-      className={
-        canEditFilters
-          ? "minimal-scrollbar max-h-[calc(100vh-2rem)] overflow-y-auto"
-          : undefined
-      }
+      scrollable
+      className="minimal-scrollbar"
     >
       <div className="flex flex-col gap-4">
         <FilterSummaryStrip chips={selectedFindingsFilterChips} />
@@ -583,9 +608,9 @@ const AlertFormModalContent = ({
           </Field>
         ) : (
           <p className="text-text-neutral-secondary text-sm">
-            Your inbox always receives matches. Selected members also receive
-            inbox alerts and, when configured, email. Daily digests cover the
-            previous UTC day.
+            Personal rules notify you. Shared rules notify the team and backup
+            owner. Selected members also receive inbox alerts and, when
+            configured, email. Daily digests cover the previous UTC day.
           </p>
         )}
         {canEditFilters && (
@@ -614,23 +639,54 @@ const AlertFormModalContent = ({
                 />
               </CardContent>
             </Card>
-            {(previewLoading || preview) && (
-              <div className="pt-1">
-                {previewLoading ? (
-                  <PreviewSummarySkeleton />
-                ) : (
-                  preview && <PreviewSummary preview={preview} />
-                )}
-              </div>
+          </div>
+        )}
+        {(previewLoading || preview) && (
+          <div className="pt-1">
+            {previewLoading ? (
+              <PreviewSummarySkeleton />
+            ) : (
+              preview && <PreviewSummary preview={preview} />
             )}
           </div>
+        )}
+        {omissions.length > 0 && (
+          <Card variant="inner" padding="sm">
+            <CardContent className="flex flex-col gap-3 text-sm">
+              <h3 className="font-semibold">Review omitted filters</h3>
+              <p>
+                Only unmuted failures count. These filters will be left out of
+                future evaluations.
+              </p>
+              <ul className="flex flex-col gap-1">
+                {omissions.map((item) => (
+                  <li key={item.field} className="wrap-anywhere">
+                    <strong>
+                      {item.field
+                        .split("__")[0]
+                        .replaceAll("_", " ")
+                        .replace(/^./, (c) => c.toUpperCase())}
+                    </strong>{" "}
+                    · {item.reason}
+                  </li>
+                ))}
+              </ul>
+              <label className="flex items-start gap-2">
+                <Checkbox
+                  checked={acknowledged}
+                  onCheckedChange={(value) => setAcknowledged(value === true)}
+                />
+                I accept the wider scope of this alert
+              </label>
+            </CardContent>
+          </Card>
         )}
         {errors.root && (
           <div className="text-text-error-primary text-sm">{errors.root}</div>
         )}
         {/* mt-4 lifts the gap-4 container spacing to 32px so the distance to
             the footer matches the launch scan and triage note modals. */}
-        <div className="mt-4 flex w-full justify-between gap-4">
+        <div className="mt-4 flex w-full flex-wrap justify-between gap-2 sm:gap-4">
           <Button
             variant="outline"
             size="lg"
@@ -638,18 +694,20 @@ const AlertFormModalContent = ({
           >
             Cancel
           </Button>
-          <div className="flex gap-4">
-            {canEditFilters && (
-              <Button
-                variant="outline"
-                size="lg"
-                onClick={handlePreview}
-                disabled={previewLoading || saving}
-              >
-                {previewLoading ? "Running..." : "Test"}
-              </Button>
-            )}
-            <Button size="lg" onClick={handleSubmit} disabled={saving}>
+          <div className="ml-auto flex gap-2 sm:gap-4">
+            <Button
+              variant="outline"
+              size="lg"
+              onClick={handlePreview}
+              disabled={previewLoading || saving}
+            >
+              {previewLoading ? "Running..." : "Test"}
+            </Button>
+            <Button
+              size="lg"
+              onClick={handleSubmit}
+              disabled={saving || (omissions.length > 0 && !acknowledged)}
+            >
               {submitLabel}
             </Button>
           </div>

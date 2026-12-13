@@ -2,11 +2,12 @@
 
 from uuid import uuid4
 
-from api import alerting
+from api import alert_operations, alert_ownership, alerting
 from api.base_views import BaseRLSViewSet
 from api.models import AlertNotice, AlertRule
 from api.rbac.permissions import Permissions
 from api.v1.serializers import BaseSerializerV1, RLSSerializer
+from django.db.models import Q
 from django.http import JsonResponse
 from django.utils import timezone
 from django_filters.rest_framework import BooleanFilter, CharFilter, FilterSet
@@ -55,6 +56,9 @@ class RuleRead(RLSSerializer):
             "enabled",
             "condition",
             "recipient_emails",
+            "team_id",
+            "backup_id",
+            "provider_scope",
             "schema_version",
             "inserted_at",
             "updated_at",
@@ -83,7 +87,23 @@ class Preview(Input):
         resource_name = "alert-rule-previews"
 
 
+class Backfill(Input):
+    start = serializers.DateTimeField()
+    end = serializers.DateTimeField()
+    version = serializers.CharField(max_length=60)
+
+    class JSONAPIMeta:
+        resource_name = "alert-backfills"
+
+
 class RuleCreate(Input):
+    acknowledge_omissions = serializers.BooleanField(required=False)
+    team_id = serializers.UUIDField(required=False)
+    backup_id = serializers.UUIDField(required=False)
+    provider_scope = serializers.ListField(
+        child=serializers.UUIDField(), allow_empty=False, max_length=100, required=False
+    )
+    version = serializers.CharField(max_length=60, required=False)
     name = serializers.CharField(max_length=120)
     description = serializers.CharField(
         max_length=2000, allow_blank=True, required=False
@@ -118,12 +138,26 @@ class AlertRuleViewSet(BaseRLSViewSet):
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return AlertRule.objects.none()
-        self.allowed()
+        allowed = self.allowed()
+        tenant = self.request.tenant_id
+        actor = self.request.user.pk
+        private = Q(team_id__isnull=True, author=actor)
+        shared = Q(team_id__isnull=False, provider_scope__contained_by=list(allowed))
+        if not alert_ownership.org_admin(tenant, actor):
+            shared &= Q(backup_id=actor) | Q(
+                team_id__in=list(
+                    self.request.user.roles.using(alerting.MainRouter.admin_db)
+                    .filter(tenant_id=tenant)
+                    .values_list("pk", flat=True)
+                )
+            )
         qs = AlertRule.objects.filter(
-            tenant_id=self.request.tenant_id, author=self.request.user.pk
+            private | shared, tenant_id=tenant, archived_at__isnull=True
         )
         return (
-            qs.select_for_update() if self.request.method in ("PATCH", "DELETE") else qs
+            qs.select_for_update()
+            if self.request.method in ("PATCH", "DELETE") or self.action == "backfill"
+            else qs
         )
 
     def allowed(self):
@@ -137,6 +171,7 @@ class AlertRuleViewSet(BaseRLSViewSet):
     def get_serializer_class(self):
         return {
             "seed": Seed,
+            "backfill": Backfill,
             "preview": Preview,
             "create": RuleCreate,
             "partial_update": RuleUpdate,
@@ -153,8 +188,9 @@ class AlertRuleViewSet(BaseRLSViewSet):
         data = self.inputs(partial=instance is not None)
         data.pop("slack_channels", None)
         data.pop("schema_version", None)
-        if "condition" in data:
-            data["condition"] = alerting.condition(data["condition"], allowed)
+        actor = self.request.user.pk
+        omissions = alerting.reviewed_condition(data, allowed, tenant, actor)
+        alert_ownership.assignment(tenant, actor, allowed, instance, data)
         if "recipient_emails" in data:
             data["recipients"] = alerting.targets(tenant, data.pop("recipient_emails"))
         if instance is None:
@@ -163,11 +199,48 @@ class AlertRuleViewSet(BaseRLSViewSet):
             )
             status = 201
         else:
-            for key, value in data.items():
-                setattr(instance, key, value)
-            instance.save()
+            if not instance.revisions:
+                alert_ownership.remember(instance, instance.author, "previous")
+            alerting.update_rule(instance, data)
             status = 200
+        alert_ownership.remember(
+            instance,
+            actor,
+            "create" if status == 201 else "transfer" if "team_id" in data else "edit",
+            omissions,
+        )
         return Response(RuleRead(instance).data, status=status)
+
+    def destroy(self, request, pk=None):
+        rule = self.get_object()
+        if rule.team_id:
+            alert_ownership.require_version(rule, request.headers.get("If-Match"))
+        alert_ownership.archive(rule, request.user.pk)
+        return Response(status=204)
+
+    @extend_schema(responses=dict)
+    @action(methods=["get"], detail=True)
+    def health(self, request, pk=None):
+        return result(
+            resource(
+                "alert-health",
+                alert_operations.health(
+                    self.get_object(), request.user.pk, self.allowed()
+                ),
+            )
+        )
+
+    @extend_schema(request=Backfill, responses=dict)
+    @action(methods=["post"], detail=True)
+    def backfill(self, request, pk=None):
+        return result(
+            resource(
+                "alert-backfills",
+                alert_operations.backfill(
+                    self.get_object(), request.user.pk, self.inputs()
+                ),
+            )
+        )
 
     @extend_schema(request=RuleCreate, responses={201: RuleRead})
     def create(self, request):
@@ -180,10 +253,13 @@ class AlertRuleViewSet(BaseRLSViewSet):
     @extend_schema(request=Seed, responses=dict)
     @action(methods=["post"], detail=False)
     def seed(self, request):
-        value = alerting.seed(self.inputs()["filter_bag"], self.allowed())
-        return result(
-            resource("alert-rule-seedings", {"condition": value, "schema_version": 1})
+        data = alerting.seed(
+            self.inputs()["filter_bag"],
+            self.allowed(),
+            request.tenant_id,
+            request.user.pk,
         )
+        return result(resource("alert-rule-seedings", data))
 
     @extend_schema(request=Preview, responses=dict)
     @action(methods=["post"], detail=False)
@@ -213,9 +289,12 @@ class AlertRecipientViewSet(BaseRLSViewSet):
                 {
                     "type": "alert-recipients",
                     "id": str(m.user_id),
-                    "attributes": {"email": m.user.email, "status": "confirmed"},
+                    "attributes": {
+                        "email": m.user.email,
+                        "status": "confirmed" if m.email_verified else "pending",
+                    },
                 }
-                for m in alerting.members(request.tenant_id).order_by("user__email")
+                for m in alerting.recipient_directory(request.tenant_id)
             ]
         )
 
@@ -263,6 +342,19 @@ class AlertInboxViewSet(BaseRLSViewSet):
         from rest_framework.exceptions import MethodNotAllowed
 
         raise MethodNotAllowed("POST")
+
+    @extend_schema(responses=dict)
+    @action(methods=["get"], detail=True)
+    def matches(self, request, pk=None):
+        notice = self.get_object()
+        return result(
+            resource(
+                "alert-matches",
+                alert_operations.evidence(
+                    notice, request.query_params.get("page[number]", 1)
+                ),
+            )
+        )
 
     @extend_schema(request=None, responses=NoticeRead)
     @action(detail=True, methods=["post"])

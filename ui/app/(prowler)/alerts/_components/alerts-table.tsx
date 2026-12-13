@@ -2,6 +2,7 @@
 
 import type { ColumnDef } from "@tanstack/react-table";
 import { PencilIcon, PowerIcon, TrashIcon } from "lucide-react";
+import Link from "next/link";
 
 import type { AlertRule } from "@/app/(prowler)/alerts/_types";
 import {
@@ -42,6 +43,7 @@ const formatDestinations = (alert: AlertRule): string => {
   const channels = alert.attributes.slack_channels ?? [];
 
   const summaries = [
+    alert.attributes.team_id ? "Team and backup" : null,
     summarize(recipients[0], recipients.length),
     summarize(channels[0] ? `#${channels[0].name}` : "", channels.length),
   ].filter((summary): summary is string => summary !== null);
@@ -89,7 +91,7 @@ const AlertActionsItems = ({
       <ActionDropdownDangerZone>
         <ActionDropdownItem
           icon={<TrashIcon />}
-          label="Delete"
+          label="Archive"
           destructive
           disabled={isMutating}
           onSelect={() => onDelete(alert)}
@@ -124,6 +126,13 @@ const getAlertsTableColumns = ({
           >
             {alert.attributes.name}
           </button>
+          <Link
+            className="text-text-primary w-fit text-xs underline underline-offset-4"
+            href={`/alerts/${alert.id}`}
+          >
+            {alert.attributes.team_id ? "Shared" : "Personal"} · Health and
+            ownership
+          </Link>
           {alert.attributes.description && (
             <span
               className="text-text-neutral-secondary block w-full truncate text-xs"

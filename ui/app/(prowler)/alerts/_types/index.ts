@@ -136,6 +136,7 @@ export type AlertCondition = AlertConditionGroup | AlertConditionLeaf;
 // ---- resource attribute shapes ------------------------------------------
 
 export interface AlertRuleAttributes {
+  team_id?: string | null;
   name: string;
   description: string;
   enabled: boolean;
@@ -175,7 +176,21 @@ export interface AlertPreviewSummary {
   deep_link_filter_hint?: Record<string, unknown>;
 }
 
+export interface FilterOmission {
+  field: string;
+  reason: string;
+}
+
+interface Coverage {
+  state: string;
+  missing: string[];
+  observed: number;
+  providers: number;
+  last_completed_at: string | null;
+}
+
 export interface AlertPreviewResponse {
+  coverage?: Coverage;
   summary: AlertPreviewSummary;
   sample_finding_ids?: string[];
   evaluation_failed: boolean;

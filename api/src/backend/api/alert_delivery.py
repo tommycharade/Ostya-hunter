@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 import boto3
 from allauth.account.models import EmailAddress
-from api import alerting
+from api import alert_operations, alert_ownership, alerting
 from api.db_router import MainRouter
 from api.db_utils import rls_transaction
 from api.models import (
@@ -21,7 +21,8 @@ from api.models import (
 from botocore.config import Config
 from botocore.exceptions import ClientError, EndpointConnectionError
 from celery import shared_task
-from django.db.models import Q
+from django.db.models import Func, Q, UUIDField
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
@@ -45,14 +46,19 @@ def verified(user, email):
 def destination(tenant, notice, mode):
     event = notice.evaluation
     rule = event.rule
-    if not rule.enabled or rule.updated_at > event.inserted_at:
+    if not rule.enabled or rule.effective_since > event.inserted_at:
         return None
-    author = alerting.access(tenant, rule.author, manage=True)
+    authority = alert_ownership.grant(rule)
     member = alerting.access(tenant, notice.recipient)
     expected = rule.recipients.get(str(notice.recipient))
-    if not author or not member or not expected or member[0].email.lower() != expected:
+    if (
+        not authority
+        or not member
+        or not expected
+        or member[0].email.lower() != expected
+    ):
         return None
-    if not notice.providers or not set(notice.providers) <= author[1] & member[1]:
+    if not notice.providers or not set(notice.providers) <= authority[0] & member[1]:
         return None
     if mode == "simulator":
         return SIMULATOR
@@ -105,12 +111,32 @@ def send(destination, mode, summary):
     )["MessageId"]
 
 
+def delivery_summary(tenant, notice):
+    # A null snapshot (legacy queued notice) yields no rows. Never substitute
+    # newly eligible findings, even if their number and severity are identical.
+    original = (
+        AlertNotice.objects.filter(tenant_id=tenant, pk=notice.pk)
+        .annotate(
+            match_id=Func(
+                "delivery_finding_ids", function="unnest", output_field=UUIDField()
+            )
+        )
+        .values("match_id")
+    )
+    scans = alerting.completed(tenant, notice.providers).values("id")
+    data, _, _ = alerting.summary(
+        tenant, scans, notice.evaluation.rule.condition["filter"], restrict_to=original
+    )
+    return data
+
+
 def deliver(tenant, key):
     mode = os.environ.get("OSTYA_ALERT_EMAIL_MODE", "disabled")
     with rls_transaction(str(tenant)):
         job = (
             AlertNotice.objects.select_for_update(of=("self",), skip_locked=True)
             .select_related("evaluation__rule")
+            .defer("delivery_finding_ids")
             .filter(
                 due(),
                 tenant_id=tenant,
@@ -123,7 +149,8 @@ def deliver(tenant, key):
         if not job:
             return
         to = destination(tenant, job, mode)
-        if not to:
+        outgoing = delivery_summary(tenant, job) if to else None
+        if not outgoing or not outgoing["finding_count_total"]:
             job.email_status = "in_app_only" if mode == "disabled" else "suppressed"
             job.save(update_fields=["email_status", "updated_at"])
             return
@@ -134,7 +161,7 @@ def deliver(tenant, key):
     message_id = ""
     retry = False
     try:
-        message_id = send(to, mode, job.summary)
+        message_id = send(to, mode, outgoing)
         status = "simulated" if mode == "simulator" else "accepted"
     except ClientError as exc:
         code = exc.response.get("Error", {}).get("Code")
@@ -177,7 +204,7 @@ def reconcile(tenant):
     with rls_transaction(str(tenant)):
         rules = list(
             AlertRule.objects.filter(tenant_id=tenant, enabled=True).values_list(
-                "pk", "trigger", "updated_at"
+                "pk", "trigger", Coalesce("policy_changed_at", "updated_at")
             )
         )
         scans = (
@@ -197,13 +224,26 @@ def reconcile(tenant):
             ).values_list("rule_id", "event")
         )
     created = 0
+    failure = None
     for key, trigger, since in rules:
-        if trigger != "daily":
-            for sid, at in scans:
-                if at >= since and (key, "scan/" + str(sid)) not in seen:
-                    created += alerting.evaluate(tenant, key, scan_id=sid)
-        if trigger != "after_scan" and (key, "daily/" + day.isoformat()) not in seen:
-            created += alerting.evaluate(tenant, key, day=day)
+        try:
+            _check = _reconcile_rule(tenant, key, trigger, since, scans, seen, day)
+            created += _check
+        except Exception as exc:
+            with rls_transaction(str(tenant)):
+                row = AlertRule.objects.filter(tenant_id=tenant, pk=key)
+                previous = row.values_list("processing", flat=True).first() or {}
+                row.update(
+                    processing={
+                        **previous,
+                        "error": True,
+                        "last_success": previous.get("last_success")
+                        if previous.get("error")
+                        else previous.get("checked_at"),
+                        "checked_at": now.isoformat(),
+                    }
+                )
+            failure = exc
     with rls_transaction(str(tenant)):
         outbox = AlertNotice.objects.filter(tenant_id=tenant)
         outbox.filter(
@@ -216,6 +256,23 @@ def reconcile(tenant):
         )
     for key in jobs:
         deliver(tenant, key)
+    if failure:
+        raise failure
+    return created
+
+
+def _reconcile_rule(tenant, key, trigger, since, scans, seen, day):
+    created = 0
+    if trigger != "daily":
+        for sid, at in scans:
+            if at >= since and (key, "scan/" + str(sid)) not in seen:
+                created += alerting.evaluate(tenant, key, scan_id=sid)
+    if trigger != "after_scan" and (key, "daily/" + day.isoformat()) not in seen:
+        created += alerting.evaluate(tenant, key, day=day)
+    with rls_transaction(str(tenant)):
+        rule = AlertRule.objects.filter(tenant_id=tenant, pk=key, enabled=True).first()
+        if rule:
+            alert_operations.capture(rule)
     return created
 
 

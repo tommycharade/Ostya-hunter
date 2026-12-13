@@ -105,6 +105,8 @@ export const AlertsManager = ({
     values: AlertFormValues,
   ): Promise<AlertFormSubmitResult> => {
     const payload = toAlertPayload(values);
+    if (editingAlert?.attributes.team_id)
+      payload.version = editingAlert.attributes.updated_at;
     const result = editingAlert
       ? await updateAlert(editingAlert.id, payload)
       : await createAlert(payload);
@@ -125,8 +127,8 @@ export const AlertsManager = ({
   const toggleAlert = async (alert: AlertRule) => {
     setMutatingId(alert.id);
     const result = alert.attributes.enabled
-      ? await disableAlert(alert.id)
-      : await enableAlert(alert.id);
+      ? await disableAlert(alert.id, alert.attributes.updated_at)
+      : await enableAlert(alert.id, alert.attributes.updated_at);
     setMutatingId(null);
     if (result?.error) {
       toast({
@@ -146,12 +148,15 @@ export const AlertsManager = ({
   const confirmDelete = async () => {
     if (!pendingDelete) return;
     setMutatingId(pendingDelete.id);
-    const result = await deleteAlert(pendingDelete.id);
+    const result = await deleteAlert(
+      pendingDelete.id,
+      pendingDelete.attributes.updated_at,
+    );
     setMutatingId(null);
     if (result?.error) {
       toast({
         variant: "destructive",
-        title: "Alert delete failed",
+        title: "Archive failed",
         description: getAlertMutationError(result),
       });
       return;
@@ -239,10 +244,10 @@ export const AlertsManager = ({
       <Modal
         open={Boolean(pendingDelete)}
         onOpenChange={(open) => !open && setPendingDelete(null)}
-        title="Delete alert"
+        title="Archive alert"
         description={
           pendingDelete
-            ? `Delete "${pendingDelete.attributes.name}"? This alert will stop evaluating.`
+            ? `Archive "${pendingDelete.attributes.name}"? Future evaluations will stop. Existing notifications and evidence will remain available.`
             : ""
         }
         size="md"
@@ -256,7 +261,7 @@ export const AlertsManager = ({
             disabled={mutatingId === pendingDelete?.id}
             onClick={confirmDelete}
           >
-            Delete alert
+            Archive alert
           </Button>
         </div>
       </Modal>

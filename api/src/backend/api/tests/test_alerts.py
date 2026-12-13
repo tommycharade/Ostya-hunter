@@ -404,3 +404,395 @@ def test_disabled_rule_and_foreign_provider(authenticated_client, findings_fixtu
     with rls_transaction(str(row.tenant_id)):
         Scan.objects.filter(pk=row.scan_id).update(completed_at=timezone.now())
     assert not on_scan(row.tenant_id, row.scan_id)
+
+
+def test_current_address_verification(authenticated_client, create_test_user):
+    from allauth.account.models import EmailAddress
+
+    user = create_test_user
+    address = EmailAddress.objects.update_or_create(
+        user=user, email=user.email, defaults={"verified": False}
+    )[0]
+    EmailAddress.objects.create(user=user, email="former@example.org", verified=True)
+
+    def status():
+        members = authenticated_client.get("/api/v1/alerts/recipients").json()["data"]
+        return next(
+            m["attributes"]["status"] for m in members if m["id"] == str(user.pk)
+        )
+
+    assert status() == "pending"
+    address.verified = True
+    address.save()
+    assert status() == "confirmed"
+    user.email = "changed@example.org"
+    user.save()
+    assert status() == "pending"
+
+
+def test_recipient_scope(authenticated_client, tenants_fixture):
+    from api.models import Membership, User
+
+    path = "/api/v1/alerts/recipients"
+    foreign = User.objects.create_user(name="Elsewhere", email="foreign@example.org")
+    Membership.objects.create(
+        tenant=tenants_fixture[1], user=foreign, role=Membership.RoleChoices.OWNER
+    )
+    result = authenticated_client.get(path)
+    assert result.status_code == 200
+    assert str(foreign.pk) not in str(result.json())
+
+
+def test_recipient_permission(authenticated_client_no_permissions_rbac):
+    assert (
+        authenticated_client_no_permissions_rbac.get(
+            "/api/v1/alerts/recipients"
+        ).status_code
+        == 403
+    )
+
+
+@pytest.fixture
+def simulated_sender(monkeypatch):
+    from unittest.mock import Mock
+
+    from api import alert_delivery
+
+    monkeypatch.setenv("OSTYA_ALERT_EMAIL_MODE", "simulator")
+    sender = Mock(return_value="receipt")
+    monkeypatch.setattr(alert_delivery, "send", sender)
+    return sender
+
+
+def edit_rule(client, rule, **changes):
+    response = write(client, f"{BASE}/{rule.pk}", changes, patch=True)
+    assert response.status_code == 200
+    return response.json()["data"]["attributes"]
+
+
+def test_display_edits_keep_queued_email(
+    pending, authenticated_client, simulated_sender
+):
+    from api import alert_delivery
+
+    tenant, rule, notice = pending
+    edit_rule(authenticated_client, rule, description="On call")
+    result = edit_rule(
+        authenticated_client,
+        rule,
+        name="New label",
+        condition=COND,
+        trigger="after_scan",
+        recipient_emails=list(rule.recipients.values()),
+        enabled=True,
+    )
+    assert result["name"] == "New label"
+    assert "policy_changed_at" not in result
+    alert_delivery.deliver(tenant, notice.pk)
+    simulated_sender.assert_called_once_with(
+        alert_delivery.SIMULATOR, "simulator", notice.summary
+    )
+    with rls_transaction(str(tenant)):
+        rule.refresh_from_db()
+        notice.refresh_from_db()
+        assert rule.updated_at > notice.inserted_at
+        assert notice.title == "Important"
+
+
+@pytest.mark.parametrize(
+    "change,restore",
+    [
+        ({"enabled": False}, {"enabled": True}),
+        ({"trigger": "daily"}, {"trigger": "after_scan"}),
+        (
+            {"condition": {**COND, "filter": {"severity": ["medium"]}}},
+            {"condition": COND},
+        ),
+        ({"recipient_emails": []}, None),
+    ],
+)
+def test_policy_changes_invalidate_old_jobs(
+    pending, authenticated_client, simulated_sender, change, restore
+):
+    from api.alert_delivery import deliver
+
+    tenant, rule, notice = pending
+    edit_rule(authenticated_client, rule, **change)
+    edit_rule(
+        authenticated_client,
+        rule,
+        **(restore or {"recipient_emails": list(rule.recipients.values())}),
+    )
+    deliver(tenant, notice.pk)
+    simulated_sender.assert_not_called()
+    with rls_transaction(str(tenant)):
+        notice.refresh_from_db()
+        assert notice.email_status == "suppressed"
+
+
+def test_description_preserves_scan_and_digest_catch_up(
+    authenticated_client, findings_fixture
+):
+    from api.alert_delivery import reconcile
+    from api.models import AlertRule, Scan
+
+    row = findings_fixture[0]
+    tenant = row.tenant_id
+    key = create(authenticated_client)
+    yesterday = timezone.now() - timedelta(days=1)
+    with rls_transaction(str(tenant)):
+        AlertRule.objects.filter(pk=key).update(
+            updated_at=yesterday - timedelta(minutes=2)
+        )
+        rule = AlertRule.objects.get(pk=key)
+        Scan.objects.filter(tenant_id=tenant).update(completed_at=None)
+        Scan.objects.filter(pk=row.scan_id).update(completed_at=yesterday)
+    edit_rule(authenticated_client, rule, description="Reviewed")
+    assert reconcile(tenant) == 2
+    assert reconcile(tenant) == 0
+
+
+@pytest.mark.parametrize(
+    "scenario", ["mute", "replacement", "deleted", "legacy", "retry"]
+)
+def test_no_remaining_original_matches(
+    pending, findings_fixture, simulated_sender, scenario
+):
+    from api.alert_delivery import deliver
+    from api.models import AlertNotice, Finding
+    from botocore.exceptions import ClientError
+
+    tenant, _, notice = pending
+    row, other = findings_fixture
+    if scenario == "retry":
+        simulated_sender.side_effect = ClientError(
+            {"Error": {"Code": "Throttling"}}, "SendEmail"
+        )
+        deliver(tenant, notice.pk)
+        simulated_sender.assert_called_once()
+        simulated_sender.reset_mock()
+    with rls_transaction(str(tenant)):
+        if scenario == "legacy":
+            AlertNotice.objects.filter(pk=notice.pk).update(delivery_finding_ids=None)
+        elif scenario == "deleted":
+            Finding.objects.filter(pk=row.pk).delete()
+        else:
+            Finding.objects.filter(pk=row.pk).update(muted=True)
+            if scenario == "replacement":
+                Finding.objects.filter(pk=other.pk).update(
+                    muted=False, severity="critical"
+                )
+            if scenario == "retry":
+                AlertNotice.objects.filter(pk=notice.pk).update(retry_at=timezone.now())
+    deliver(tenant, notice.pk)
+    simulated_sender.assert_not_called()
+    with rls_transaction(str(tenant)):
+        notice.refresh_from_db()
+        assert notice.email_status == "suppressed"
+        assert notice.attempts == int(scenario == "retry")
+        assert notice.summary["finding_count_total"] == 1
+
+
+def test_partial_mute_preserves_inbox_and_sends_only_remaining_matches(
+    authenticated_client, findings_fixture, create_test_user, simulated_sender
+):
+    from api import alert_delivery, alerting
+    from api.models import AlertNotice, Finding, Scan
+
+    row, other = findings_fixture
+    tenant = row.tenant_id
+    create(
+        authenticated_client,
+        trigger="after_scan",
+        recipient_emails=[create_test_user.email],
+        condition={**COND, "filter": {"severity": ["critical", "medium"]}},
+    )
+    with rls_transaction(str(tenant)):
+        Finding.objects.filter(pk=other.pk).update(muted=False)
+        Scan.objects.filter(pk=row.scan_id).update(completed_at=timezone.now())
+    assert alerting.on_scan(tenant, row.scan_id) == 1
+    with rls_transaction(str(tenant)):
+        notice = AlertNotice.objects.get(tenant_id=tenant)
+        Finding.objects.filter(pk=row.pk).update(muted=True)
+    alert_delivery.deliver(tenant, notice.pk)
+    simulated_sender.assert_called_once_with(
+        alert_delivery.SIMULATOR,
+        "simulator",
+        {
+            "finding_count_total": 1,
+            "counts_by_severity": {"medium": 1},
+            "top_severity": "medium",
+        },
+    )
+    inbox = authenticated_client.get(BOX).json()["data"][0]["attributes"]
+    assert inbox["summary"]["finding_count_total"] == 2
+    assert "delivery_finding_ids" not in inbox
+    assert str(row.pk) not in str(inbox)
+    assert str(other.pk) not in str(inbox)
+
+
+def test_directory_is_one_query_and_uses_current_address(
+    pending, create_test_user, django_assert_num_queries
+):
+    from allauth.account.models import EmailAddress
+    from api.alerting import recipient_directory
+    from api.models import Membership, User
+
+    tenant, _, _ = pending
+    user = create_test_user
+    EmailAddress.objects.update_or_create(
+        user=user, email=user.email, defaults={"verified": True}
+    )
+    User.objects.filter(pk=user.pk).update(email=user.email.upper())
+    with django_assert_num_queries(1):
+        assert {m.user_id: m.email_verified for m in recipient_directory(tenant)}[
+            user.pk
+        ]
+
+    for i in range(6):
+        member = User.objects.create_user(
+            name="Member", email=f"member{i}@example.org", is_active=i != 5
+        )
+        Membership.objects.create(tenant_id=tenant, user=member)
+    with django_assert_num_queries(1):
+        result = {m.user.email: m.email_verified for m in recipient_directory(tenant)}
+    assert result[user.email.upper()]
+    assert "member5@example.org" not in result
+    assert all(result[f"member{i}@example.org"] is False for i in range(5))
+
+
+def test_filter_display_order_does_not_invalidate_email(
+    authenticated_client, findings_fixture, create_test_user, simulated_sender
+):
+    from api import alert_delivery, alerting
+    from api.models import AlertNotice, AlertRule, Scan
+
+    row = findings_fixture[0]
+    tenant = row.tenant_id
+    key = create(
+        authenticated_client,
+        trigger="after_scan",
+        recipient_emails=[create_test_user.email],
+        condition={**COND, "filter": {"severity": ["critical", "medium"]}},
+    )
+    with rls_transaction(str(tenant)):
+        rule = AlertRule.objects.get(pk=key)
+        Scan.objects.filter(pk=row.scan_id).update(completed_at=timezone.now())
+    assert alerting.on_scan(tenant, row.scan_id) == 1
+    with rls_transaction(str(tenant)):
+        notice = AlertNotice.objects.get(tenant_id=tenant)
+    edit_rule(
+        authenticated_client,
+        rule,
+        condition={**COND, "filter": {"severity": ["medium", "critical", "medium"]}},
+    )
+    alert_delivery.deliver(tenant, notice.pk)
+    simulated_sender.assert_called_once_with(
+        alert_delivery.SIMULATOR, "simulator", notice.summary
+    )
+
+
+def test_wrong_tenant_cannot_claim_or_read_snapshot(
+    pending, tenants_fixture, simulated_sender
+):
+    from api.alert_delivery import deliver, delivery_summary
+
+    tenant, _, notice = pending
+    other = tenants_fixture[1].pk
+    assert tenant != other
+    with rls_transaction(str(tenant)):
+        assert delivery_summary(tenant, notice)["finding_count_total"] == 1
+    with rls_transaction(str(other)):
+        assert delivery_summary(other, notice)["finding_count_total"] == 0
+    deliver(other, notice.pk)
+    simulated_sender.assert_not_called()
+    with rls_transaction(str(tenant)):
+        notice.refresh_from_db()
+        assert notice.email_status == "queued"
+        assert notice.attempts == 0
+
+
+def test_inbox_only_stores_no_delivery_snapshot(authenticated_client, findings_fixture):
+    from api.alerting import on_scan
+    from api.models import AlertNotice, Scan
+
+    row = findings_fixture[0]
+    create(authenticated_client, trigger="after_scan")
+    with rls_transaction(str(row.tenant_id)):
+        Scan.objects.filter(pk=row.scan_id).update(completed_at=timezone.now())
+    assert on_scan(row.tenant_id, row.scan_id) == 1
+    with rls_transaction(str(row.tenant_id)):
+        assert (
+            AlertNotice.objects.get(tenant_id=row.tenant_id).delivery_finding_ids
+            is None
+        )
+
+
+def test_worker_only_fields_are_never_writable(pending, authenticated_client):
+    _, rule, _ = pending
+    for key in ("policy_changed_at", "delivery_finding_ids"):
+        result = write(
+            authenticated_client, f"{BASE}/{rule.pk}", {key: None}, patch=True
+        )
+        assert result.status_code == 400
+
+
+def test_verified_and_pending_members_share_inbox_eligibility_only(
+    authenticated_client,
+    findings_fixture,
+    create_test_user,
+    monkeypatch,
+    simulated_sender,
+):
+    from allauth.account.models import EmailAddress
+    from api import alert_delivery, alerting
+    from api.models import (
+        AlertNotice,
+        Membership,
+        Role,
+        Scan,
+        User,
+        UserRoleRelationship,
+    )
+
+    row = findings_fixture[0]
+    tenant = row.tenant_id
+    author = create_test_user
+    member = User.objects.create_user(name="Recipient", email="recipient@example.org")
+    Membership.objects.create(tenant_id=tenant, user=member)
+    with rls_transaction(str(tenant)):
+        role = Role.objects.create(
+            tenant_id=tenant, name="Recipient", unlimited_visibility=True
+        )
+        UserRoleRelationship.objects.create(user=member, role=role, tenant_id=tenant)
+    EmailAddress.objects.update_or_create(
+        user=author, email=author.email, defaults={"verified": True}
+    )
+    EmailAddress.objects.update_or_create(
+        user=member, email=member.email, defaults={"verified": False}
+    )
+    recipients = authenticated_client.get("/api/v1/alerts/recipients").json()["data"]
+    statuses = {entry["id"]: entry["attributes"]["status"] for entry in recipients}
+    assert statuses[str(author.pk)] == "confirmed"
+    assert statuses[str(member.pk)] == "pending"
+    create(
+        authenticated_client,
+        trigger="after_scan",
+        recipient_emails=[author.email, member.email],
+    )
+    with rls_transaction(str(tenant)):
+        Scan.objects.filter(pk=row.scan_id).update(completed_at=timezone.now())
+    assert alerting.on_scan(tenant, row.scan_id) == 2
+    monkeypatch.setenv("OSTYA_ALERT_EMAIL_MODE", "ses")
+    with rls_transaction(str(tenant)):
+        notices = {n.recipient: n for n in AlertNotice.objects.filter(tenant_id=tenant)}
+    for notice in notices.values():
+        alert_delivery.deliver(tenant, notice.pk)
+    simulated_sender.assert_called_once_with(
+        author.email.lower(), "ses", notices[author.pk].summary
+    )
+    with rls_transaction(str(tenant)):
+        assert (
+            alerting.visible_notices(tenant, member).get().email_status == "suppressed"
+        )
+        assert alerting.visible_notices(tenant, author).get().email_status == "accepted"

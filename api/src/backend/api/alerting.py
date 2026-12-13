@@ -2,6 +2,8 @@
 
 from datetime import UTC, datetime, time, timedelta
 
+from allauth.account.models import EmailAddress
+from api import alert_coverage, alert_ownership
 from api.db_router import MainRouter
 from api.db_utils import rls_transaction
 from api.models import (
@@ -23,8 +25,10 @@ from api.rbac.permissions import (
     get_user_roles,
     roles_have_permissions,
 )
+from django.contrib.postgres.aggregates import ArrayAgg
+from django.core import signing
 from django.db import transaction
-from django.db.models import Count, Subquery
+from django.db.models import Count, Exists, OuterRef, Subquery
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
@@ -61,6 +65,19 @@ def members(tenant):
         Membership.objects.using(MainRouter.admin_db)
         .select_related("user")
         .filter(tenant_id=tenant, user__is_active=True)
+    )
+
+
+def recipient_directory(tenant):
+    verified = EmailAddress.objects.using(MainRouter.admin_db).filter(
+        user_id=OuterRef("user_id"),
+        email__iexact=OuterRef("user__email"),
+        verified=True,
+    )
+    return (
+        members(tenant)
+        .annotate(email_verified=Exists(verified))
+        .order_by("user__email")
     )
 
 
@@ -136,23 +153,94 @@ def condition(raw, allowed):
     return {"op": "count_gte", "filter": clean, "value": 1}
 
 
-def seed(bag, allowed):
+def update_rule(rule, changes):
+    """Keep the original activation time across labels and equivalent filter edits."""
+    since = rule.effective_since
+    previous = delivery_policy(rule)
+    for key, value in changes.items():
+        setattr(rule, key, value)
+    rule.policy_changed_at = (
+        timezone.now() if previous != delivery_policy(rule) else since
+    )
+    rule.save()
+
+
+def delivery_policy(rule):
+    condition = rule.condition
+    # Values within each field are alternatives. Their display order has no effect.
+    filters = {key: sorted(values) for key, values in condition["filter"].items()}
+    return (
+        rule.enabled,
+        rule.trigger,
+        rule.recipients,
+        rule.team_id,
+        rule.backup_id,
+        rule.provider_scope,
+        {**condition, "filter": filters},
+    )
+
+
+def seed(bag, allowed, tenant, user):
     if not isinstance(bag, dict) or len(bag) > 60:
         raise ValidationError("Invalid filters.")
     fields = {}
+    omissions = []
     for key, value in bag.items():
-        field = FILTERS.get(key.removeprefix("filter[").removesuffix("]"))
-        if not field:
-            if value and key in ("filter[finding_group_id]", "finding_group_id"):
-                raise ValidationError("Use a check ID instead of a finding group.")
-            continue
+        name = key.removeprefix("filter[").removesuffix("]")
+        field = FILTERS.get(name)
         items = value if isinstance(value, list) else [value]
         if not all(isinstance(i, str) for i in items):
             raise ValidationError("Invalid filter value.")
         values = [v.strip() for item in items for v in item.split(",") if v.strip()]
-        if values:
-            fields[field] = values
-    return condition({"op": "count_gte", "filter": fields, "value": 1}, allowed)
+        if not values:
+            continue
+        if field:
+            fields.setdefault(field, []).extend(values)
+            continue
+        if name == "finding_group_id":
+            raise ValidationError("Use a check ID instead of a finding group.")
+        if (name in ("status", "status__in") and set(values) == {"FAIL"}) or (
+            name == "muted" and set(values) == {"false"}
+        ):
+            continue
+        if name in ("status", "status__in", "muted"):
+            reason = "Alerts always count unmuted failures."
+        elif name.startswith(
+            ("scan", "date", "inserted_at", "updated_at", "first_seen")
+        ):
+            reason = "A recurring alert evaluates new scans."
+        else:
+            reason = "This filter is unavailable for recurring alerts."
+        omissions.append({"field": name[:96], "reason": reason})
+    rule = condition({"op": "count_gte", "filter": fields, "value": 1}, allowed)
+    if omissions:
+        proof = [str(tenant), str(user), rule, omissions]
+        rule["review_token"] = signing.dumps(
+            proof, salt="alerts.findings", compress=True
+        )
+    return {"condition": rule, "schema_version": 1, "omissions": omissions}
+
+
+def reviewed_condition(data, allowed, tenant, user):
+    raw = data.get("condition")
+    accepted = data.pop("acknowledge_omissions", False)
+    proof = raw.pop("review_token", None) if isinstance(raw, dict) else None
+    if proof is not None:
+        try:
+            if not isinstance(proof, str) or len(proof) > 65536:
+                raise signing.BadSignature
+            stamp = signing.loads(proof, salt="alerts.findings", max_age=3600)
+        except signing.BadSignature as err:
+            raise ValidationError("Prepare the filters again from Findings.") from err
+        if not accepted or stamp[:3] != [str(tenant), str(user), raw]:
+            raise ValidationError(
+                "Review the omitted filters and confirm the new scope."
+            )
+    elif accepted:
+        raise ValidationError("Missing Findings review.")
+    if "condition" in data:
+        data["condition"] = condition(raw, allowed)
+    return stamp[3] if proof is not None else []
 
 
 def completed(tenant, providers):
@@ -165,15 +253,7 @@ def completed(tenant, providers):
     )
 
 
-def latest(scans):
-    return (
-        scans.order_by("provider_id", "-completed_at", "-id")
-        .distinct("provider_id")
-        .values("id")
-    )
-
-
-def summary(tenant, scans, fields):
+def summary(tenant, scans, fields, *, capture_ids=False, restrict_to=None):
     # Keep the partitioned result rows in PostgreSQL. Never persist raw evidence in an alert.
     rows = Finding.objects.filter(
         tenant_id=tenant,
@@ -185,38 +265,55 @@ def summary(tenant, scans, fields):
     )
     if "resource_uid" in fields:
         rows = rows.filter(resources__tenant_id=tenant)
+    if restrict_to is not None:
+        rows = rows.filter(pk__in=Subquery(restrict_to))
     groups = (
         rows.order_by()
         .values("severity", "scan__provider_id")
         .annotate(total=Count("id", distinct=True))
     )
+    # Derive the email snapshot and its counts from the same database read.
+    finding_ids = None
+    if capture_ids:
+        groups = groups.annotate(match_ids=ArrayAgg("id", distinct=True))
+        finding_ids = []
     counts = {}
     seen = set()
     for group in groups:
+        if finding_ids is not None:
+            finding_ids.extend(group["match_ids"])
         severity = str(group["severity"])
         counts[severity] = counts.get(severity, 0) + group["total"]
         seen.add(str(group["scan__provider_id"]))
-    return {
-        "finding_count_total": sum(counts.values()),
-        "counts_by_severity": counts,
-        "top_severity": next(
-            (
-                s
-                for s in ("critical", "high", "medium", "low", "informational")
-                if s in counts
+    return (
+        {
+            "finding_count_total": sum(counts.values()),
+            "counts_by_severity": counts,
+            "top_severity": next(
+                (
+                    s
+                    for s in ("critical", "high", "medium", "low", "informational")
+                    if s in counts
+                ),
+                None,
             ),
-            None,
-        ),
-    }, sorted(seen)
+        },
+        sorted(seen),
+        finding_ids,
+    )
 
 
 def preview(tenant, allowed, raw):
     filters = condition(raw, allowed)["filter"]
-    result, _ = summary(tenant, latest(completed(tenant, allowed)), filters)
+    scans, latest, coverage = alert_coverage.choose(
+        tenant, completed(tenant, allowed), allowed, filters
+    )
+    result, _, _ = summary(tenant, scans, filters, restrict_to=latest)
     return {
         "summary": result,
         "matched": bool(result["finding_count_total"]),
         "evaluation_failed": False,
+        "coverage": coverage,
     }
 
 
@@ -232,16 +329,18 @@ def visible_notices(tenant, user):
         evaluation__tenant_id=tenant,
         evaluation__rule__tenant_id=tenant,
         providers__contained_by=list(allowed),
-    )
+    ).defer("delivery_finding_ids", "inbox_finding_ids")
 
 
-def evaluate(tenant, rule_id, *, scan_id=None, day=None):
+def evaluate(tenant, rule_id, *, scan_id=None, day=None, recovered_by=None):
     if (day is None) == (scan_id is None):
         raise ValueError("Specify one scan or digest date.")
     with rls_transaction(str(tenant)), transaction.atomic():
         rule = (
             AlertRule.objects.select_for_update()
-            .filter(tenant_id=tenant, pk=rule_id, enabled=True)
+            .filter(
+                tenant_id=tenant, pk=rule_id, enabled=True, archived_at__isnull=True
+            )
             .first()
         )
         if not rule:
@@ -252,31 +351,36 @@ def evaluate(tenant, rule_id, *, scan_id=None, day=None):
             or rule.evaluations.filter(tenant_id=tenant, event=event).exists()
         ):
             return 0
-        author = access(tenant, rule.author, manage=True)
-        if not author:
+        auth = alert_ownership.grant(rule)
+        if not auth:
             return 0
-        _, allowed = author
+        allowed, owners = auth
         fields = rule.condition["filter"]
-        if set(fields.get("provider_id", [])) - allowed:
-            return 0
+        allowed = alert_coverage.provider_ids(tenant, allowed, fields)
         scans = completed(tenant, allowed)
         if scan_id:
-            scans = scans.filter(pk=scan_id, completed_at__gte=rule.updated_at)
+            scans = scans.filter(pk=scan_id, completed_at__gte=rule.effective_since)
         else:
             start = datetime.combine(day, time.min, UTC)
             end = start + timedelta(days=1)
-            if end > timezone.now() or rule.updated_at >= end:
+            if end > timezone.now() or rule.effective_since >= end:
                 return 0
             scans = scans.filter(
-                completed_at__gte=max(rule.updated_at, start), completed_at__lt=end
+                completed_at__gte=max(rule.effective_since, start), completed_at__lt=end
             )
         if not scans.exists():
             return 0
+        source, latest, coverage = alert_coverage.choose(tenant, scans, allowed, fields)
         record = AlertEvaluation.objects.create(
-            tenant_id=tenant, rule=rule, event=event
+            tenant_id=tenant,
+            rule=rule,
+            event=event,
+            snapshot=alert_ownership.snapshot(rule),
+            coverage=coverage,
+            recovered_by=recovered_by,
         )
         created = 0
-        recipients = {str(rule.author): None, **rule.recipients}
+        recipients = {**dict.fromkeys(owners), **rule.recipients}
         for uid, email in recipients.items():
             auth = access(tenant, uid)
             if not auth:
@@ -284,11 +388,13 @@ def evaluate(tenant, rule_id, *, scan_id=None, day=None):
             member, ids = auth
             if email and member.email.lower() != email:
                 continue
-            scoped = scans.filter(provider_id__in=ids)
-            data, providers = summary(
+            scoped = source.filter(provider_id__in=ids)
+            data, providers, finding_ids = summary(
                 tenant,
-                scoped.order_by().values("id") if scan_id else latest(scoped),
+                scoped,
                 fields,
+                capture_ids=True,
+                restrict_to=latest,
             )
             if not data["finding_count_total"]:
                 continue
@@ -299,6 +405,8 @@ def evaluate(tenant, rule_id, *, scan_id=None, day=None):
                 title=rule.name,
                 summary=data,
                 providers=providers,
+                delivery_finding_ids=finding_ids if email else None,
+                inbox_finding_ids=None if email else finding_ids,
                 email_status="queued" if email else "in_app_only",
             )
             created += 1

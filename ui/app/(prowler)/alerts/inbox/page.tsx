@@ -60,11 +60,6 @@ export default async function InboxPage({ searchParams }: Props) {
               const scan = n.event.startsWith("scan/")
                 ? n.event.slice(5)
                 : null;
-              const filter = new URLSearchParams({
-                "filter[muted]": "false",
-                "filter[status__in]": "FAIL",
-              });
-              if (scan) filter.set("filter[scan__in]", scan);
               return (
                 <li
                   key={id}
@@ -101,9 +96,9 @@ export default async function InboxPage({ searchParams }: Props) {
                   <div className="flex flex-wrap items-center gap-3">
                     <Link
                       className="text-text-primary focus-visible:ring-button-primary rounded-sm text-sm underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-offset-2"
-                      href={"/findings?" + filter.toString()}
+                      href={`/alerts/inbox/${id}`}
                     >
-                      {scan ? "View scan findings" : "View findings"}
+                      View exact matches
                     </Link>
                     {!n.read_at && <MarkRead id={id} />}
                   </div>

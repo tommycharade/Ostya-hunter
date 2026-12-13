@@ -3,6 +3,7 @@
 from uuid import uuid4
 
 from api.rls import RowLevelSecurityConstraint, RowLevelSecurityProtectedModel
+from django.contrib.postgres.fields import ArrayField
 from django.db import models
 
 
@@ -34,6 +35,18 @@ class AlertRule(AlertRecord):
     )
     condition = models.JSONField()
     recipients = models.JSONField(default=dict)
+    team_id = models.UUIDField(null=True, editable=False)
+    backup_id = models.UUIDField(null=True, editable=False)
+    provider_scope = models.JSONField(null=True, editable=False)
+    revisions = models.JSONField(null=True, editable=False)
+    archived_at = models.DateTimeField(null=True, editable=False)
+    processing = models.JSONField(null=True, editable=False)
+    policy_changed_at = models.DateTimeField(null=True, editable=False)
+
+    @property
+    def effective_since(self):
+        # Before the first edit, including on legacy rules, the edit time is the baseline.
+        return self.policy_changed_at or self.updated_at
 
     class Meta:
         constraints = [isolation("alert_rule")]
@@ -46,6 +59,9 @@ class AlertEvaluation(AlertRecord):
     rule = models.ForeignKey(
         AlertRule, on_delete=models.CASCADE, related_name="evaluations"
     )
+    snapshot = models.JSONField(null=True, editable=False)
+    coverage = models.JSONField(null=True, editable=False)
+    recovered_by = models.UUIDField(null=True, editable=False)
     event = models.CharField(max_length=60)
 
     class Meta:
@@ -66,6 +82,8 @@ class AlertNotice(AlertRecord):
     title = models.CharField(max_length=120)
     summary = models.JSONField()
     providers = models.JSONField()
+    inbox_finding_ids = ArrayField(models.UUIDField(), null=True, editable=False)
+    delivery_finding_ids = ArrayField(models.UUIDField(), null=True, editable=False)
     read_at = models.DateTimeField(null=True)
     email_status = models.CharField(max_length=20, default="in_app_only")
     attempts = models.PositiveSmallIntegerField(default=0)
