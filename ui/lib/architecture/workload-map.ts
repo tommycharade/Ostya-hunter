@@ -295,7 +295,7 @@ function canvasResource(
     first.other.some((o) => o.status === "confirmed");
   const suggested = members.some((n) => n.membership === "suggested");
   const caption = [
-    first.service.toUpperCase(),
+    !group && first.service.toUpperCase(),
     shared && "Shared",
     suggested && "Suggested",
     group && "Expand",
@@ -317,6 +317,7 @@ function canvasResource(
       count === 1 && !group
         ? "1 " + (signals.highest ?? "open") + " finding"
         : [total, signals.highest].filter(Boolean).join(" · ");
+    if (signals.unchecked) security += " · Checks incomplete";
   }
   let data = "",
     coverage = "";
@@ -352,13 +353,24 @@ function canvasResource(
   return {
     key,
     group,
+    shared,
     suggested,
     caption,
     security: mode === "Data" ? "" : security,
-    alert: count > 0,
+    badge:
+      mode !== "Data" && (count || signals.unchecked)
+        ? {
+            count,
+            severity: signals.highest,
+            incomplete: signals.unchecked > 0,
+          }
+        : undefined,
+    hasMatches: Boolean(data) && signals.categories.length > 0,
     data,
     coverage,
-    name: group ? members.length + " resources" : first.name,
+    name: group
+      ? first.service.toUpperCase() + " · " + members.length + " resources"
+      : first.name,
     service: first.service,
     kind: group ? "group" : first.kind,
     account: first.account,

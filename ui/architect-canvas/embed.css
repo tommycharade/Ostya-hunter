@@ -41,8 +41,6 @@ body {
   --faint: #4e5e76;
   --line: #e0e6ef;
   --selected: #684fc6;
-  --alert: #b3262a;
-  --data: #006562;
   --primary: var(--selected);
   --ring: var(--selected);
   color: var(--ink);
@@ -58,8 +56,6 @@ body {
   --line: #37475a;
   --faint: #b0bed0;
   --selected: #c1abff;
-  --alert: #ff9898;
-  --data: #6bdfd1;
 }
 .workload-canvas .diagram-scroll {
   background: var(--paper);
@@ -77,6 +73,39 @@ body {
   padding: 5px 10px;
   justify-content: space-between;
   border-bottom: 1px solid var(--line);
+}
+.workload-key,
+.workload-key li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.workload-key {
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  color: var(--faint);
+}
+.workload-key b {
+  text-align: center;
+  width: 16px;
+  line-height: 16px;
+  border-radius: 50%;
+  background: var(--faint);
+  color: var(--paper);
+}
+.workload-key i {
+  width: 14px;
+  height: 14px;
+  border: 1.5px dashed var(--selected);
+  border-radius: 3px;
+}
+@media (max-width: 920px) {
+  .workload-key {
+    width: 100%;
+    order: 1;
+    padding-block: 3px;
+    gap: 4px 12px;
+  }
 }
 .workload-controls button {
   display: grid;
@@ -103,40 +132,95 @@ body {
   min-width: 3em;
   text-align: center;
 }
-.workload-canvas .service-hit-target:has([data-suggested="true"]) {
-  border: 1.5px dashed var(--selected);
+/* Match the original 44px service artwork, independent of the label width. */
+.workload-canvas .service-hit-target {
+  border-width: 0;
+}
+.workload-canvas .service-hit-target:is(:hover, [data-connected="true"]) {
+  outline: 1px solid var(--selected);
 }
 .workload-canvas .service-hit-target[aria-pressed="true"] {
   outline: 2px solid var(--selected);
   outline-offset: 1px;
 }
+.workload-canvas .service-hit-target:focus-visible {
+  outline: 3px solid var(--selected);
+  outline-offset: 3px;
+}
 .workload-signals {
   position: absolute;
-  inset: auto 0.3em 0.3em;
-  height: 5.25em;
-  color: var(--faint);
-  font-family: Arial, sans-serif;
-  font-weight: 500;
-  text-align: center;
-  line-height: 1.3;
+  top: 0.25em;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 2.75em;
+  height: 2.75em;
+  pointer-events: none;
 }
-.workload-signals span {
-  display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.workload-signals[data-suggested="true"] {
+  outline: 0.1em dashed var(--selected);
+  outline-offset: 0.18em;
+  border-radius: 0.15em;
 }
-.workload-signals .workload-data {
-  color: var(--data);
-  font-weight: 700;
+.workload-signals > span {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  top: -0.48em;
+  min-width: 1.75em;
+  height: 1.75em;
+  padding: 0 0.32em;
+  border-radius: 1em;
+  box-shadow: 0 0 0 0.14em var(--paper);
+  color: white;
+  background: #53657c;
+  font:
+    700 0.75em/1 Arial,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
 }
-.workload-signals span[data-alert="true"] {
-  color: var(--alert);
-  font-weight: 700;
+.workload-signals svg {
+  width: 1.1em;
+  height: 1.1em;
+  stroke-width: 2.4;
 }
-.workload-signals[data-group="true"] span:first-child {
-  color: var(--selected);
-  font-weight: 700;
+.workload-count {
+  left: calc(100% - 0.65em);
+}
+.workload-count[data-severity="critical"] {
+  background: #981542;
+}
+.workload-count[data-severity="high"] {
+  background: #c12e25;
+}
+.workload-count[data-severity="medium"] {
+  background: #a45309;
+}
+.workload-count[data-severity="low"] {
+  background: #2563ad;
+}
+.workload-store {
+  right: calc(100% - 0.65em);
+}
+.workload-store[data-matches="true"] {
+  background: #00756e;
+}
+.workload-signals [data-gap="true"]::after {
+  content: "?";
+  position: absolute;
+  bottom: -0.47em;
+  right: -0.38em;
+  width: 1.15em;
+  line-height: 1.15;
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+}
+.workload-signals .workload-membership {
+  top: auto;
+  bottom: -0.2em;
+  left: calc(100% - 0.65em);
+  background: var(--selected);
+  color: var(--paper);
 }
 .workload-canvas .minimap-show,
 .workload-canvas .architecture-minimap {

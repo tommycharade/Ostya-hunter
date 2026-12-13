@@ -292,8 +292,11 @@ export function WorkloadScreen({ app, initial, focus }: Props) {
         )}
       </div>
       <p className="text-text-neutral-secondary text-xs">
-        Dashed nodes are suggestions. Connections show configured routes or
-        recorded relationships. Data labels describe inspected content only.
+        {mode === "Data"
+          ? "Data indicators reflect inspected content only."
+          : "Badge colours show the highest finding severity."}{" "}
+        Connections show configured routes or recorded relationships. Select a
+        resource to inspect its findings and data coverage.
       </p>
       {editing && (
         <MembershipEditor

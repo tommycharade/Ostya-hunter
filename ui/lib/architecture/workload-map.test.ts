@@ -96,6 +96,28 @@ describe("deployed workload", () => {
     expect(open.nodes.some((n) => n.key === "384")).toBe(true);
     expect(open.nodes.flatMap((n) => n.members)).toHaveLength(400);
   });
+  it("marks a shared resource and names the service on collapsed groups", () => {
+    // Given a bucket confirmed in another workload
+    const all = nodes(80);
+    all[0].other = [
+      {
+        status: "confirmed",
+        app: "shared",
+        key: "env",
+        name: "Shared",
+        title: "Production",
+      },
+    ];
+    const view = { nodes: all, edges: [] } as unknown as WorkloadView;
+
+    // When the user expands the group
+    const collapsed = workloadMap(view, [], null).resources[0];
+    const expanded = workloadMap(view, [], "0").resources[0];
+
+    // Then the group stays identifiable and the resource keeps its shared marker
+    expect(collapsed.name).toBe("S3 · 40 resources");
+    expect(expanded).toMatchObject({ name: "Reports 0", shared: true });
+  });
   it("counts a shared finding once, preferring confirmed members", () => {
     const all = nodes(80);
     all[0].findings = all[79].findings;
@@ -116,8 +138,10 @@ describe("deployed workload", () => {
     expect(node).toMatchObject({
       network,
       key: "79",
+      badge: { count: 1, severity: "critical", incomplete: false },
       security: "1 critical finding",
       suggested: true,
+      hasMatches: true,
       data: "Email",
       coverage: "Sampled coverage",
     });
@@ -125,14 +149,71 @@ describe("deployed workload", () => {
     expect(node).not.toHaveProperty("inspections");
     expect(workloadMap(view, [], bucket.key, "Security").resources[0]).toEqual({
       ...node,
+      hasMatches: false,
       data: "",
       coverage: "",
     });
     expect(workloadMap(view, [], bucket.key, "Data").resources[0]).toEqual({
       ...node,
+      badge: undefined,
       security: "",
     });
     expect(overview.links).toEqual([]);
+  });
+  it("separates missing checks from open findings and excludes muted and duplicate findings", () => {
+    // Given a partially checked bucket with one open finding
+    const bucket = nodes(80)[79];
+    bucket.securityGap = true;
+    const finding = { ...bucket.findings[0], severity: "medium" };
+    bucket.findings = [
+      finding,
+      finding,
+      { ...bucket.findings[0], key: "muted", muted: true },
+    ];
+    const view = { nodes: [bucket], edges: [] } as unknown as WorkloadView;
+
+    // When the overview is built
+    const resource = workloadMap(view, [], null).resources[0];
+
+    // Then both the count and the gap are available to assistive technology
+    expect(resource.badge).toEqual({
+      count: 1,
+      severity: "medium",
+      incomplete: true,
+    });
+    expect(resource.security).toBe("1 medium finding · Checks incomplete");
+    bucket.findings = [];
+    expect(workloadMap(view, [], null).resources[0].badge).toMatchObject({
+      count: 0,
+      incomplete: true,
+    });
+    bucket.securityGap = false;
+    expect(workloadMap(view, [], null).resources[0].badge).toBeUndefined();
+  });
+  it("distinguishes unknown contents, full inspection without matches and stale matches", () => {
+    // Given three different levels of evidence
+    const all = nodes(80);
+    const run = all[79].inspections[0];
+    all[1].inspections = [{ ...run, coverage: "FULL", categories: [] }];
+    all[2].inspections = [{ ...run, coverage: "FULL", stale: true }];
+    const view = {
+      nodes: all.slice(0, 3),
+      edges: [],
+    } as unknown as WorkloadView;
+
+    // When only data is shown
+    const resources = workloadMap(view, [], null, "Data").resources;
+
+    // Then incomplete scope remains visible even when matches exist
+    expect(resources).toMatchObject([
+      {
+        hasMatches: false,
+        data: "Data not scanned",
+        coverage: "Contents unknown",
+      },
+      { hasMatches: false, data: "No matches in scope", coverage: "" },
+      { hasMatches: true, data: "Email", coverage: "Incomplete or stale" },
+    ]);
   });
   it("retains Architect ordering and link captions while dropping links to hidden nodes", () => {
     const pair = nodes(2);

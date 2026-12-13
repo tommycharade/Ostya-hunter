@@ -1,4 +1,7 @@
 import {
+  Database,
+  DatabaseZap,
+  Share2,
   Maximize2,
   Minus,
   Plus,
@@ -8,7 +11,7 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 
-import type { WorkloadCanvasPayload } from "./protocol";
+import type { CanvasResource, WorkloadCanvasPayload } from "./protocol";
 import {
   ArchitectureImage,
   DiagramCanvasStage,
@@ -28,6 +31,93 @@ interface Props {
   inspect: (key: string | null) => void;
 }
 
+function ResourceBadges({
+  item,
+  scale,
+}: {
+  item: CanvasResource;
+  scale: number;
+}) {
+  const { badge } = item;
+  // The service button already announces the exact counts, categories and scope.
+  return (
+    <span
+      aria-hidden="true"
+      className="workload-signals"
+      data-suggested={item.suggested}
+      style={{ fontSize: 16 * scale }}
+    >
+      {badge && (
+        <span
+          className="workload-count"
+          data-severity={badge.severity}
+          data-gap={badge.incomplete && badge.count > 0}
+        >
+          {badge.count > 99 ? "99+" : badge.count || "?"}
+        </span>
+      )}
+      {item.data && (
+        <span
+          className="workload-store"
+          data-matches={item.hasMatches}
+          data-gap={Boolean(item.coverage)}
+        >
+          {item.hasMatches ? <DatabaseZap /> : <Database />}
+        </span>
+      )}
+      {(item.group || item.shared) && (
+        <span className="workload-membership">
+          {item.group ? <Plus /> : <Share2 />}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function DiagramKey({ nodes }: { nodes: CanvasResource[] }) {
+  const dataGap = nodes.some((n) => n.coverage);
+  const checksGap = nodes.some((n) => n.badge?.incomplete);
+  return (
+    <ul className="workload-key" aria-label="Diagram key">
+      {nodes.some((n) => n.badge?.count) && (
+        <li title="Colour indicates the highest severity on each resource">
+          <b aria-hidden="true">#</b> Open findings
+        </li>
+      )}
+      {nodes.some((n) => n.hasMatches) && (
+        <li>
+          <DatabaseZap aria-hidden="true" /> Data detected
+        </li>
+      )}
+      {nodes.some((n) => n.data && !n.hasMatches && !n.coverage) && (
+        <li>
+          <Database aria-hidden="true" /> No matches in scope
+        </li>
+      )}
+      {(dataGap || checksGap) && (
+        <li>
+          <b aria-hidden="true">?</b>
+          {dataGap && checksGap
+            ? "Coverage gap"
+            : dataGap
+              ? "Data gap"
+              : "Checks incomplete"}
+        </li>
+      )}
+      {nodes.some((n) => n.shared) && (
+        <li>
+          <Share2 aria-hidden="true" /> Shared
+        </li>
+      )}
+      {nodes.some((n) => n.suggested) && (
+        <li>
+          <i aria-hidden="true" /> Suggested
+        </li>
+      )}
+    </ul>
+  );
+}
+
 export function WorkloadCanvas({ payload, inspect }: Props) {
   const [diagram, rendered] = useState<RenderedDiagram | null>(null);
   const [viewport, resize] = useState({ width: 0, height: 0 });
@@ -37,7 +127,8 @@ export function WorkloadCanvas({ payload, inspect }: Props) {
   const [zoom, setZoom] = useState<number | null>(null);
   const [map, showMap] = useState(false);
   const drag = useRef<{ x: number; y: number } | null>(null);
-  const down = vertical ?? (viewport.width < 560 || payload.direction === "TB");
+  // Ostya's automatic ELK layout is vertical. Honour the saved Architect direction.
+  const down = vertical ?? payload.direction !== "LR";
   const source = diagramEngineSource(
     workloadSource(payload, down, spacious),
     "elk",
@@ -89,6 +180,7 @@ export function WorkloadCanvas({ payload, inspect }: Props) {
     >
       <div className="workload-controls">
         <strong>ELK Layered</strong>
+        <DiagramKey nodes={payload.nodes} />
         <div>
           <button
             type="button"
@@ -188,25 +280,9 @@ export function WorkloadCanvas({ payload, inspect }: Props) {
               }
               serviceContent={(id) => {
                 const item = payload.nodes[Number(id.slice(1))];
-                if (!item) return null;
-                return (
-                  <span
-                    aria-hidden="true"
-                    className="workload-signals"
-                    data-suggested={item.suggested}
-                    data-group={item.group}
-                    style={{ fontSize: 13 * scale }}
-                  >
-                    <span>{item.caption}</span>
-                    {item.security && (
-                      <span data-alert={item.alert}>{item.security}</span>
-                    )}
-                    {item.data && (
-                      <span className="workload-data">{item.data}</span>
-                    )}
-                    {item.coverage && <span>{item.coverage}</span>}
-                  </span>
-                );
+                return item ? (
+                  <ResourceBadges item={item} scale={scale} />
+                ) : null;
               }}
             />
           )}
