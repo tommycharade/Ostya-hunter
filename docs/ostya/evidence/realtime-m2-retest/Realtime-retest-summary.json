@@ -1,0 +1,396 @@
+{
+  "activity_counts": {
+    "AssumeRole": 17,
+    "ConsoleLogin": 0,
+    "GetFederationToken": 0
+  },
+  "as_of": "2026-12-13T11:40:41.674435+00:00",
+  "deduplicated_attempts": 335,
+  "diagnostic": [
+    "cloudfront",
+    "iam",
+    "organizations",
+    "route53",
+    "s3control",
+    "sts",
+    "wafv2"
+  ],
+  "gate_reasons": [
+    "Unclassified global activity in iam"
+  ],
+  "global_pairs": 15,
+  "global_proofs_by_service": {
+    "cloudfront": 0,
+    "iam": 3,
+    "organizations": 0,
+    "route53": 0,
+    "s3-account": 0,
+    "signin": 0,
+    "sts": 17,
+    "waf-global": 0
+  },
+  "global_verified_before_feed_gate": 20,
+  "healthy_regions": 15,
+  "historic_only": [
+    "eu-west-3"
+  ],
+  "history_gaps": 0,
+  "history_pending": 0,
+  "lookup": 88,
+  "probes": 88,
+  "proved_pairs": 71,
+  "quarantine": 2,
+  "quarantine_reasons": {
+    "detail_region": 2
+  },
+  "queue": 87,
+  "regional_gaps": [
+    "eu-west-1",
+    "us-east-1"
+  ],
+  "regional_sts": 17,
+  "register": "a672934590eec39f8915f8aad9efea3d22a347aaac7babc648249f8d468ff875",
+  "remaining_gaps": 2,
+  "required_global_pairs": 138,
+  "scope_counts": {
+    "AssumeRole": 17,
+    "AttachRolePolicy": 1,
+    "DeleteBucketPolicy": 17,
+    "DetachRolePolicy": 1,
+    "PutBucketPolicy": 17,
+    "PutBucketPublicAccessBlock": 17,
+    "PutRolePolicy": 1
+  },
+  "state": "Degraded",
+  "sts_contract": 17,
+  "total": 614,
+  "unclassified": [
+    "iam"
+  ],
+  "diagnostics": {
+    "cloudfront": {
+      "service": "cloudfront",
+      "operation": "ListDistributions",
+      "digest": "7384e7c84ad6fcb0",
+      "api_error": null
+    },
+    "iam": {
+      "service": "iam",
+      "operation": "GetRole",
+      "digest": "e2652894971e322b",
+      "api_error": null
+    },
+    "organizations": {
+      "service": "organizations",
+      "operation": "DescribeOrganization",
+      "digest": "1ff0ca11d540c185",
+      "api_error": null
+    },
+    "route53": {
+      "service": "route53",
+      "operation": "ListHostedZones",
+      "digest": "eaaac5136bb56163",
+      "api_error": null
+    },
+    "s3control": {
+      "service": "s3",
+      "operation": "GetAccountPublicAccessBlock",
+      "digest": "dd1ad1d9486fbeb8",
+      "api_error": "NoSuchPublicAccessBlockConfiguration"
+    },
+    "sts": {
+      "service": "sts",
+      "operation": "GetCallerIdentity",
+      "digest": "eae6e428677fb7ce",
+      "api_error": null
+    },
+    "wafv2": {
+      "service": "wafv2",
+      "operation": "ListWebACLs",
+      "digest": "b58033f6bfa60bba",
+      "api_error": null
+    }
+  },
+  "dead_letter_messages": 0,
+  "verified_dead_letter_queues": 17,
+  "cross_region_read_denied": true,
+  "activity_policy": [
+    "AssumeRole",
+    "GetFederationToken",
+    "ConsoleLogin"
+  ],
+  "scope": "p1 temporary pilot only",
+  "console_history_regions": 17,
+  "console_history_matches": 0,
+  "console_history_start": "2026-12-13T11:30:35Z",
+  "console_history_end": "2026-12-13T11:39:26Z",
+  "trail_regions_confirmed": 17,
+  "pilot_iam_create_policy_unclassified": 1,
+  "origin": "EC2, isolated p1 pilot",
+  "approval_scope": "Successful, attributed queue delivery only. No remediation.",
+  "mt_012_live_acceptance": "Pending",
+  "gate_counts": {
+    "Verified during pilot": 71,
+    "No fresh end-to-end proof": 536,
+    "Unsupported": 7
+  },
+  "installations": [
+    {
+      "region": "us-east-1",
+      "feed": "Diagnostic",
+      "ruleStarted": "2026-12-13T11:29:15.227000+00:00",
+      "ruleComplete": "2026-12-13T11:30:16.943000+00:00",
+      "policyComplete": "2026-12-13T11:29:14.836000+00:00",
+      "deadPolicyComplete": "2026-12-13T11:27:54.041000+00:00",
+      "ordered": true
+    },
+    {
+      "region": "ap-northeast-1",
+      "feed": "Realtime",
+      "ruleStarted": "2026-12-13T11:29:20.434000+00:00",
+      "ruleComplete": "2026-12-13T11:30:22.070000+00:00",
+      "policyComplete": "2026-12-13T11:29:20.037000+00:00",
+      "deadPolicyComplete": "2026-12-13T11:27:57.157000+00:00",
+      "ordered": true
+    },
+    {
+      "region": "ap-northeast-2",
+      "feed": "Realtime",
+      "ruleStarted": "2026-12-13T11:29:20.723000+00:00",
+      "ruleComplete": "2026-12-13T11:30:22.390000+00:00",
+      "policyComplete": "2026-12-13T11:29:20.293000+00:00",
+      "deadPolicyComplete": "2026-12-13T11:27:57.650000+00:00",
+      "ordered": true
+    },
+    {
+      "region": "ap-northeast-3",
+      "feed": "Realtime",
+      "ruleStarted": "2026-12-13T11:29:19.834000+00:00",
+      "ruleComplete": "2026-12-13T11:30:21.310000+00:00",
+      "policyComplete": "2026-12-13T11:29:19.522000+00:00",
+      "deadPolicyComplete": "2026-12-13T11:27:58.049000+00:00",
+      "ordered": true
+    },
+    {
+      "region": "ap-south-1",
+      "feed": "Realtime",
+      "ruleStarted": "2026-12-13T11:29:21.821000+00:00",
+      "ruleComplete": "2026-12-13T11:30:23.170000+00:00",
+      "policyComplete": "2026-12-13T11:29:21.527000+00:00",
+      "deadPolicyComplete": "2026-12-13T11:27:58.297000+00:00",
+      "ordered": true
+    },
+    {
+      "region": "ap-southeast-1",
+      "feed": "Realtime",
+      "ruleStarted": "2026-12-13T11:29:21.925000+00:00",
+      "ruleComplete": "2026-12-13T11:30:23.581000+00:00",
+      "policyComplete": "2026-12-13T11:29:21.543000+00:00",
+      "deadPolicyComplete": "2026-12-13T11:27:58.756000+00:00",
+      "ordered": true
+    },
+    {
+      "region": "ap-southeast-2",
+      "feed": "Realtime",
+      "ruleStarted": "2026-12-13T11:29:21.266000+00:00",
+      "ruleComplete": "2026-12-13T11:30:22.864000+00:00",
+      "policyComplete": "2026-12-13T11:29:20.922000+00:00",
+      "deadPolicyComplete": "2026-12-13T11:27:58.412000+00:00",
+      "ordered": true
+    },
+    {
+      "region": "ca-central-1",
+      "feed": "Realtime",
+      "ruleStarted": "2026-12-13T11:29:22.416000+00:00",
+      "ruleComplete": "2026-12-13T11:30:23.918000+00:00",
+      "policyComplete": "2026-12-13T11:29:22.081000+00:00",
+      "deadPolicyComplete": "2026-12-13T11:28:01.337000+00:00",
+      "ordered": true
+    },
+    {
+      "region": "eu-central-1",
+      "feed": "Realtime",
+      "ruleStarted": "2026-12-13T11:29:24.973000+00:00",
+      "ruleComplete": "2026-12-13T11:30:26.541000+00:00",
+      "policyComplete": "2026-12-13T11:29:24.608000+00:00",
+      "deadPolicyComplete": "2026-12-13T11:28:03.044000+00:00",
+      "ordered": true
+    },
+    {
+      "region": "eu-north-1",
+      "feed": "Realtime",
+      "ruleStarted": "2026-12-13T11:29:26.018000+00:00",
+      "ruleComplete": "2026-12-13T11:30:27.850000+00:00",
+      "policyComplete": "2026-12-13T11:29:25.633000+00:00",
+      "deadPolicyComplete": "2026-12-13T11:28:03.641000+00:00",
+      "ordered": true
+    },
+    {
+      "region": "eu-west-1",
+      "feed": "Realtime",
+      "ruleStarted": "2026-12-13T11:29:29.318000+00:00",
+      "ruleComplete": "2026-12-13T11:30:30.889000+00:00",
+      "policyComplete": "2026-12-13T11:29:28.965000+00:00",
+      "deadPolicyComplete": "2026-12-13T11:28:07.680000+00:00",
+      "ordered": true
+    },
+    {
+      "region": "eu-west-2",
+      "feed": "Realtime",
+      "ruleStarted": "2026-12-13T11:29:24.383000+00:00",
+      "ruleComplete": "2026-12-13T11:30:26.047000+00:00",
+      "policyComplete": "2026-12-13T11:29:24.007000+00:00",
+      "deadPolicyComplete": "2026-12-13T11:28:02.818000+00:00",
+      "ordered": true
+    },
+    {
+      "region": "eu-west-3",
+      "feed": "Realtime",
+      "ruleStarted": "2026-12-13T11:29:25.949000+00:00",
+      "ruleComplete": "2026-12-13T11:30:27.536000+00:00",
+      "policyComplete": "2026-12-13T11:29:25.596000+00:00",
+      "deadPolicyComplete": "2026-12-13T11:28:03.773000+00:00",
+      "ordered": true
+    },
+    {
+      "region": "sa-east-1",
+      "feed": "Realtime",
+      "ruleStarted": "2026-12-13T11:29:29.494000+00:00",
+      "ruleComplete": "2026-12-13T11:30:31.566000+00:00",
+      "policyComplete": "2026-12-13T11:29:29.048000+00:00",
+      "deadPolicyComplete": "2026-12-13T11:28:06.824000+00:00",
+      "ordered": true
+    },
+    {
+      "region": "us-east-1",
+      "feed": "Realtime",
+      "ruleStarted": "2026-12-13T11:29:29.601000+00:00",
+      "ruleComplete": "2026-12-13T11:30:31.283000+00:00",
+      "policyComplete": "2026-12-13T11:29:29.114000+00:00",
+      "deadPolicyComplete": "2026-12-13T11:28:08.138000+00:00",
+      "ordered": true
+    },
+    {
+      "region": "us-east-2",
+      "feed": "Realtime",
+      "ruleStarted": "2026-12-13T11:29:28.157000+00:00",
+      "ruleComplete": "2026-12-13T11:30:29.673000+00:00",
+      "policyComplete": "2026-12-13T11:29:27.829000+00:00",
+      "deadPolicyComplete": "2026-12-13T11:28:07.296000+00:00",
+      "ordered": true
+    },
+    {
+      "region": "us-west-1",
+      "feed": "Realtime",
+      "ruleStarted": "2026-12-13T11:28:39.365000+00:00",
+      "ruleComplete": "2026-12-13T11:29:40.877000+00:00",
+      "policyComplete": "2026-12-13T11:28:27.743000+00:00",
+      "deadPolicyComplete": "2026-12-13T11:28:07.416000+00:00",
+      "ordered": true
+    },
+    {
+      "region": "us-west-2",
+      "feed": "Realtime",
+      "ruleStarted": "2026-12-13T11:29:29.100000+00:00",
+      "ruleComplete": "2026-12-13T11:30:30.665000+00:00",
+      "policyComplete": "2026-12-13T11:29:28.702000+00:00",
+      "deadPolicyComplete": "2026-12-13T11:28:07.544000+00:00",
+      "ordered": true
+    }
+  ],
+  "recovery": {
+    "repair1": {
+      "pages": 31,
+      "pending": 1,
+      "errors": 0
+    },
+    "repair2": {
+      "pages": 41,
+      "pending": 0,
+      "errors": 0
+    },
+    "repair3": {
+      "pages": 43,
+      "pending": 1,
+      "errors": 0
+    },
+    "repair4": {
+      "pages": 43,
+      "pending": 1,
+      "errors": 0
+    },
+    "repair5": {
+      "pages": 40,
+      "pending": 0,
+      "errors": 0
+    },
+    "repair6": {
+      "pages": 42,
+      "pending": 1,
+      "errors": 0
+    },
+    "repair7": {
+      "pages": 41,
+      "pending": 0,
+      "errors": 0
+    }
+  },
+  "feed_validation": {
+    "before": 17,
+    "during_interruption": 16,
+    "rejected_disabled_feed": "eu-west-3",
+    "after_restoration": 17,
+    "final": 17,
+    "initial_timeout_resolved": "ap-northeast-2"
+  },
+  "unrelated_assume_role_other_target_account": {
+    "eu-west-1": 2
+  },
+  "diagnostic_evidence": "Separate read-only transport checks. Excluded from operation coverage.",
+  "checks_by_phase": {
+    "baseline": {
+      "requests": 17,
+      "queue": 17,
+      "history": 17,
+      "passed": 17
+    },
+    "identity": {
+      "requests": 3,
+      "queue": 3,
+      "history": 3,
+      "passed": 3
+    },
+    "interruption": {
+      "requests": 17,
+      "queue": 16,
+      "history": 17,
+      "passed": 17
+    },
+    "policy": {
+      "requests": 34,
+      "queue": 34,
+      "history": 34,
+      "passed": 34
+    },
+    "restored": {
+      "requests": 17,
+      "queue": 17,
+      "history": 17,
+      "passed": 17
+    }
+  },
+  "coverage_by_class": {
+    "activity": {
+      "Verified during pilot": 17,
+      "No fresh end-to-end proof": 34
+    },
+    "check": {
+      "No fresh end-to-end proof": 502,
+      "Verified during pilot": 54
+    },
+    "unsupported": {
+      "Unsupported": 7
+    }
+  },
+  "pilot_report_date": "2026-12-13"
+}

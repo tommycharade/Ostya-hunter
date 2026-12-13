@@ -16,7 +16,26 @@ from api.models import (
 from django.db import connection, transaction
 
 from .catalog import GLOBAL, OPERATIONS, classify, envelope
-from .coverage import DAY, discovery, epoch, matrix, recover
+from .coverage import DAY, discovery, epoch, matrix, merge_gap, recover
+from .global_checks import CHECKS, assess
+from .scoped import SCOPED_CHANGES, verify_observation
+
+# Only constant codes may leave the parser. Never persist exception text.
+_DIAGNOSTICS = frozenset(
+    {
+        "detail_account",
+        "detail_region",
+        "envelope",
+        "origin",
+        "schema",
+        "unclassified",
+        "source",
+        "scope",
+        "response",
+        "lookup_origin",
+        "size",
+    }
+)
 
 
 def onboard(tenant, provider_id, account, binding, policy):
@@ -123,11 +142,12 @@ def active(c, region, now):
 def feed_status(c, region, now, status):
     with rls_transaction(str(c.tenant_id)):
         row = active(c, region, now)
-        row.feeds[region] = {
-            **row.feeds.get(region, {}),
-            **status,
-            "epoch": generation(row),
-        }
+        previous = row.feeds.get(region, {})
+        row.feeds[region] = {**previous, **status, "epoch": generation(row)}
+        if previous.get("gap"):
+            row.feeds[region]["gap"] = merge_gap(
+                previous["gap"], status.get("gap") or previous["gap"]
+            )
         row.save(update_fields=["feeds", "updated_at"])
 
 
@@ -139,6 +159,7 @@ def receive(c, region, source, data, now, ack=None):
         raise RuntimeError("outer_transaction")
     receipt = None
     issue = ""
+    transit = False
     with rls_transaction(str(c.tenant_id)):
         row = active(c, region, now)
         try:
@@ -159,9 +180,15 @@ def receive(c, region, source, data, now, ack=None):
             AttributeError,
             RecursionError,
             OverflowError,
-        ):
-            issue = "invalid_or_misrouted"
-        if not issue:
+        ) as exc:
+            code = str(exc) if type(exc) is ValueError else ""
+            issue = code if code in _DIAGNOSTICS else "invalid_or_misrouted"
+        if not issue and event["decision"] == "transit":
+            if event["region"] not in row.inventory["regions"]:
+                issue = "detail_region"
+            else:
+                transit = True
+        if not issue and not transit:
             details = {
                 k: event[k]
                 for k in ("operation", "occurred", "region", "decision", "targets")
@@ -180,7 +207,9 @@ def receive(c, region, source, data, now, ack=None):
             if event["decision"] == "rescan":
                 row.feeds[region] = {
                     **row.feeds.get(region, {}),
-                    "gap": [event["occurred"], now],
+                    "gap": merge_gap(
+                        row.feeds.get(region, {}).get("gap"), [event["occurred"], now]
+                    ),
                 }
                 row.save(update_fields=["feeds", "updated_at"])
             if any(getattr(receipt, k) != v for k, v in details.items()):
@@ -197,7 +226,7 @@ def receive(c, region, source, data, now, ack=None):
         if issue:
             row.feeds[region] = {
                 **row.feeds.get(region, {}),
-                "gap": [now, now],
+                "gap": merge_gap(row.feeds.get(region, {}).get("gap"), [now, now]),
                 "error": "Quarantined event",
             }
             row.save(update_fields=["feeds", "updated_at"])
@@ -207,8 +236,14 @@ def receive(c, region, source, data, now, ack=None):
             region=region,
             receipt=receipt,
             transport=source,
-            status="quarantined" if issue else "accepted" if created else "duplicate",
-            diagnostic=issue,
+            status="quarantined"
+            if issue
+            else "transit"
+            if transit
+            else "accepted"
+            if created
+            else "duplicate",
+            diagnostic=issue or ("global_sts" if transit else ""),
         )
     if ack:
         ack()
@@ -216,7 +251,17 @@ def receive(c, region, source, data, now, ack=None):
 
 
 def complete(
-    c, receipt_id, *, operation, region, targets, check, version, outcome, now
+    c,
+    receipt_id,
+    *,
+    operation,
+    region,
+    targets,
+    check,
+    version,
+    outcome,
+    now,
+    observation=None,
 ):
     """Only the trusted scoped check worker may record a terminal outcome."""
     with rls_transaction(str(c.tenant_id)):
@@ -243,6 +288,21 @@ def complete(
             or now < event.occurred
         ):
             raise ValueError("unproved_scope")
+        if operation in CHECKS:
+            if not isinstance(observation, dict) or set(observation) != set(
+                event.targets
+            ):
+                raise ValueError("unproved_resource")
+            outcomes = [
+                assess(operation, row.account, target, observation[target])
+                for target in event.targets
+            ]
+            if outcome != ("FAIL" if "FAIL" in outcomes else "PASS"):
+                raise ValueError("unproved_resource")
+        if operation in SCOPED_CHANGES:
+            verify_observation(
+                operation, row.account, region, event.targets, observation, outcome
+            )
         event.outcome = {
             "check": check,
             "version": version,
@@ -326,9 +386,11 @@ def repair(c, region, now, lookup, limit=2, data_events=False):
                 raise ValueError("cursor_advanced")
             version += 1
             feed = row.feeds.get(region, {})
-            for key in ("through", "history", "gap"):
+            for key in ("through", "history"):
                 if key in state:
                     feed[key] = state[key]
+            if state.get("gap"):
+                feed["gap"] = merge_gap(feed.get("gap"), state["gap"])
             feed["error"] = state.get("error")
             row.feeds[region] = feed
             row.save(update_fields=["feeds", "updated_at"])
@@ -383,3 +445,76 @@ def repair(c, region, now, lookup, limit=2, data_events=False):
         checkpoint,
         data_events=data_events,
     )
+
+
+def resolve_gap(c, region, interval, now, observations):
+    """Close only an unchanged gap on fresh, complete regional reinspection.
+
+    Internal worker only. Never manufacture queue evidence from a rescan.
+    """
+    from .catalog import expected
+
+    with rls_transaction(str(c.tenant_id)):
+        row = active(c, region, now)
+        feed = row.feeds.get(region, {})
+        epoch_id = generation(row)
+        if (
+            not interval
+            or feed.get("gap") != interval
+            or not feed.get("healthy")
+            or feed.get("epoch") != epoch_id
+            or feed.get("recovering")
+            or not observations
+            or feed.get("observed", 0) < interval[1]
+        ):
+            raise ValueError("stale_gap")
+        window = (
+            RealtimeWindow.objects.select_for_update()
+            .filter(
+                tenant_id=row.tenant_id, connection=row, region=region, epoch=epoch_id
+            )
+            .first()
+        )
+        if window and (window.cursor.get("token") or window.cursor.get("error")):
+            raise ValueError("history_incomplete")
+        required = {
+            (OPERATIONS[n]["check"], OPERATIONS[n]["version"])
+            for n in expected(region)
+            if OPERATIONS[n]["decision"] == "check"
+        }
+        seen = set()
+        for item in observations:
+            if (
+                item.get("epoch") != epoch_id
+                or item.get("account") != row.account
+                or item.get("region") != region
+                or item.get("scope") != "region"
+                or not interval[1]
+                < item.get("started", 0)
+                <= item.get("checked", 0)
+                <= now
+                or now - item["started"] >= DAY
+                or item.get("outcome") not in ("PASS", "FAIL")
+                or item.get("complete") is not True
+            ):
+                raise ValueError("incomplete_rescan")
+            seen.add((item.get("check"), item.get("version")))
+        if seen != required:
+            raise ValueError("incomplete_rescan")
+        if window and window.cursor.get("gap"):
+            window.cursor.pop("gap")
+            window.version += 1
+            window.save(update_fields=["version", "cursor"])
+        feed["rescan"] = {
+            "through": now,
+            "interval": interval,
+            "controls": len(seen),
+            "digest": hashlib.sha256(
+                json.dumps(observations, sort_keys=True).encode()
+            ).hexdigest(),
+        }
+        feed.pop("gap")
+        if feed.get("error") == "Quarantined event":
+            feed.pop("error")
+        row.save(update_fields=["feeds", "updated_at"])
+        return feed["rescan"]

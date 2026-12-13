@@ -6,6 +6,9 @@ import re
 from datetime import datetime
 from uuid import UUID
 
+from .global_checks import CHECKS, resolve
+from .scoped import SCOPED_CHANGES, activity_success, target_for
+
 # Empty locations mean any enabled region, not the two scan preferences.
 GLOBAL = {
     "iam": ["us-east-1"],
@@ -100,8 +103,8 @@ add(
     "kms",
     "DisableKey EnableKey",
     "requestParameters.keyId",
-    decision="unsupported",
-    reason="Key state requires a dedicated enabled-state check. Rotation is insufficient.",
+    "ostya_kms_customer_key_enabled",
+    reason="Verify the exact customer key using its DescribeKey state and enabled flag.",
 )
 add(
     "ec2",
@@ -154,39 +157,25 @@ add(
     reason="Role sessions have no resource-state verdict.",
 )
 add(
-    "organizations",
-    "UpdatePolicy AttachPolicy DetachPolicy",
-    "requestParameters.policyId",
-    decision="unsupported",
-    reason="Organisation policies need a scoped policy resolver.",
-)
-add(
     "cloudfront",
     "UpdateDistribution",
     "requestParameters.id",
     "cloudfront_distributions_logging_enabled",
 )
 add(
-    "route53",
-    "ChangeResourceRecordSets",
-    "requestParameters.hostedZoneId",
-    decision="unsupported",
-    reason="DNS record changes need a record-specific check.",
-)
-add(
     "waf-global",
     "UpdateWebACL",
     "requestParameters.id",
+    "wafv2_webacl_with_rules",
     source="wafv2",
-    decision="unsupported",
-    reason="Global web ACL changes need scope-aware attribution.",
+    reason="Match the CloudFront web ACL name, ID and global ARN to its rules.",
 )
 add(
     "iam",
-    "CreateRole DeleteRole PutRolePolicy DeleteRolePolicy",
+    "PutRolePolicy",
     "requestParameters.roleName",
-    decision="unsupported",
-    reason="Role lifecycle and inline permissions require a dedicated resolver.",
+    "iam_inline_policy_no_administrative_privileges",
+    reason="Resolve the role and policy together and evaluate the current inline document.",
 )
 add(
     "sts",
@@ -195,6 +184,26 @@ add(
     decision="activity",
     reason="Federation grants a session and has no resource-state verdict.",
 )
+for operation, control in CHECKS.items():
+    service = (
+        "organizations"
+        if operation in ("AttachPolicy", "DetachPolicy", "UpdatePolicy")
+        else "route53"
+        if operation == "ChangeResourceRecordSets"
+        else "iam"
+    )
+    add(
+        service,
+        operation,
+        "scoped",
+        control,
+        reason="Require account-bound independent evidence for every affected target.",
+    )
+    OPERATIONS[operation]["version"] = "3"
+
+for operation in (*SCOPED_CHANGES, "ConsoleLogin", "AssumeRole", "GetFederationToken"):
+    OPERATIONS[operation]["version"] = "2"
+
 REVISION = hashlib.sha256(
     json.dumps([OPERATIONS, GLOBAL], sort_keys=True).encode()
 ).hexdigest()
@@ -226,12 +235,12 @@ def values(obj, path):
 
 
 def classify(raw, account, region, now):
-    if (
-        not isinstance(raw, dict)
-        or raw.get("recipientAccountId") != account
-        or raw.get("awsRegion") != region
-    ):
-        raise ValueError("account_or_region")
+    if not isinstance(raw, dict):
+        raise ValueError("schema")
+    if raw.get("recipientAccountId") != account:
+        raise ValueError("detail_account")
+    if raw.get("awsRegion") != region:
+        raise ValueError("detail_region")
     name = raw.get("eventName")
     if not isinstance(name, str) or name not in expected(region):
         raise ValueError("unclassified")
@@ -267,8 +276,25 @@ def classify(raw, account, region, now):
         )
     ):
         decision = "denied"
+    elif decision == "activity":
+        if name == "AssumeRole" and external_session(raw, account):
+            decision = "external"
+        elif not activity_success(name, account, response or {}):
+            decision = "rescan"
     elif decision == "check":
-        if spec["path"] == "account":
+        if name in CHECKS:
+            try:
+                targets = resolve(
+                    name, account, raw.get("requestParameters"), response or {}, raw
+                )
+            except (ValueError, AttributeError, TypeError, KeyError):
+                targets = []
+        elif name in SCOPED_CHANGES:
+            target = target_for(
+                name, account, region, raw.get("requestParameters"), response or {}
+            )
+            targets = [target] if target else []
+        elif spec["path"] == "account":
             targets = [account]
         else:
             for path in spec["path"].split("|"):
@@ -290,6 +316,29 @@ def classify(raw, account, region, now):
         "decision": decision,
         "occurred": int(timestamp.timestamp()),
     }
+
+
+def external_session(raw, account):
+    issuer = raw.get("userIdentity") or {}
+    request = raw.get("requestParameters") or {}
+    user = (raw.get("responseElements") or {}).get("assumedRoleUser") or {}
+    if (
+        not all(isinstance(row, dict) for row in (issuer, request, user))
+        or issuer.get("accountId") != account
+    ):
+        return False
+    match = re.fullmatch(
+        r"arn:aws:iam::(\d{12}):role/(?:[^/]+/)*([^/]+)",
+        str(request.get("roleArn", "")),
+    )
+    return bool(
+        match
+        and match[1] != account
+        and re.fullmatch(
+            f"arn:aws:sts::{match[1]}:assumed-role/{re.escape(match[2])}/[^/]+",
+            str(user.get("arn", "")),
+        )
+    )
 
 
 def envelope(body, account, region, now):
@@ -315,4 +364,22 @@ def envelope(body, account, region, now):
         != "aws." + str(detail.get("eventSource", "")).split(".")[0]
     ):
         raise ValueError("origin")
+    # A global endpoint can deliver through Virginia for another serving
+    # region. Preserve transport evidence separately, never grant queue credit.
+    actual = detail.get("awsRegion")
+    extra = detail.get("additionalEventData")
+    metadata = extra.get("RequestDetails") if isinstance(extra, dict) else None
+    if (
+        region == "us-east-1"
+        and actual != region
+        and detail.get("eventName") == "AssumeRole"
+        and isinstance(metadata, dict)
+        and metadata.get("endpointType") == "global"
+        and isinstance(actual, str)
+        and metadata.get("awsServingRegion") == actual
+    ):
+        event = classify(detail, account, actual, now)
+        if event["decision"] in ("activity", "external"):
+            return {**event, "decision": "transit"}
+        raise ValueError("detail_region")
     return classify(detail, account, region, now)

@@ -12,7 +12,7 @@ The upgrade requires migrations 0121 through 0125. Pause sending, review pending
 
 ## Milestone 2 delivery
 
-AR-201 through AR-206 are implemented on the EC2 branch `codex/realtime-coverage`. **Live acceptance remains open.** The [coverage runbook](realtime-coverage.md) and [verification record](realtime-coverage-verification.md) distinguish live inventory, AWS pattern tests and actual feed delivery. The [live p1 pilot](realtime-coverage-live.md) verified 53 controlled changes and 19 of 614 required operation and region pairs. The account remains Degraded. No partial rollout is authorised. MT-012 independent live acceptance remains pending.
+AR-201 through AR-206 are implemented on the EC2 branch `codex/realtime-coverage`. **Live acceptance remains open.** The [coverage runbook](realtime-coverage.md) and [verification record](realtime-coverage-verification.md) distinguish live inventory, AWS pattern tests and actual feed delivery. The [live p1 pilot](realtime-coverage-live.md) verified 53 controlled changes and 19 of 614 required operation and region pairs. The [follow-up checks](realtime-coverage-followup.md) reduced unsupported pairs from 43 to seven. The revised register requires fresh proof for all 614 pairs. The account remains Degraded. No partial rollout is authorised. MT-012 independent live acceptance remains pending.
 
 ## Decisions that govern delivery
 
@@ -176,6 +176,8 @@ As an incident reviewer, I need the precise evidence behind an alert after a rul
 
 ## Milestone 2 · Prove AWS coverage
 
+[Engineering completion and remaining live gate](realtime-register-update.md)
+
 **Cloud platform** — Every enabled region and global service has current evidence for its required mappings. Show the account losing and regaining readiness when a region is enabled. No partial account goes live.
 
 ### AR-201 · Inventory every required location
@@ -212,7 +214,7 @@ As a platform engineer, I want repeatable regional event collection so customers
 
 ### AR-203 · Classify events and global operations
 
-**Register tested · Unsupported operations remain** · AR-201, AR-202 · Mapping register
+**55 operations classified · Live proof pending** · AR-201, AR-202 · Mapping register
 
 As a detection engineer, I want a versioned record of which operations are collected and which checks they support so coverage claims can be tested.
 
@@ -228,7 +230,7 @@ As a detection engineer, I want a versioned record of which operations are colle
 
 ### AR-204 · Validate and persist each receipt once
 
-**Live delivery and deduplication verified · Quarantine review open** · AR-202, AR-203 · Ingestion
+**Live deduplication verified · STS attribution tested synthetically** · AR-202, AR-203 · Ingestion
 
 As an operator, I want duplicate and misrouted events handled safely so neither service processes another customer’s activity.
 
@@ -244,7 +246,7 @@ As an operator, I want duplicate and misrouted events handled safely so neither 
 
 ### AR-205 · Recover gaps with bounded lookup
 
-**Live Paris interruption and recovery verified** · AR-204 · Fallback
+**Paris history recovery verified · Scoped rescan verified synthetically** · AR-204 · Fallback
 
 As an operator, I want interrupted regional feeds reconciled with available management history and explicit evidence of any remaining gap.
 
@@ -260,7 +262,7 @@ As an operator, I want interrupted regional feeds reconciled with available mana
 
 ### AR-206 · Gate readiness on end-to-end proof
 
-**Live gate verified · 595 required pairs unproved** · AR-201 through AR-205 · Release gate
+**Original pilot verified 19 pairs · Fresh proof required for the revised register** · AR-201 through AR-205 · Release gate
 
 As a customer owner, I want an account-level view that identifies every missing region, service and unproved operation before monitoring is declared ready.
 

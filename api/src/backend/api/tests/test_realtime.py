@@ -85,7 +85,15 @@ def test_classifier_never_equates_a_match_with_a_check():
     ]:
         with pytest.raises(ValueError):
             classify({**event, **change}, ACCOUNT, REGION, NOW)
-    login = classify(raw("ConsoleLogin", "signin"), ACCOUNT, REGION, NOW)
+    login = classify(
+        {
+            **raw("ConsoleLogin", "signin"),
+            "responseElements": {"ConsoleLogin": "Success"},
+        },
+        ACCOUNT,
+        REGION,
+        NOW,
+    )
     assert login["decision"] == "activity"
     with pytest.raises(ValueError):
         classify(raw("CreateAccessKey", "iam"), ACCOUNT, REGION, NOW)
@@ -662,7 +670,7 @@ def test_fault_isolated_and_restored(provider_factory, tenants_fixture, monkeypa
         assert service.report(c, NOW)["state"] != "Ready"
 
 
-def test_full_register_blocks_unsupported_even_with_healthy_queues():
+def test_full_register_blocks_missing_proofs_even_with_healthy_queues():
     from api.realtime.coverage import epoch
 
     scope = inv()
@@ -674,7 +682,15 @@ def test_full_register_blocks_unsupported_even_with_healthy_queues():
     assert table["state"] == "Degraded" and all(row["feed"] for row in table["regions"])
     for row in table["regions"]:
         assert row["required"] == len(row["missing"]) == len(expected(row["region"]))
-        assert {"operation": "DisableKey", "reason": "Unsupported"} in row["missing"]
+        assert {
+            "operation": "DisableKey",
+            "reason": "No fresh end-to-end proof",
+        } in row["missing"]
+        if row["region"] == GLOBAL_HOME:
+            assert {
+                "operation": "UpdatePolicy",
+                "reason": "No fresh end-to-end proof",
+            } in row["missing"]
     assert len(table["globals"]) == len(GLOBAL)
 
 
@@ -773,3 +789,446 @@ def test_cloudformation_installs_both_sender_policies_before_enabling_rule():
         "aws_sqs_queue_policy.feed",
         "aws_sqs_queue_policy.dead",
     }
+
+
+KEY_ID = "d0fca2a7-154d-435f-b81c-80e0dc870f05"
+KEY_ARN = f"arn:aws:kms:{REGION}:{ACCOUNT}:key/{KEY_ID}"
+ACL_ARN = f"arn:aws:wafv2:{GLOBAL_HOME}:{ACCOUNT}:global/webacl/test-acl/{KEY_ID}"
+
+
+def key_event(operation="DisableKey"):
+    event = raw(operation, "kms")
+    event["requestParameters"] = {"keyId": KEY_ID}
+    event["responseElements"] = {"keyId": KEY_ARN}
+    return event
+
+
+@pytest.mark.parametrize("name", ["EnableKey", "DisableKey"])
+def test_kms_scoped_target(name):
+    event = key_event(name)
+    assert classify(event, ACCOUNT, REGION, NOW)["targets"] == [KEY_ARN]
+    for key in [KEY_ID, KEY_ARN]:
+        event["requestParameters"] = {"keyId": key}
+        assert classify(event, ACCOUNT, REGION, NOW)["decision"] == "check"
+    mrk = "mrk-" + "b" * 32
+    event["requestParameters"] = {"keyId": mrk}
+    event["responseElements"] = {"keyId": KEY_ARN.replace(KEY_ID, mrk)}
+    assert classify(event, ACCOUNT, REGION, NOW)["targets"] == [
+        event["responseElements"]["keyId"]
+    ]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "alias/test",
+        "invalid",
+        "",
+        None,
+        "mrk-" + "1" * 32,
+        KEY_ARN.replace(ACCOUNT, "000000000000"),
+        KEY_ARN.replace(REGION, GLOBAL_HOME),
+    ],
+)
+def test_kms_mismatches_do_not_qualify(value):
+    event = key_event()
+    event["requestParameters"]["keyId"] = value
+    assert classify(event, ACCOUNT, REGION, NOW)["decision"] == "rescan"
+    event = key_event()
+    event["responseElements"]["keyId"] = value
+    assert classify(event, ACCOUNT, REGION, NOW)["decision"] == "rescan"
+    assert (
+        classify({**event, "errorCode": "AccessDenied"}, ACCOUNT, REGION, NOW)[
+            "decision"
+        ]
+        == "denied"
+    )
+
+
+def acl_event():
+    event = raw("UpdateWebACL", "wafv2", GLOBAL_HOME)
+    event["requestParameters"] = {
+        "name": "test-acl",
+        "id": KEY_ID,
+        "scope": "CLOUDFRONT",
+    }
+    event["responseElements"] = None
+    return event
+
+
+def test_waf_global_requires_exact_acl():
+    data = acl_event()
+    assert classify(data, ACCOUNT, GLOBAL_HOME, NOW)["targets"] == [ACL_ARN]
+    for attrs in [{"id": "bad"}, {"name": "test/other"}, {"id": None}, {"name": None}]:
+        event = acl_event()
+        event["requestParameters"].update(attrs)
+        assert classify(event, ACCOUNT, GLOBAL_HOME, NOW)["decision"] == "rescan"
+    data["requestParameters"]["scope"] = "REGIONAL"
+    with pytest.raises(ValueError):
+        classify(data, ACCOUNT, GLOBAL_HOME, NOW)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("name", ["EnableKey", "DisableKey", "UpdateWebACL"])
+def test_scoped_completion_requires_observation(
+    provider_factory, tenants_fixture, name
+):
+    from api.db_utils import rls_transaction
+    from api.models import RealtimeReceipt
+    from api.realtime import service
+
+    c = connection_for(provider_factory, tenants_fixture[0])
+    if name == "UpdateWebACL":
+        data = acl_event()
+        result = {
+            "ARN": ACL_ARN,
+            "Name": "test-acl",
+            "Id": KEY_ID,
+            "Rules": [{"Name": "test"}],
+        }
+        target = ACL_ARN
+        invalid = [
+            {"ARN": ACL_ARN.replace("global", "regional")},
+            {"Id": str(uuid4())},
+            {"Name": "other"},
+            {"Rules": None},
+            {"Rules": [{}]},
+            {"Rules": []},
+        ]
+        verdict = "PASS"
+    else:
+        data = key_event(name)
+        enabled = name == "EnableKey"
+        target = KEY_ARN
+        result = {
+            "Arn": target,
+            "AWSAccountId": ACCOUNT,
+            "KeyId": KEY_ID,
+            "KeyManager": "CUSTOMER",
+            "KeyState": "Enabled" if enabled else "Disabled",
+            "Enabled": enabled,
+        }
+        invalid = [
+            {"Arn": target.replace(REGION, GLOBAL_HOME)},
+            {"AWSAccountId": "000000000000"},
+            {"KeyManager": "AWS"},
+            {"KeyId": str(uuid4())},
+            {"KeyState": "PendingDeletion"},
+            {"Enabled": not enabled},
+            {"Enabled": int(enabled)},
+        ]
+        verdict = "PASS" if enabled else "FAIL"
+    region = data["awsRegion"]
+    event = service.receive(c, region, "queue", pack(data), NOW)
+    assert event.decision == "check" and event.targets == [target]
+    args = {
+        "operation": name,
+        "region": region,
+        "targets": [target],
+        "check": OPERATIONS[name]["check"],
+        "version": OPERATIONS[name]["version"],
+        "outcome": verdict,
+        "now": NOW,
+    }
+    with pytest.raises(ValueError):
+        service.complete(c, event.pk, **args)
+    for delta in invalid:
+        with pytest.raises(ValueError):
+            service.complete(c, event.pk, observation={**result, **delta}, **args)
+    assert service.complete(c, event.pk, observation=result, **args)
+    assert not service.complete(c, event.pk, observation=result, **args)
+    with rls_transaction(str(c.tenant_id)):
+        proof = RealtimeReceipt.objects.get(pk=event.pk).outcome
+        assert proof["outcome"] == verdict
+        assert "KeyManager" not in proof and "Rules" not in proof
+        table = service.report(c, NOW)
+    row = next(row for row in table["regions"] if row["region"] == region)
+    assert name not in {item["operation"] for item in row["missing"]}
+
+
+@pytest.mark.parametrize(
+    "name,source,answer",
+    [
+        (
+            "AssumeRole",
+            "sts",
+            {
+                "assumedRoleUser": {
+                    "arn": f"arn:aws:sts::{ACCOUNT}:assumed-role/reader/pilot"
+                }
+            },
+        ),
+        (
+            "GetFederationToken",
+            "sts",
+            {"federatedUser": {"arn": f"arn:aws:sts::{ACCOUNT}:federated-user/pilot"}},
+        ),
+        ("ConsoleLogin", "signin", {"ConsoleLogin": "Success"}),
+    ],
+)
+def test_only_successful_activity_is_eligible(name, source, answer):
+    event = raw(name, source)
+    for result in (
+        None,
+        {},
+        {"unrelated": "Success"},
+        json.loads(
+            json.dumps(answer)
+            .replace(ACCOUNT, "000000000000")
+            .replace("Success", "Unknown")
+        ),
+    ):
+        assert (
+            classify({**event, "responseElements": result}, ACCOUNT, REGION, NOW)[
+                "decision"
+            ]
+            == "rescan"
+        )
+    event["responseElements"] = answer
+    assert classify(event, ACCOUNT, REGION, NOW)["decision"] == "activity"
+    assert (
+        classify({**event, "errorCode": "Denied"}, ACCOUNT, REGION, NOW)["decision"]
+        == "denied"
+    )
+
+
+@pytest.mark.django_db
+def test_quarantine_explains_mismatch_without_payload(
+    provider_factory, tenants_fixture
+):
+    from api.db_utils import rls_transaction
+    from api.models import RealtimeAttempt, RealtimeReceipt
+    from api.realtime import service
+
+    c = connection_for(provider_factory, tenants_fixture[0])
+    base = json.loads(pack(raw("AssumeRole", "sts")))
+    for field, bad, expected_code in [
+        ("recipientAccountId", "000000000000", "detail_account"),
+        ("awsRegion", GLOBAL_HOME, "detail_region"),
+        ("eventID", "not-for-logs", "schema"),
+    ]:
+        mismatch = json.dumps({**base, "detail": {**base["detail"], field: bad}})
+        assert service.receive(c, REGION, "queue", mismatch, NOW) is None
+        with rls_transaction(str(c.tenant_id)):
+            assert (
+                RealtimeAttempt.objects.filter(
+                    connection=c, diagnostic=expected_code, status="quarantined"
+                ).count()
+                == 1
+            )
+    with rls_transaction(str(c.tenant_id)):
+        assert not RealtimeReceipt.objects.filter(connection=c).exists()
+        c.refresh_from_db()
+    assert c.feeds[REGION]["gap"]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "ConsoleLogin",
+        {"ConsoleLogin": False},
+        ["ConsoleLogin", "Typo"],
+        ["ConsoleLogin", None],
+    ],
+)
+def test_activity_policy_requires_an_explicit_list_of_known_operations(bad):
+    rows = matrix(inv(), {}, [], NOW, binding="test", policy={"activity": bad})[
+        "regions"
+    ]
+    for row in rows:
+        assert {
+            "operation": "ConsoleLogin",
+            "reason": "Activity approval required",
+        } in row["missing"]
+
+
+def test_overlapping_failures_cannot_shrink_recovery_gap():
+    first = {"through": NOW - 4200, "gap": [NOW - 5200, NOW - 4800]}
+    cursor = recover(
+        first, NOW, 1, lambda *a: {"Events": [1]}, lambda r: False, lambda c: None
+    )
+    assert cursor["gap"] == [NOW - 5200, cursor["through"]]
+    second = recover(
+        cursor,
+        NOW + 3600,
+        1,
+        lambda *a: {"Events": [2]},
+        lambda r: False,
+        lambda c: None,
+    )
+    assert second["gap"] == [NOW - 5200, second["through"]]
+
+
+@pytest.mark.django_db
+def test_quarantine_preserves_unresolved_intervals(provider_factory, tenants_fixture):
+    from api.db_utils import rls_transaction
+    from api.realtime import service
+
+    c = connection_for(provider_factory, tenants_fixture[0])
+    service.feed_status(c, REGION, NOW, {"gap": [NOW - 4000, NOW - 700]})
+    assert service.receive(c, REGION, "queue", "bad", NOW) is None
+    assert service.receive(
+        c, REGION, "queue", pack(raw() | {"responseElements": None}), NOW + 3
+    )
+    service.repair(c, REGION, NOW + 10, lambda *a: {"Events": [{}]}, 1)
+    with rls_transaction(str(c.tenant_id)):
+        c.refresh_from_db()
+    assert c.feeds[REGION]["gap"] == [NOW - 4000, NOW + 10]
+
+
+def test_current_register_keeps_every_operation_and_requires_new_proof():
+    from collections import Counter
+
+    from api.realtime.coverage import epoch
+
+    regions = [GLOBAL_HOME, REGION] + [f"ap-example-{n}" for n in range(1, 16)]
+    inventory = inv(regions, now=NOW - 60)
+    counts = Counter(
+        OPERATIONS[name]["decision"] for r in regions for name in expected(r)
+    )
+    assert counts == {"activity": 51, "check": 564}
+    assert len(OPERATIONS) == 55
+    proof = {
+        "epoch": epoch(inventory, "bound", {}),
+        "operation": "EnableKey",
+        "region": REGION,
+        "occurred": NOW - 1,
+        "via_queue": True,
+        "attributed": True,
+        "decision": "check",
+        "targets": [KEY_ARN],
+        "checked_targets": [KEY_ARN],
+        "checked_at": NOW,
+        "check": OPERATIONS["EnableKey"]["check"],
+        "version": "2",
+        "outcome": "PASS",
+    }
+    for change in (
+        {"version": "1"},
+        {"via_queue": False},
+        {"epoch": "obsolete"},
+        {"attributed": False},
+        {"checked_targets": []},
+        {"checked_at": NOW - 90},
+    ):
+        report = matrix(inventory, {}, [{**proof, **change}], NOW, binding="bound")
+        assert sum(len(r["missing"]) for r in report["regions"]) == 615
+
+
+def test_scoped_waf_empty_rules_can_only_support_failure():
+    from api.realtime.scoped import verify_observation
+
+    obs = {"ARN": ACL_ARN, "Id": KEY_ID, "Name": "test-acl", "Rules": []}
+    verify_observation("UpdateWebACL", ACCOUNT, GLOBAL_HOME, [ACL_ARN], obs, "FAIL")
+    with pytest.raises(ValueError):
+        verify_observation("UpdateWebACL", ACCOUNT, GLOBAL_HOME, [ACL_ARN], obs, "PASS")
+
+
+@pytest.mark.parametrize("name", ["", "shared/name", "x" * 129, None])
+def test_inline_policy_target_requires_role_and_policy(name):
+    event = raw("PutRolePolicy", "iam", GLOBAL_HOME)
+    for params in [
+        {"roleName": name, "policyName": "pilot"},
+        {"roleName": "pilot", "policyName": name},
+    ]:
+        assert (
+            classify({**event, "requestParameters": params}, ACCOUNT, GLOBAL_HOME, NOW)[
+                "decision"
+            ]
+            == "rescan"
+        )
+
+
+@pytest.mark.parametrize("action,expected", [("s3:ListBucket", "PASS"), ("*", "FAIL")])
+def test_inline_policy_binding_and_result(action, expected):
+    from api.realtime.scoped import verify_observation
+
+    data = raw("PutRolePolicy", "iam", GLOBAL_HOME)
+    data["requestParameters"] = {"roleName": "pilot+role", "policyName": "pilot-policy"}
+    data["responseElements"] = None
+    event = classify(data, ACCOUNT, GLOBAL_HOME, NOW)
+    targets = [f"{ACCOUNT}/role/pilot+role/policy/pilot-policy"]
+    assert event["targets"] == targets and event["decision"] == "check"
+    assert (
+        OPERATIONS["PutRolePolicy"]["check"]
+        == "iam_inline_policy_no_administrative_privileges"
+    )
+    obs = {
+        "Account": ACCOUNT,
+        "RoleName": "pilot+role",
+        "PolicyName": "pilot-policy",
+        "PolicyDocument": {
+            "Statement": [{"Effect": "Allow", "Action": action, "Resource": "*"}]
+        },
+    }
+    verify_observation("PutRolePolicy", ACCOUNT, GLOBAL_HOME, targets, obs, expected)
+    for diff in [
+        {"Account": "000000000000"},
+        {"RoleName": "other"},
+        {"PolicyName": "other"},
+        {"PolicyDocument": {}},
+        {"PolicyDocument": {"Statement": [{}]}},
+        {"PolicyDocument": {"Statement": "malformed"}},
+    ]:
+        with pytest.raises(ValueError):
+            verify_observation(
+                "PutRolePolicy",
+                ACCOUNT,
+                GLOBAL_HOME,
+                targets,
+                {**obs, **diff},
+                expected,
+            )
+    with pytest.raises(ValueError):
+        verify_observation(
+            "PutRolePolicy",
+            ACCOUNT,
+            GLOBAL_HOME,
+            targets,
+            obs,
+            "PASS" if expected == "FAIL" else "FAIL",
+        )
+
+
+@pytest.mark.django_db
+def test_inline_document_is_verified_without_persisting_policy(
+    provider_factory, tenants_fixture
+):
+    from api.db_utils import rls_transaction
+    from api.models import RealtimeReceipt
+    from api.realtime import service
+
+    c = connection_for(provider_factory, tenants_fixture[0])
+    data = raw("PutRolePolicy", "iam", GLOBAL_HOME)
+    data["requestParameters"] = {"roleName": "pilot", "policyName": "first"}
+    event = service.receive(c, GLOBAL_HOME, "queue", pack(data), NOW)
+    spec = OPERATIONS["PutRolePolicy"]
+    args = {
+        "operation": event.operation,
+        "region": GLOBAL_HOME,
+        "targets": event.targets,
+        "check": spec["check"],
+        "version": spec["version"],
+        "outcome": "PASS",
+        "now": NOW,
+    }
+    obs = {
+        "Account": ACCOUNT,
+        "RoleName": "pilot",
+        "PolicyName": "first",
+        "PolicyDocument": {
+            "Statement": {"Effect": "Deny", "Action": "s3:GetObject", "Resource": "*"}
+        },
+    }
+    with pytest.raises(ValueError):
+        service.complete(
+            c, event.pk, **args, observation={**obs, "PolicyName": "other"}
+        )
+    assert service.complete(c, event.pk, **args, observation=obs)
+    with rls_transaction(str(c.tenant_id)):
+        proof = RealtimeReceipt.objects.get(pk=event.pk)
+        assert proof.completed and proof.outcome["outcome"] == "PASS"
+        assert (
+            "PolicyDocument" not in proof.outcome
+            and "s3:GetObject" not in json.dumps(proof.outcome)
+        )

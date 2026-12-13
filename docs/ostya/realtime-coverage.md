@@ -1,8 +1,10 @@
 # Realtime coverage on AWS
 
+> **Current status** · [Updated operation register and live acceptance](realtime-register-update.md). Earlier figures on this page are historical.
+
 Open **Realtime** under Security in Ostya-hunter. The signed-in view shows each visible, connected AWS provider and its last successful inventory. Expand a region to inspect feed failures, history lag, unresolved intervals and each missing operation. An empty provider list means this user has no visible connected AWS accounts. It makes no claim about the rest of the organisation.
 
-**The p1 pilot is Degraded.** See the [initial inventory](realtime-coverage-verification.md) and [live delivery and recovery report](realtime-coverage-live.md) for the evidence behind this status. Leave account activation off while any required region or service is unproved.
+**The p1 pilot is Degraded.** See the [initial inventory](realtime-coverage-verification.md), [live delivery and recovery report](realtime-coverage-live.md) and [revised operation register](realtime-coverage-followup.md) for the evidence behind this status. Leave account activation off while any required region or service is unproved.
 
 ## Decision rules
 
@@ -24,6 +26,12 @@ The authoritative [operation register](../../api/src/backend/api/realtime/catalo
 These are conservative monitoring requirements for the defined register. The pilot does not establish coverage for every AWS service or API. Some [console sign-in events](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-aws-console-sign-in-events.html) appear outside the user's usual region. Review newly observed global activity before extending the register. An unclassified global change detected in history blocks the account. Other AWS partitions require a separate trust and location review.
 
 A role assumption, federation session or login only qualifies under an approved activity policy. A resource change must have a validated queue receipt, attribution to this connection and the matching target set, check, contract version, execution time and PASS or FAIL. Both outcomes prove execution. A FAIL still needs security review. Denied, ambiguous, unsupported and lookup-only records cannot satisfy this gate. Unsupported operations block readiness. No production exception or activity approval was granted by this pilot.
+
+## Scoped evidence
+
+Use the check version in the current register when calling `service.complete`. For EnableKey and DisableKey, pass the exact `DescribeKey` response's `KeyMetadata` as `observation`. For UpdateWebACL, pass the CloudFront `GetWebACL` response's `WebACL`. For PutRolePolicy, pass the decoded `GetRolePolicy` response with `Account` from the independently verified reader identity. Keep these observations in memory only. The trusted worker must perform each read against the original provider and resource before submission. The collector does not grant itself resource-read permissions or schedule these checks.
+
+For activity classification, configure `policy.activity` only after explicit owner approval. Supply a JSON array of the approved operation names. A malformed list or any unrecognised name invalidates the entire list. Missing or contradictory session evidence cannot qualify. After an inventory, policy or mapping change, collect fresh proofs under the current register.
 
 ## Operator onboarding
 

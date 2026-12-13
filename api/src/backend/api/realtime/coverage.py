@@ -78,6 +78,12 @@ def epoch(inventory, binding, policy):
 
 def matrix(inventory, feeds, proofs, now, *, binding="", policy=None):
     policy = policy or {}
+    approvals = policy.get("activity", [])
+    if not isinstance(approvals, list) or not all(
+        isinstance(name, str) and OPERATIONS.get(name, {}).get("decision") == "activity"
+        for name in approvals
+    ):
+        approvals = []
     rows = []
     reasons = []
     review = datetime.fromtimestamp(now, UTC).date().isoformat()
@@ -119,7 +125,7 @@ def matrix(inventory, feeds, proofs, now, *, binding="", policy=None):
         spec = OPERATIONS.get(name)
         if not spec or p.get("decision") != spec["decision"]:
             continue
-        if spec["decision"] == "activity" and name in policy.get("activity", []):
+        if spec["decision"] == "activity" and name in approvals:
             verified.add((p["region"], name))
         if (
             spec["decision"] == "check"
@@ -161,9 +167,7 @@ def matrix(inventory, feeds, proofs, now, *, binding="", policy=None):
                 reason = "Classification expired"
             elif op["decision"] == "unsupported":
                 reason = "Unsupported"
-            elif op["decision"] == "activity" and name not in policy.get(
-                "activity", []
-            ):
+            elif op["decision"] == "activity" and name not in approvals:
                 reason = "Activity approval required"
             elif (region, name) not in verified:
                 reason = "No fresh end-to-end proof"
@@ -208,13 +212,21 @@ def matrix(inventory, feeds, proofs, now, *, binding="", policy=None):
     }
 
 
+def merge_gap(existing, interval):
+    """Keep the full interval requiring a rescan until reconciliation is explicit."""
+    bounds = [*(existing or []), *interval]
+    return [min(bounds), max(bounds)]
+
+
 def recover(cursor, now, limit, lookup, accept, checkpoint, *, data_events=False):
     """Persist each page before advancing. Caller serialises per-account/region calls."""
     cursor = dict(cursor)
     if data_events:
         cursor.update(
             error="Data events unavailable in management history",
-            gap=[cursor.get("gap", [cursor.get("through", now - WINDOW)])[0], now],
+            gap=merge_gap(
+                cursor.get("gap"), [cursor.get("through", now - WINDOW), now]
+            ),
         )
         checkpoint(cursor)
         return cursor
@@ -222,10 +234,9 @@ def recover(cursor, now, limit, lookup, accept, checkpoint, *, data_events=False
     if cursor.get("start", cursor.get("through", now)) < horizon:
         cursor = {
             "through": horizon,
-            "gap": [
-                cursor.get("gap", [cursor.get("start", cursor.get("through"))])[0],
-                horizon,
-            ],
+            "gap": merge_gap(
+                cursor.get("gap"), [cursor.get("start", cursor.get("through")), horizon]
+            ),
         }
     if not cursor.get("end"):
         start = max(horizon, cursor.get("through", now - WINDOW) - OVERLAP)
@@ -254,7 +265,9 @@ def recover(cursor, now, limit, lookup, accept, checkpoint, *, data_events=False
             raise ValueError("invalid_history_page")
         for record in page["Events"]:
             if accept(record) is False:
-                cursor.setdefault("gap", [cursor["start"], cursor["end"]])
+                cursor["gap"] = merge_gap(
+                    cursor.get("gap"), [cursor["start"], cursor["end"]]
+                )
         cursor["history"] = now
         if page.get("NextToken") and page["NextToken"] == cursor.get("token"):
             cursor.pop("token")
