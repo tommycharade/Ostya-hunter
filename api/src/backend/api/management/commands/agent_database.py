@@ -35,6 +35,8 @@ RESTRICTED = {
     "provider_secrets",
     "findings",
     "api_discoverysource",
+    "api_discoverygrant",
+    "api_discoveryruntime",
     "api_discoverypolicy",
     "api_discoveryrun",
     "api_discoveryattempt",
@@ -211,6 +213,11 @@ def verify(cursor, identity):
             if not cursor.fetchone()[0]:
                 raise CommandError("Missing enforced row security.")
     if not identity:
+        cursor.execute(
+            "SELECT has_table_privilege(current_user,'api_discoveryruntime','UPDATE')"
+        )
+        if cursor.fetchone()[0]:
+            raise CommandError("Runtime revisions must be append-only.")
         for table in ("users", "memberships", "agent_events"):
             cursor.execute("SELECT row_security_active(%s::regclass)", [table])
             if not cursor.fetchone()[0]:

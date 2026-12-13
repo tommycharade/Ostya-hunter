@@ -142,6 +142,11 @@ integrations_router.register(
 )
 
 urlpatterns = [
+    path(
+        "internal/data-discovery/<uuid:binding>/<str:route>",
+        callback,
+        name="discovery-managed",
+    ),
     path("internal/data-discovery/<uuid:binding>", callback, name="discovery-callback"),
     path("tokens", CustomTokenObtainView.as_view(), name="token-obtain"),
     path("tokens/refresh", CustomTokenRefreshView.as_view(), name="token-refresh"),

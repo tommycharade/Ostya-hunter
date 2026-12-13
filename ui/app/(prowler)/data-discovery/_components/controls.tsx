@@ -26,6 +26,7 @@ import type { Finding } from "./overview";
 
 export type Submit = (...args: Parameters<typeof change>) => void;
 export function Choice({
+  id,
   label,
   options,
   value,
@@ -33,6 +34,7 @@ export function Choice({
   name,
   initial,
 }: {
+  id?: string;
   label: string;
   options: string[][];
   value?: string;
@@ -48,6 +50,7 @@ export function Choice({
       onValueChange={onChange}
     >
       <SelectTrigger
+        id={id}
         size="sm"
         iconSize="sm"
         aria-label={label}

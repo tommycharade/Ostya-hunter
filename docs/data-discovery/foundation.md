@@ -17,7 +17,7 @@ The tenant comes from authentication. The API checks an active user, current mem
 | Grant | What it enables | Additional requirements |
 | --- | --- | --- |
 | Read metadata | Source reports, findings, coverage, history and resource drawer | Existing provider visibility |
-| Configure sources | Register an approved reference, validate and pause scheduling | Manage providers and manage scans |
+| Configure sources | Review inventory and approve or disconnect scopes, validate and pause scheduling | Manage providers and manage scans |
 | Run scans | Manual scan, cancellation, verification and posture check | Manage scans |
 | Inspect evidence | Masked unit locations and observation details | Manage scans |
 | Review findings | Assignment, review decisions and review notes | Manage account |

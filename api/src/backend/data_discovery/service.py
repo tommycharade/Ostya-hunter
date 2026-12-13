@@ -127,6 +127,8 @@ def context(source):
 
 
 def lock_for_admission(source, actor, intent):
+    from data_discovery.registry import current_runtime
+
     # Service-level callers must not enqueue against a cached, pre-freeze source.
     policy_for(source.tenant_id, lock=True)
     current = DiscoverySource.objects.select_for_update().get(
@@ -134,6 +136,7 @@ def lock_for_admission(source, actor, intent):
     )
     if (
         not current.enabled
+        or not current_runtime(current)
         or current.scope != source.scope
         or current.resource_id != source.resource_id
         or not may_manage_scan(

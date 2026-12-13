@@ -157,20 +157,3 @@ export async function evidence(id: string, run: string, page: number) {
     return null;
   }
 }
-
-export async function register(binding: string) {
-  if (!z.uuid().safeParse(binding).success) return false;
-  try {
-    const response = await fetch(base, {
-      method: "POST",
-      cache: "no-store",
-      headers: await getAuthHeaders({ contentType: true }),
-      body: JSON.stringify({
-        data: { type: "discovery-sources", attributes: { binding } },
-      }),
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
-}

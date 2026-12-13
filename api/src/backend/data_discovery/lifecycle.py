@@ -1,7 +1,7 @@
 """Keep deletion fail-closed until runtime work, grants and holds are clear."""
 
 from api.discovery_models import ACTIVE
-from api.models import DiscoveryAttempt, DiscoveryRun, DiscoverySource
+from api.models import DiscoveryAttempt, DiscoveryGrant, DiscoveryRun, DiscoverySource
 from architecture_evidence.agent_access import policy_for
 from data_discovery.bindings import bindings
 from data_discovery.operations import controls
@@ -15,6 +15,9 @@ TERMINAL = ("COMMITTED", "RETRYABLE_FAILURE", "FAILED", "CANCELLED")
 def disable(sources):
     # Caller holds the organisation lock. Lock sources before their runs.
     for source in sources.select_for_update().order_by("pk"):
+        DiscoveryGrant.objects.filter(
+            tenant_id=source.tenant_id, source=source, state="approved"
+        ).update(state="revoking", updated_at=timezone.now())
         source.enabled = source.validated = False
         source.schedule = None
         source.save(update_fields=["enabled", "validated", "schedule", "updated_at"])
@@ -86,6 +89,12 @@ def retired_binding(tenant, uid, action):
     if action == "confirm-revoked":
         if unsettled(selected) or uid in bindings():
             raise CommandError("Removal or stop confirmation is outstanding.")
+        grants = DiscoveryGrant.objects.filter(tenant_id=tenant, source=source)
+        if grants.filter(state="approved").exists():
+            raise CommandError("Retire the grant first.")
+        grants.filter(state="revoking").update(
+            state="revoked", updated_at=timezone.now()
+        )
         source.grant_pending = False
         source.save(update_fields=["grant_pending", "updated_at"])
         record(tenant, None, "platform", "discovery_revoked")

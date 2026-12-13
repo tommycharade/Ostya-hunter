@@ -17,6 +17,7 @@ from data_discovery.contract import (
     validate_manifest,
     validate_unit,
 )
+from data_discovery.registry import current_runtime, routed_binding
 from data_discovery.service import create_run
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.exceptions import ValidationError as ModelError
@@ -148,15 +149,15 @@ def scheduled(source, b, msg):
 
 @csrf_exempt
 @require_POST
-def callback(request, binding):
+def callback(request, binding, route=None):
     try:
-        b = bindings()[str(binding)]
         require(0 < int(request.META["CONTENT_LENGTH"]) <= 200000)
         raw = request.body
         stamp = request.headers["Discovery-Time"]
         require(abs(time.time() - int(stamp)) <= 90)
         msg = json.loads(raw)
         tick = msg["op"] == "schedule"
+        b = routed_binding(route, binding) if route else bindings()[str(binding)]
         key = b["schedule_key" if tick else "worker_key"].encode()
         mac = hmac.digest(key, stamp.encode() + b"." + raw, "sha256").hex()
         require(hmac.compare_digest(mac, request.headers["Discovery-Signature"]))
@@ -168,7 +169,11 @@ def callback(request, binding):
                 enabled=True,
                 resource__provider__connected=True,
             )
-            require(approved_scope(b, source.resource) == source.scope)
+            require(
+                bool(route) == bool(source.scope.get("managed"))
+                and current_runtime(source)
+                and approved_scope(b, source.resource) == source.scope
+            )
             result = scheduled(source, b, msg) if tick else submit(source, b, msg)
         response = JsonResponse(result or {})
         response["Cache-Control"] = "no-store"

@@ -3680,8 +3680,10 @@ from api.discovery_models import (  # noqa: E402,F401
     DiscoveryAttempt,
     DiscoveryEvent,
     DiscoveryFinding,
+    DiscoveryGrant,
     DiscoveryPolicy,
     DiscoveryRun,
+    DiscoveryRuntime,
     DiscoverySource,
     DiscoveryUnit,
 )

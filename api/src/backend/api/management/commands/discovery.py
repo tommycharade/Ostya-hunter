@@ -12,6 +12,7 @@ from data_discovery.lifecycle import retired_binding
 from data_discovery.operations import retention, status
 from django.core.management.base import BaseCommand, CommandError
 from django.db import close_old_connections
+from rest_framework.exceptions import ValidationError
 
 
 class Command(BaseCommand):
@@ -27,11 +28,14 @@ class Command(BaseCommand):
                 "retention",
                 "drain",
                 "retire",
+                "archive",
                 "confirm-revoked",
             ],
         )
         parser.add_argument(
-            "--tenant", type=UUID, help="Explicit tenant for offboarding."
+            "--tenant",
+            type=UUID,
+            help="Tenant for managed reconciliation or offboarding.",
         )
         parser.add_argument("--binding", help="Select one approved binding UUID.")
         parser.add_argument(
@@ -46,7 +50,7 @@ class Command(BaseCommand):
     def handle(
         self, action, watch=False, binding=None, apply=False, tenant=None, **_kwargs
     ):
-        if action in ("drain", "retire", "confirm-revoked"):
+        if action in ("drain", "retire", "confirm-revoked", "archive"):
             if not tenant or not binding or not apply or watch:
                 raise CommandError(
                     "Offboarding requires --tenant, --binding and --apply."
@@ -54,6 +58,11 @@ class Command(BaseCommand):
             try:
                 uid = str(UUID(binding))
                 with rls_transaction(str(tenant)):
+                    if action == "archive":
+                        from data_discovery.registry import archive
+
+                        archive(tenant, uid)
+                        return
                     b = retired_binding(tenant, uid, action)
                 if b:
                     self.reconcile_binding(uid, b)
@@ -61,7 +70,20 @@ class Command(BaseCommand):
             except (ValueError, DiscoverySource.DoesNotExist):
                 raise CommandError("Unknown tenant or binding.") from None
         if tenant:
-            raise CommandError("--tenant is only for offboarding.")
+            if action != "reconcile" or watch or apply or not binding:
+                raise CommandError(
+                    "Managed reconciliation requires a tenant and one binding."
+                )
+            from data_discovery.registry import execution_binding
+
+            try:
+                uid = str(UUID(binding))
+                with rls_transaction(str(tenant)):
+                    b = execution_binding(tenant, uid)
+            except (ValidationError, ValueError):
+                raise CommandError("Managed runtime unavailable.") from None
+            self.reconcile_binding(uid, b)
+            return
         if apply and (not binding or action != "retention"):
             raise CommandError("--apply requires retention and an explicit --binding")
         if watch and action != "reconcile":

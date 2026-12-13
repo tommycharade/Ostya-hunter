@@ -23,6 +23,8 @@ def main():
         ArchitectureDesignRevision,
         CostConnection,
         DiscoverySource,
+        DiscoveryGrant,
+        DiscoveryRuntime,
         Membership,
         Provider,
         Resource,
@@ -142,23 +144,51 @@ def main():
                 service="s3",
                 type="bucket",
             )
-            return DiscoverySource.objects.create(
+            source = DiscoverySource.objects.create(
                 tenant_id=tenant,
                 resource=bucket,
                 binding=uuid4(),
                 scope={"kind": "s3"},
-            ).pk
+            )
+            grant = DiscoveryGrant.objects.create(
+                tenant_id=tenant,
+                source=source,
+                revision=1,
+                state="historical",
+                fingerprint="a" * 64,
+                digest="b" * 64,
+                sealed=b"synthetic",
+            )
+            DiscoveryRuntime.objects.create(
+                tenant_id=tenant,
+                grant=grant,
+                revision=1,
+                secret_arn="synthetic",
+                secret_version="v1",
+                expires=timezone.now(),
+            )
+            return source.pk
 
     source_a, source_b = add_source(a), add_source(b)
     discovery = reverse("discovery-list")
     for owner, own, foreign in ((a, source_a, source_b), (b, source_b, source_a)):
         with rls_transaction(str(owner[1])):
             assert list(DiscoverySource.objects.values_list("pk", flat=True)) == [own]
+            assert list(DiscoveryGrant.objects.values_list("source_id", flat=True)) == [
+                own
+            ]
+            assert list(
+                DiscoveryRuntime.objects.values_list("grant__source_id", flat=True)
+            ) == [own]
+        assert owner[0].get(reverse("discovery-candidates")).status_code == 403
         visible = owner[0].get(discovery)
         assert visible.status_code == 200
         assert [item["id"] for item in visible.json()["data"]] == [str(own)]
         assert owner[0].get(f"{discovery}/{foreign}").status_code == 404
-    print("Discovery sources isolated across agent workspaces", flush=True)
+    print(
+        "Discovery sources, approvals and runtime revisions isolated across agent workspaces",
+        flush=True,
+    )
 
     print(
         "Two independent signups, sign-ins, restricted identities and isolated provider bindings passed",

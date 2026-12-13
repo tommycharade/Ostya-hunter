@@ -6,7 +6,7 @@ from api.rbac.permissions import Permissions
 from api.v1.mixins import ProviderVisibilityMixin
 from api.v1.serializers import BaseSerializerV1, RLSSerializer
 from architecture_evidence.agent_access import actor_role, policy_for
-from data_discovery import access, bindings
+from data_discovery import access, bindings, inventory, onboarding
 from data_discovery.report import report
 from data_discovery.service import (
     audit,
@@ -53,6 +53,15 @@ class SourceSerializer(RLSSerializer):
         data["scope"] = {
             key: value for key, value in data["scope"].items() if key != "authority"
         }
+        if data["scope"].get("managed"):
+            grant = getattr(instance, "grant", None)
+            data["scope"]["setup"] = grant.state if grant else "unavailable"
+            data["scope"]["can_revisit"] = bool(
+                grant
+                and grant.state == "approved"
+                and grant.actor == self.context["request"].user.pk
+                and "configure" in getattr(self.context["view"], "rights", ())
+            )
         return data
 
     class Meta:
@@ -79,6 +88,59 @@ class Grants(Command):
     evidence = serializers.ListField(child=serializers.UUIDField())
     review = serializers.ListField(child=serializers.UUIDField())
     export = serializers.ListField(child=serializers.UUIDField())
+
+
+class Prepare(Command):
+    asset = serializers.UUIDField()
+    mode = serializers.ChoiceField(choices=["prefix", "version", "logs"])
+    selector = serializers.CharField(
+        required=False,
+        default="",
+        allow_blank=True,
+        max_length=1024,
+        trim_whitespace=False,
+    )
+    version = serializers.CharField(
+        required=False,
+        default="",
+        allow_blank=True,
+        max_length=256,
+        trim_whitespace=False,
+    )
+    kms = serializers.CharField(
+        required=False,
+        default="",
+        allow_blank=True,
+        max_length=160,
+        trim_whitespace=False,
+    )
+
+
+class Approve(Command):
+    ticket = serializers.CharField(max_length=8192)
+    digest = serializers.RegexField(r"^[0-9a-f]{64}$")
+    consent = serializers.BooleanField()
+
+    def validate(self, data):
+        if self.initial_data.get("consent") is not True:
+            raise ValidationError("Approval is required.")
+        return super().validate(data)
+
+
+class Disconnect(Command):
+    source = serializers.UUIDField()
+
+
+def private(payload):
+    response = JsonResponse(payload, content_type="application/vnd.api+json")
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+def setup_response(tenant, attrs):
+    return private(
+        {"data": {"type": "discovery-setup", "id": str(tenant), "attributes": attrs}}
+    )
 
 
 class Connect(Command):
@@ -123,7 +185,16 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
     required_permissions = [Permissions.MANAGE_SCANS]
 
     def set_required_permissions(self):
-        if self.action in ("validate", "pause", "create"):
+        if self.action in (
+            "validate",
+            "pause",
+            "create",
+            "candidates",
+            "prepare",
+            "approve",
+            "approval",
+            "disconnect",
+        ):
             self.required_permissions = [
                 Permissions.MANAGE_PROVIDERS,
                 Permissions.MANAGE_SCANS,
@@ -145,6 +216,11 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             "list": "read",
             "retrieve": "read",
             "create": "configure",
+            "candidates": "configure",
+            "prepare": "configure",
+            "approve": "configure",
+            "approval": "configure",
+            "disconnect": "configure",
             "validate": "configure",
             "pause": "configure",
             "units": "evidence",
@@ -211,12 +287,16 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return DiscoverySource.objects.none()
-        query = DiscoverySource.objects.filter(
-            tenant_id=self.request.tenant_id,
-            resource__tenant_id=self.request.tenant_id,
-            resource__provider__in=self.get_provider_queryset(),
-            resource__provider__connected=True,
-        ).select_related("resource__provider")
+        query = (
+            DiscoverySource.objects.filter(
+                tenant_id=self.request.tenant_id,
+                resource__tenant_id=self.request.tenant_id,
+                resource__provider__in=self.get_provider_queryset(),
+                resource__provider__connected=True,
+            )
+            .select_related("resource__provider", "grant")
+            .defer("grant__sealed")
+        )
         return (
             query.select_for_update(of=("self",))
             if self.request.method == "POST"
@@ -227,12 +307,66 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         return {
             "access": Grants,
             "create": Connect,
+            "prepare": Prepare,
+            "approve": Approve,
+            "disconnect": Disconnect,
             "run": Scan,
             "validate": Start,
             "verify": Start,
             "review": Review,
             "units": UnitSerializer,
         }.get(self.action, SourceSerializer)
+
+    @extend_schema(responses={200: dict})
+    @action(detail=False, methods=["get"])
+    def candidates(self, request):
+        return private(
+            inventory.candidates(
+                request.tenant_id, self.get_provider_queryset(), request.query_params
+            )
+        )
+
+    @extend_schema(request=Prepare, responses={200: dict})
+    @action(detail=False, methods=["post"])
+    def prepare(self, request):
+        data = onboarding.prepare(
+            request.tenant_id,
+            self.get_provider_queryset(),
+            request.user.pk,
+            self.command(),
+        )
+        return setup_response(request.tenant_id, data)
+
+    @extend_schema(request=Approve, responses={200: dict})
+    @action(detail=False, methods=["post"])
+    @transaction.atomic
+    def approve(self, request):
+        data = onboarding.approve(
+            request.tenant_id,
+            self.get_provider_queryset(),
+            request.user.pk,
+            self.command(),
+        )
+        return setup_response(request.tenant_id, data)
+
+    @extend_schema(responses={200: dict})
+    @action(detail=True, methods=["get"])
+    def approval(self, request, pk=None):
+        return setup_response(
+            request.tenant_id, onboarding.approval(self.get_object(), request.user.pk)
+        )
+
+    @extend_schema(request=Disconnect, responses={200: dict})
+    @action(detail=False, methods=["post"])
+    @transaction.atomic
+    def disconnect(self, request):
+        data = onboarding.disconnect(
+            request.tenant_id,
+            self.get_queryset(),
+            request.user.pk,
+            self.command()["source"],
+        )
+        return setup_response(request.tenant_id, data)
 
     @extend_schema(request=Connect, responses={201: SourceSerializer})
     def create(self, request, *_args, **_kwargs):

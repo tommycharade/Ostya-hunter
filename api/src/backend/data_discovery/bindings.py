@@ -15,6 +15,10 @@ def bindings():
     if not path:
         return {}
     config = json.loads(Path(path).read_text())
+    return validate_bindings(config)
+
+
+def validate_bindings(config):
     seen = set()
     for uid, b in config.items():
         UUID(uid)
@@ -104,6 +108,7 @@ def approved_scope(b, asset):
         "sha256",
     ).hex()
     return {
+        **({"managed": True, "runtime": b["runtime"]} if b.get("runtime") else {}),
         "authority": fingerprint,
         "kind": b["kind"],
         "account": b["account"],

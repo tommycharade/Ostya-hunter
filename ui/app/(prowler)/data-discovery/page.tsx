@@ -5,6 +5,13 @@ import { ContentLayout } from "@/components/shadcn/content-layout";
 
 import { sources } from "./_actions";
 import { discoveryAccess, saveDiscoveryAccess } from "./_actions/access";
+import {
+  listInventory,
+  revisitScope,
+  prepareScope,
+  approveScope,
+  disconnectSource,
+} from "./_actions/setup";
 import { AccessEditor } from "./_components/access-editor";
 import { Discovery } from "./_components/discovery";
 
@@ -38,6 +45,17 @@ export default async function Page({
         ) : (
           <Discovery
             key={current?.scope + "/" + rights.join(",") + "/" + Boolean(rows)}
+            setup={
+              current && rights.includes("configure")
+                ? {
+                    list: listInventory.bind(null, current.scope),
+                    revisit: revisitScope.bind(null, current.scope),
+                    prepare: prepareScope.bind(null, current.scope),
+                    approve: approveScope.bind(null, current.scope),
+                    disconnect: disconnectSource.bind(null, current.scope),
+                  }
+                : undefined
+            }
             rows={rows}
             asset={asset}
             manage={rights.includes("scan")}

@@ -4,6 +4,8 @@
 
 Read the [access, coverage and offboarding guide](foundation.md) before upgrading. Discovery is disabled until an organisation administrator grants selected roles access.
 
+Start new connections with the [inventory and approval workflow](onboarding.md). The earlier operator binding file is for existing pilot sources only.
+
 Use the [testing strategy](testing-strategy.md) and [traceability matrix](test-matrix.md) to plan engineering review and pilot acceptance.
 
 ## How the pieces fit
@@ -13,6 +15,7 @@ Hunter uses the Prowler fork recorded in `ostya-upstream.json` (scanner 5.55.0),
 | Component | Contract |
 | --- | --- |
 | `api/discovery_models.py` and migration `0111_data_discovery` | Seven tenant tables. A connection selects one Resource. Immutable policy revisions freeze the approved scope and detector, parser, sampling and budget choices. A run has execution attempts, units with observation arrays, grouped findings and append-only events for audit, assignment, review and verification. |
+| `data_discovery/inventory.py`, `onboarding.py` and `registry.py` | The picker uses existing Hunter metadata. The server validates each decision and records encrypted terms under tenant isolation. Approved sources remain disabled pending separate runtime verification. |
 | `data_discovery/bindings.py` | Resolves an operator-issued connection reference and verifies the account, partition, resource UUID, service, ARN and region. A keyed fingerprint binds the restricted prefix or version and authority to the registration. |
 | `data_discovery/service.py` | Uses exact Resource and ResourceFindingMapping records. The exposure adapter looks only at the latest S3 public access check, with a 24-hour freshness limit. A passing public access check says nothing about other controls. Owner and application come from resource tags. |
 | Architecture evidence | Matches an unambiguous native ID, account, service and region in the latest provider snapshot. Keeps snapshot digest and scan ID. Records an observed design node only when its saved source payload and baseline digest match. Does not infer movement along an edge. Missing matches remain explicit. |
@@ -20,13 +23,15 @@ Hunter uses the Prowler fork recorded in `ostya-upstream.json` (scanner 5.55.0),
 | `services/data-scanner` | Python 3.12 worker, local model, signed callback and read-only AWS SDK adapters. Input bytes, keys and matched substrings stay out of ordinary result payloads. |
 | `infra/data-discovery` | Regional ECR repository, one isolated runtime per approved binding and a separate customer read role. CloudFormation is the infrastructure source of truth. |
 
-## Authorised pilot setup
+## Existing operator pilot only
+
+The following describes the prior file-backed pilot. It does not provision managed onboarding. Keep prior stack templates and bindings with the releases that created them. The current customer template uses different inputs. Follow the [approval workflow](onboarding.md) for new work.
 
 1. Select an isolated source with a matching AWS inventory entry in Hunter. Confirm that its owner accepts transient processing in the platform account and source region. Agree metadata retention, allowed export recipients and a non-sensitive display label. Use synthetic content first.
 2. Apply the Django migration through the normal privileged migration process. The runtime uses the restricted application role. Keep `DISCOVERY_BINDINGS_FILE` unset until a source has been approved.
 3. Use the regional `images.json` stack and the Dockerfile in `services/data-scanner`. Build a single Linux amd64 image, verify the dependency and model checksums and notices, scan and sign it, then record its ECR manifest digest. Never point the worker at a mutable image tag.
 4. Provision separate random signing keys for the worker and the schedule in Secrets Manager as raw strings, plus a separate random locator key on the server. Use at least 32 random bytes per key, encoded for transport. The existing private subnets and security group must allow the required regional STS, ECR, CloudWatch Logs, S3 and Secrets Manager endpoints, DNS and the HTTPS Hunter callback. No public IP is assigned. The schedule adapter also needs the HTTPS callback. Approve the network paths and restrict egress before activation.
-5. Plan a unique external ID and source role ARN. The runtime template accepts that ARN before the role exists. Supply the Hunter origin without a trailing slash, a new binding UUID, secret ARNs, image, network inputs and source role to `runtime.json`. Keep the registration disabled until verification. Use the resulting task role ARN as the only trusted principal in `source.json` in the source account. Bind a bucket and literal prefix or one log group. For KMS, the approved key policy must also permit the role. If the generated role name differs from the planned ARN, update the runtime's ContentRole input before registration. For a pinned version further restrict the customer grant to the exact key and version in the approved role policy.
+5. Preserve the existing source role ARN, external ID, worker role, approved selector and image digest. Do not point the pilot at a new role or widen an existing selection.
 6. Mount the same read-only secret file in Hunter's API and dedicated reconciliation process. Use the top-level binding UUID as the connection reference. Fill each value below from the approved inventory and deployment, never from a request body. Use canonical lowercase UUIDs. The two accounts are twelve-digit strings.
 
 ```json
@@ -60,7 +65,7 @@ Hunter uses the Prowler fork recorded in `ostya-upstream.json` (scanner 5.55.0),
 For a pinned S3 version, supply the full key as `prefix` and its non-null `version`. For logs use `kind` of `logs` and the exact group name. Omit `prefix` and `version`. The optional customer pattern accepts two to ten uppercase letters followed by a hyphen and six to twelve digits. Scope or bundle changes require a new registration. Never commit real binding files or expose them in client configuration.
 
 7. Supervise `python manage.py discovery reconcile --watch` from the API backend, or run `python manage.py discovery reconcile` periodically. The controller needs scoped StartExecution, DescribeExecution and StopExecution on the approved state machine and executions, and ListTasks, DescribeTasks and StopTask for the dedicated cluster. Grant no source read authority to this identity. Monitor the process and its sanitized errors. Removing its binding too early prevents reconciliation.
-8. Enable Data Discovery for the approved roles in **Organisation access**. In Data Discovery, register the administrator-issued reference. Operators may instead pre-register configured sources with `python manage.py discovery register`. Validate access, then review scope and limits before starting the first scan. Validation may fetch a single log event or one byte of a selected object. An empty source cannot demonstrate content access. Check each preflight result separately. A single probe cannot verify access to every object or key.
+8. Enable Data Discovery for the approved roles in **Organisation access**. The current UI no longer accepts a manual reference. Existing pilot operators can register previously approved bindings with `python manage.py discovery register`. Validate access, then review scope and limits before starting the first scan. Validation may fetch a single log event or one byte of a selected object. An empty source cannot demonstrate content access. Check each preflight result separately. A single probe cannot verify access to every object or key.
 9. Use Scan history to check execution and actual coverage. Use Findings to assign, investigate, accept a time-limited exception, mark a false positive or request verification. The posture action compares the latest ingested posture evidence. Run a fresh Hunter posture scan first. Content verification repeats the original full scope and log window. Sampled policies require a new full scan. Only complete, nonempty inspected scope can support a negative verification. Exceptions retain evidence and expire. There is no source edit, native service enablement or external ticket operation.
 
 ## Detector Profile Compatibility

@@ -11,6 +11,7 @@ from architecture_evidence.agent_access import policy_for
 from botocore.exceptions import ClientError
 from data_discovery.access import may_manage_scan
 from data_discovery.bindings import approved_scope
+from data_discovery.registry import current_runtime
 from data_discovery.service import audit, finish
 from django.utils import timezone
 
@@ -58,7 +59,7 @@ def attest_task(b, run, attempt, ecs):
 
 
 def authorised(source, run, b):
-    if not source.enabled or b.get("drain"):
+    if not source.enabled or b.get("drain") or not current_runtime(source):
         return False
     try:
         if approved_scope(b, source.resource) != source.scope:

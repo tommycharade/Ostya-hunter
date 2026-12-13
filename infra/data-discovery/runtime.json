@@ -40,6 +40,19 @@
     },
     "SecurityGroup": {
       "Type": "AWS::EC2::SecurityGroup::Id"
+    },
+    "NamedWorker": {
+      "Type": "String",
+      "Default": "no",
+      "AllowedValues": [
+        "yes",
+        "no"
+      ]
+    },
+    "CallbackRoute": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "[A-Za-z0-9=_-]{0,1024}"
     }
   },
   "Resources": {
@@ -79,7 +92,7 @@
       "Metadata": {
         "com.aws.cloudformation.Context": {
           "why": "Separate ecs-tasks authority",
-          "must": "One customer content role"
+          "must": "Dedicated customer role. Enable deterministic naming only on a new managed runtime."
         }
       },
       "Properties": {
@@ -111,7 +124,36 @@
               ]
             }
           }
-        ]
+        ],
+        "RoleName": {
+          "Fn::If": [
+            "NamedWorkerEnabled",
+            {
+              "Fn::Join": [
+                "",
+                [
+                  "OstyaDiscoveryWorker-",
+                  {
+                    "Fn::Join": [
+                      "",
+                      {
+                        "Fn::Split": [
+                          "-",
+                          {
+                            "Ref": "Binding"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              ]
+            },
+            {
+              "Ref": "AWS::NoValue"
+            }
+          ]
+        }
       }
     },
     "ExecutionRole": {
@@ -226,7 +268,15 @@
               {
                 "Name": "CALLBACK",
                 "Value": {
-                  "Fn::Sub": "${ApiOrigin}/api/v1/internal/data-discovery/${Binding}"
+                  "Fn::If": [
+                    "NamedWorkerEnabled",
+                    {
+                      "Fn::Sub": "${ApiOrigin}/api/v1/internal/data-discovery/${Binding}/${CallbackRoute}"
+                    },
+                    {
+                      "Fn::Sub": "${ApiOrigin}/api/v1/internal/data-discovery/${Binding}"
+                    }
+                  ]
                 }
               }
             ],
@@ -483,7 +533,15 @@
         "Environment": {
           "Variables": {
             "URL": {
-              "Fn::Sub": "${ApiOrigin}/api/v1/internal/data-discovery/${Binding}"
+              "Fn::If": [
+                "NamedWorkerEnabled",
+                {
+                  "Fn::Sub": "${ApiOrigin}/api/v1/internal/data-discovery/${Binding}/${CallbackRoute}"
+                },
+                {
+                  "Fn::Sub": "${ApiOrigin}/api/v1/internal/data-discovery/${Binding}"
+                }
+              ]
             },
             "SECRET": {
               "Ref": "ScheduleSecret"
@@ -607,6 +665,45 @@
       "Value": {
         "Ref": "Workflow"
       }
+    }
+  },
+  "Conditions": {
+    "NamedWorkerEnabled": {
+      "Fn::Equals": [
+        {
+          "Ref": "NamedWorker"
+        },
+        "yes"
+      ]
+    }
+  },
+  "Rules": {
+    "ManagedRoute": {
+      "RuleCondition": {
+        "Fn::Equals": [
+          {
+            "Ref": "NamedWorker"
+          },
+          "yes"
+        ]
+      },
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "CallbackRoute"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "Managed workers require a sealed callback route."
+        }
+      ]
     }
   }
 }

@@ -1,6 +1,10 @@
 import { z } from "zod";
 const counts = z.record(z.string(), z.number());
 const scope = z.object({
+  can_revisit: z.boolean().optional(),
+  setup: z
+    .enum(["approved", "revoking", "revoked", "historical", "unavailable"])
+    .optional(),
   kind: z.enum(["s3", "logs"]),
   name: z.string(),
   region: z.string(),

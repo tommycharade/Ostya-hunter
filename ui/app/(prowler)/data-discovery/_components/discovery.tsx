@@ -4,11 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 
-import {
-  change,
-  exportSources,
-  register,
-} from "@/app/(prowler)/data-discovery/_actions";
+import { change, exportSources } from "@/app/(prowler)/data-discovery/_actions";
 import {
   active,
   assessment,
@@ -28,8 +24,6 @@ import {
   CardContent,
   CardHeader,
   Input,
-  Field,
-  FieldLabel,
   Tabs,
   TabsContent,
   TabsList,
@@ -44,6 +38,8 @@ import {
 } from "@/components/shadcn/dialog";
 import { useArchitectureJobPolling } from "@/hooks/use-architecture-job-polling";
 
+import type { SetupActions } from "../_lib/setup";
+
 import {
   Choice,
   Locations,
@@ -52,8 +48,10 @@ import {
   type Submit,
 } from "./controls";
 import { Findings, Overview, type Finding } from "./overview";
+import { Setup, Disconnect, SavedApproval } from "./setup";
 
 interface Props {
+  setup?: SetupActions;
   rows: Source[] | null;
   asset?: string;
   manage: boolean;
@@ -210,6 +208,7 @@ export function Discovery({
   asset,
   manage,
   connect,
+  setup,
   review,
   inspectEvidence,
   download,
@@ -454,64 +453,25 @@ export function Discovery({
                   ? "Clear filters or select another account."
                   : !connect
                     ? "Ask an organisation administrator to connect a source or check your provider access."
-                    : "Register an inventory bucket or log group with a dedicated content role and processing region. Approved sources appear here for access validation. Inventory credentials alone cannot read content."}
+                    : "Choose a bucket or log group from AWS inventory. Review the read permissions before approving a scope."}
               </CardContent>
             </Card>
           )}
-          {connect && (!all.length || tab === "Sources") && (
-            <details className="border-border-neutral-secondary rounded-lg border p-4">
-              <summary className="cursor-pointer text-sm font-semibold">
-                Register a source
-              </summary>
-              <form
-                className="mt-4 flex flex-col items-start gap-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const binding = String(
-                    new FormData(e.currentTarget).get("binding"),
-                  ).trim();
-                  start(async () => {
-                    error("");
-                    notify("");
-                    if (!(await register(binding))) {
-                      error(
-                        "Source unavailable. Check the approval reference, account and permissions.",
-                      );
-                      return;
-                    }
-                    notify(
-                      "Source registered. Validate access before scanning.",
-                    );
-                    setFilter(undefined);
-                    setAccount("all");
-                    setRegion("all");
-                    go("Sources");
-                    search("");
-                    router.refresh();
-                  });
-                }}
-              >
-                <Field className="w-full max-w-lg">
-                  <FieldLabel htmlFor="binding">
-                    Connection reference from your administrator
-                  </FieldLabel>
-                  <Input
-                    id="binding"
-                    name="binding"
-                    required
-                    autoComplete="off"
-                    spellCheck={false}
-                    placeholder="Approved connection UUID…"
-                    pattern="[a-fA-F0-9-]{36}"
-                  />
-                </Field>
-                <p className="text-text-neutral-tertiary text-sm">
-                  Registration checks the approved inventory mapping. It does
-                  not read content.
-                </p>
-                <Button disabled={busy}>Register source</Button>
-              </form>
-            </details>
+          {connect && setup && (!all.length || tab === "Sources") && (
+            <Setup
+              api={setup}
+              done={() => {
+                notify(
+                  "Scope approved. The source stays disabled until AWS setup and verification are complete.",
+                );
+                setFilter(undefined);
+                setAccount("all");
+                setRegion("all");
+                go("Sources");
+                search("");
+                router.refresh();
+              }}
+            />
           )}
           {visible.some((s) => s.attributes.overview.truncated) && (
             <p role="status">
@@ -587,8 +547,9 @@ export function Discovery({
                         className="border-border-neutral-secondary flex flex-wrap items-center justify-between gap-4 border-b py-5"
                       >
                         <div className="flex min-w-0 flex-1 basis-64 flex-col gap-2 text-sm">
-                          <h2 className="font-semibold">
-                            {s.name} · {s.label}
+                          <h2 className="font-semibold break-all">
+                            {s.name} ·{" "}
+                            {s.setup ? "Revision " + s.revision : s.label}
                           </h2>
                           <p>
                             {s.kind === "logs" ? "CloudWatch Logs" : "S3"} ·{" "}
@@ -597,12 +558,21 @@ export function Discovery({
                               ? validated
                                 ? "Connected"
                                 : "Validation required"
-                              : "Disabled"}
+                              : s.setup === "revoking"
+                                ? "Awaiting AWS revocation"
+                                : s.setup === "revoked"
+                                  ? "Disconnected"
+                                  : s.setup === "approved"
+                                    ? "Approved · Awaiting AWS setup"
+                                    : "Disabled"}
                           </p>
                           <p>
                             Processed in {s.processing} ·{" "}
                             {o.scheduled ? "Scheduled" : "On demand"}
                           </p>
+                          {setup && s.can_revisit && (
+                            <SavedApproval key={id} api={setup} source={id} />
+                          )}
                           {o.latest ? (
                             <RunDetail
                               source={visible.find((r) => r.id === id)!}
@@ -619,6 +589,19 @@ export function Discovery({
                           )}
                         </div>
                         <div className="flex flex-wrap gap-2">
+                          {connect && setup && s.setup === "approved" && (
+                            <Disconnect
+                              key={id}
+                              source={id}
+                              api={setup}
+                              done={() => {
+                                notify(
+                                  "Source disabled. Awaiting AWS revocation confirmation.",
+                                );
+                                router.refresh();
+                              }}
+                            />
+                          )}
                           {manage && o.scheduled && !connect && (
                             <p className="text-text-neutral-secondary text-sm">
                               Replacing a schedule requires source configuration
