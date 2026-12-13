@@ -1,0 +1,544 @@
+{
+  "classes": {
+    "CREDIT_CARD": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 240,
+      "passed": true,
+      "positive": 240,
+      "precision": [
+        1.0,
+        0.9842,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9842,
+        1.0
+      ],
+      "tp": 240
+    },
+    "CUSTOMER_ID": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 240,
+      "passed": true,
+      "positive": 240,
+      "precision": [
+        1.0,
+        0.9842,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9842,
+        1.0
+      ],
+      "tp": 240
+    },
+    "EMAIL_ADDRESS": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 240,
+      "passed": true,
+      "positive": 240,
+      "precision": [
+        1.0,
+        0.9842,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9842,
+        1.0
+      ],
+      "tp": 240
+    },
+    "IBAN_CODE": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 240,
+      "passed": true,
+      "positive": 240,
+      "precision": [
+        1.0,
+        0.9842,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9842,
+        1.0
+      ],
+      "tp": 240
+    },
+    "UK_NINO": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 240,
+      "passed": true,
+      "positive": 240,
+      "precision": [
+        1.0,
+        0.9842,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9842,
+        1.0
+      ],
+      "tp": 240
+    },
+    "UK_POSTCODE": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 240,
+      "passed": true,
+      "positive": 240,
+      "precision": [
+        1.0,
+        0.9842,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9842,
+        1.0
+      ],
+      "tp": 240
+    }
+  },
+  "corpus": "mixed-records-v1",
+  "customer_prefix": "LAB",
+  "error_examples": [],
+  "extraction": {
+    "by_format": {
+      "csv": 720,
+      "json": 720,
+      "jsonl": 720,
+      "text": 720
+    },
+    "full": 2880
+  },
+  "language": "en",
+  "minimum": {
+    "precision": 0.95,
+    "recall": 0.9
+  },
+  "parser": "utf8-ordinal-v2",
+  "passed": true,
+  "profile": "uk-english-pilot-v2",
+  "samples": 2880,
+  "sha256": "fe68d02e507001cb0d606034d215896e02efe728b8fb3f59cc5a71b4f78ed75d",
+  "strata": {
+    "CREDIT_CARD-csv": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "CREDIT_CARD-json": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "CREDIT_CARD-jsonl": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "CREDIT_CARD-text": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "CUSTOMER_ID-csv": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "CUSTOMER_ID-json": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "CUSTOMER_ID-jsonl": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "CUSTOMER_ID-text": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "EMAIL_ADDRESS-csv": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "EMAIL_ADDRESS-json": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "EMAIL_ADDRESS-jsonl": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "EMAIL_ADDRESS-text": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "IBAN_CODE-csv": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "IBAN_CODE-json": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "IBAN_CODE-jsonl": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "IBAN_CODE-text": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "UK_NINO-csv": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "UK_NINO-json": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "UK_NINO-jsonl": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "UK_NINO-text": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "UK_POSTCODE-csv": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "UK_POSTCODE-json": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "UK_POSTCODE-jsonl": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    },
+    "UK_POSTCODE-text": {
+      "fn": 0,
+      "fp": 0,
+      "negative": 60,
+      "positive": 60,
+      "precision": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "recall": [
+        1.0,
+        0.9398,
+        1.0
+      ],
+      "tp": 60
+    }
+  }
+}

@@ -1048,11 +1048,10 @@ function cardGeometry(card: Card) {
   const label = { x: center - width / 2, y: titleY - 15, width, height: 19 + (card.headings.length + card.status.length - 1) * 17 };
   const hitWidth = Math.max(card.icon ? size : 0, width);
   const hit = { x: center - hitWidth / 2, y: card.y, width: hitWidth, height: label.y + label.height - card.y };
-  // Reserve the live Hunter annotations before ELK chooses ports and routes.
+  // Leave room beside short labels for badges at the icon corners.
   if (card.workload) {
-    hit.width = Math.max(hit.width + 12, 204);
+    hit.width = Math.max(hit.width, size + 40);
     hit.x = center - hit.width / 2;
-    hit.height += 78;
   }
   return { icon, label, titleY, center, hit };
 }
@@ -1169,6 +1168,20 @@ export async function renderElkAwsTopology(source: string, engine: ELK): Promise
       parent: span?.boundary.id ?? (frames.some((f) => f.id === declared) ? declared : containing(hit)),
     };
   });
+  if (input.workload) {
+    // A region with just one small service can be narrower than its heading.
+    // Keep the service centred and leave a clear lane for incoming vertical routes.
+    for (const region of frames.filter(f => f.kind === "region")) {
+      const children = glyphs.filter(g => g.parent === region.id);
+      if (children.length !== 1 || frames.some(f => f.parent === region.id)) continue;
+      const child = children[0];
+      const incoming = input.direction === "TB" && input.graph.edges.some(e => e.to === child.id && e.from !== child.id);
+      const heading = 37 + widthOf(region.label, 13.5) + 8;
+      const width = Math.max(child.width, Math.ceil(heading * (incoming ? 2 : 1)) - 16);
+      if (child.icon) child.icon.x += (width - child.width) / 2;
+      child.width = width;
+    }
+  }
   const { awsElkLayout } = await import("./aws-elk-layout.ts");
   const positions = await awsElkLayout(
     engine,

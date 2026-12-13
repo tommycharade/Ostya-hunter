@@ -78,7 +78,7 @@ jobs:
             -v "$PWD/evaluate.py:/app/evaluate.py:ro" \
             -v "$PWD/benchmark.py:/app/benchmark.py:ro" \
             --entrypoint /app/.venv/bin/python discovery-worker:ci benchmark.py > result.json
-          diff -u ../../docs/data-discovery/benchmark-v2.json result.json
+          diff -u ../../docs/data-discovery/benchmark-v2-ordinal-v2.json result.json
 
       - name: Keep aggregate scores for review
         if: ${{ !cancelled() && hashFiles('services/data-scanner/result.json') != '' }}

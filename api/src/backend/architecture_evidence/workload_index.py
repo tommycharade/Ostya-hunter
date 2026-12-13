@@ -1,10 +1,14 @@
 """Build a complete, stable per-snapshot index. UI selection limits never apply."""
 
+import re
 from collections import defaultdict
+from functools import lru_cache
 from uuid import UUID, uuid5
 
 from api.models import Resource, ResourceScanSummary, WorkloadIndex
 from architecture_evidence.contract import content_digest
+from botocore.exceptions import UnknownRegionError
+from botocore.session import Session
 from django.db.models import Q
 
 APPLICATION_TAGS = {"application", "app", "app.kubernetes.io/name"}
@@ -38,6 +42,62 @@ DATA_SERVICES = {
     "docdb",
     "timestream",
 }
+
+
+# The architecture collector and the security scanner use different names for
+# these AWS services. A matching identifier alone cannot establish the type.
+_INVENTORY_TYPES = {
+    ("lambda", "function"): ({"lambda", "awslambda"}, "AwsLambdaFunction"),
+    ("events", "event-bus"): ({"events", "eventbridge"}, "AwsEventsEventbus"),
+    ("apigateway", "rest-api"): ({"apigateway"}, "AwsApiGatewayRestApi"),
+    ("apigatewayv2", "http-api"): (
+        {"apigatewayv2", "apigateway"},
+        "AwsApiGatewayV2Api",
+    ),
+}
+
+
+@lru_cache(maxsize=64)
+def _partition(region):
+    try:
+        return Session().get_partition_for_region(region)
+    except UnknownRegionError:
+        return None
+
+
+def _inventory_uids(resource, uid):
+    yield uid
+    api = (resource["service"], resource["kind"])
+    if api not in {("apigateway", "rest-api"), ("apigatewayv2", "http-api")}:
+        return
+    region = resource["region"]
+    partition = _partition(region)
+    if not partition or not re.fullmatch(r"[a-z0-9]{3,24}", uid):
+        return
+    prefix = f"arn:{partition}:apigateway:{region}::"
+    if api[0] == "apigateway":
+        yield f"{prefix}/restapis/{uid}"
+    else:
+        # The SDK reports ::apis/ while the native HTTP API ARN uses ::/apis/.
+        yield f"{prefix}apis/{uid}"
+        yield f"{prefix}/apis/{uid}"
+
+
+def _compatible(resource, record):
+    service, kind = resource["service"], resource["kind"]
+    if expected := _INVENTORY_TYPES.get((service, kind)):
+        services, resource_type = expected
+        return record["service"] in services and record["type"] == resource_type
+    return record["service"] == service or (
+        service == "elbv2" and record["service"] == "elb"
+    )
+
+
+def _resolve(resource, candidates):
+    # Never break ties by query order. A conflict also precludes falling
+    # back to the previous scan's binding during a partial collection.
+    valid = [r for r in candidates if _compatible(resource, r)]
+    return valid[0] if len(valid) == 1 else None
 
 
 def identity(tenant, *parts):
@@ -118,6 +178,84 @@ def _network(resource, inventory):
     return network
 
 
+def _remember_inventory_key(tenant, node, record):
+    # Earlier edits can refer to the inventory-only node even when a new
+    # snapshot contains just the routed service.
+    key = identity(
+        tenant, node["account"], record["service"], node["region"], record["uid"]
+    )
+    if key != node["key"]:
+        node["inventoryKey"] = key
+
+
+def restore_legacy_bindings(tenant, indexes):
+    """Recover missing resource links in memory without re-reading mutable tags."""
+    pending = []
+    uids = set()
+    providers = set()
+    for graph in indexes:
+        if graph.get("bindingVersion"):
+            continue
+        for node in graph["nodes"].values():
+            if (
+                node["resource"]
+                or (node["service"], node["kind"]) not in _INVENTORY_TYPES
+            ):
+                continue
+            choices = tuple(_inventory_uids(node, node["native"]))
+            pending.append((node, choices))
+            uids.update(choices)
+            providers.add(node["provider"])
+    if not pending:
+        return
+
+    # One lookup across all selected versions, with provider and region still
+    # part of the exact match (API Gateway ARNs omit the account number).
+    inventory = Resource.objects.filter(
+        tenant_id=tenant, provider_id__in=providers, uid__in=uids
+    ).values("id", "provider_id", "uid", "region", "service", "type")
+    records = {(str(r["provider_id"]), r["region"], r["uid"]): r for r in inventory}
+    for node, choices in pending:
+        matches = [
+            r
+            for uid in choices
+            if (r := records.get((node["provider"], node["region"], uid)))
+        ]
+        record = _resolve(node, matches)
+        if not record:
+            if matches:
+                node["bindingConflict"] = True
+            continue
+        node["resource"] = str(record["id"])
+        _remember_inventory_key(tenant, node, record)
+
+
+def merge_inventory_aliases(nodes):
+    """Keep the routed identity when a partial scan also lists the SDK row."""
+    routed = {
+        n["resource"]: n
+        for n in nodes.values()
+        if n["resource"] and (n["service"], n["kind"]) in _INVENTORY_TYPES
+    }
+    for key, alias in list(nodes.items()):
+        node = routed.get(alias["resource"])
+        if not node or key == node["key"]:
+            continue
+        services, inventory_type = _INVENTORY_TYPES[node["service"], node["kind"]]
+        if alias["service"] not in services or alias["kind"] != inventory_type:
+            continue
+        # Inventory-only rows have no routes. Preserve the observed node's
+        # geometry, timestamp and uncertainty, and the latest frozen tags.
+        if alias["at"] >= node["at"]:
+            node["groups"] = sorted(set(node["groups"]) | set(alias["groups"]))
+            node["labels"].update(alias["labels"])
+            if alias["environment"] != "Unassigned":
+                node["environment"] = alias["environment"]
+            node["name"] = alias["name"]
+        node["inventoryKey"] = key
+        del nodes[key]
+
+
 def build_index(snapshot, *, capture_tags=False):
     scan, payload, tenant = snapshot.scan, snapshot.payload, snapshot.tenant_id
     source = payload["source"]
@@ -125,10 +263,14 @@ def build_index(snapshot, *, capture_tags=False):
     included = ResourceScanSummary.objects.filter(
         tenant_id=tenant, scan_id=scan.pk
     ).values("resource_id")
+    uids = {
+        r["id"]: list(_inventory_uids(r, r["nativeId"])) for r in payload["resources"]
+    }
     inventory = Resource.objects.filter(
         tenant_id=tenant, provider_id=scan.provider_id
     ).filter(
-        Q(pk__in=included) | Q(uid__in=[n["nativeId"] for n in payload["resources"]])
+        Q(pk__in=included)
+        | Q(uid__in={uid for group in uids.values() for uid in group})
     )
     records, matches = {}, defaultdict(list)
     for item in inventory.values("id", "uid", "region", "service", "type", "name"):
@@ -175,20 +317,19 @@ def build_index(snapshot, *, capture_tags=False):
             "scan": str(scan.pk),
             "at": (scan.completed_at or snapshot.inserted_at).isoformat(),
         }
+        return nodes[key]
 
     mapped = set()
     for resource in payload["resources"]:
         service = resource["service"]
-        choices = matches[(resource["nativeId"], scope(service, resource["region"]))]
-        valid = [
-            pk
-            for pk in choices
-            if records[pk]["service"]
-            in {service, {"elbv2": "elb", "apigatewayv2": "apigateway"}.get(service)}
+        region = scope(service, resource["region"])
+        choices = [
+            pk for uid in uids[resource["id"]] for pk in matches.get((uid, region), ())
         ]
-        rid = valid[0] if len(valid) == 1 else None
+        record = _resolve(resource, (records[pk] for pk in choices))
+        rid = record["id"] if record else None
         mapped.update(choices)
-        append(
+        node = append(
             resource["nativeId"],
             resource["region"],
             service,
@@ -196,6 +337,10 @@ def build_index(snapshot, *, capture_tags=False):
             rid,
             resource,
         )
+        if record and (service, resource["kind"]) in _INVENTORY_TYPES:
+            _remember_inventory_key(tenant, node, record)
+        elif choices and not rid:
+            node["bindingConflict"] = True
     for rid, item in records.items():
         if rid not in mapped:
             append(item["uid"], item["region"], item["service"], item["type"], rid)
@@ -225,6 +370,7 @@ def build_index(snapshot, *, capture_tags=False):
                 c["status"] in {"collected", "empty"} and c["id"] not in invalid
             )
     return {
+        "bindingVersion": 2,
         "nodes": nodes,
         "edges": edges,
         "full": source["mode"] == "full",

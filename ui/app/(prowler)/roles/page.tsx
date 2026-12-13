@@ -2,9 +2,9 @@ import { UserCog } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { auth } from "@/auth.config";
 import { getRoles } from "@/actions/roles";
 import { RolesFilters } from "@/app/(prowler)/roles/_components/roles-filters";
+import { auth } from "@/auth.config";
 import { ColumnsRoles, SkeletonTableRoles } from "@/components/roles/table";
 import { Button } from "@/components/shadcn";
 import { ContentLayout } from "@/components/shadcn/content-layout";

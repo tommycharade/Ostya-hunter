@@ -41,7 +41,8 @@ export function WorkloadScreen({ app, initial, focus }: Props) {
     (n) => n.key === focus || n.resource === focus,
   );
   const [selected, select] = useState<string | null>(initialNode?.key ?? null);
-  const [mode, setMode] = useState("Overview");
+  const [selectedMode, setMode] = useState("Overview");
+  const mode = initial.discoveryRead ? selectedMode : "Security";
   const [editing, edit] = useState("");
   const [layout, setLayout] = useState(initial.layout);
   const [message, setMessage] = useState("");
@@ -194,7 +195,12 @@ export function WorkloadScreen({ app, initial, focus }: Props) {
           {message}
         </p>
       )}
-      <div className="border-border-neutral-secondary bg-bg-neutral-primary grid min-w-0 grid-cols-2 gap-4 rounded-xl border p-4 text-sm lg:grid-cols-4">
+      <div
+        className={cn(
+          "border-border-neutral-secondary bg-bg-neutral-primary grid min-w-0 grid-cols-2 gap-4 rounded-xl border p-4 text-sm",
+          view.discoveryRead ? "lg:grid-cols-4" : "lg:grid-cols-3",
+        )}
+      >
         <div>
           <p className="text-text-neutral-secondary text-xs">
             Confirmed findings
@@ -216,34 +222,39 @@ export function WorkloadScreen({ app, initial, focus }: Props) {
             {totals.suggested}
           </strong>
         </div>
-        <div>
-          <p className="text-text-neutral-secondary text-xs">Data detected</p>
-          <strong className="mt-1 block break-words">
-            {totals.categories.join(", ") ||
-              (totals.gaps ? "No verified matches" : "No reported matches")}
-          </strong>
-        </div>
-        <div>
+        {view.discoveryRead && (
+          <div>
+            <p className="text-text-neutral-secondary text-xs">Data detected</p>
+            <strong className="mt-1 block break-words">
+              {totals.categories.join(", ") ||
+                (totals.gaps ? "No verified matches" : "No reported matches")}
+            </strong>
+          </div>
+        )}
+        <div className={cn(!view.discoveryRead && "col-span-2 lg:col-span-1")}>
           <p className="text-text-neutral-secondary text-xs">Coverage gaps</p>
           <strong className="mt-1 block">
-            {totals.gaps} data · {totals.unchecked} security
+            {view.discoveryRead && `${totals.gaps} data · `}
+            {totals.unchecked} security
           </strong>
         </div>
       </div>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <div className="flex gap-1" role="group" aria-label="Diagram view">
-          {["Overview", "Security", "Data"].map((m) => (
-            <Button
-              key={m}
-              size="sm"
-              aria-pressed={m === mode}
-              variant={m === mode ? "default" : "ghost"}
-              onClick={() => setMode(m)}
-            >
-              {m}
-            </Button>
-          ))}
-        </div>
+        {view.discoveryRead && (
+          <div className="flex gap-1" role="group" aria-label="Diagram view">
+            {["Overview", "Security", "Data"].map((m) => (
+              <Button
+                key={m}
+                size="sm"
+                aria-pressed={m === mode}
+                variant={m === mode ? "default" : "ghost"}
+                onClick={() => setMode(m)}
+              >
+                {m}
+              </Button>
+            ))}
+          </div>
+        )}
         <Select
           value={selected ?? "all"}
           onValueChange={(value) => select(value === "all" ? null : value)}
@@ -292,8 +303,12 @@ export function WorkloadScreen({ app, initial, focus }: Props) {
         )}
       </div>
       <p className="text-text-neutral-secondary text-xs">
-        Dashed nodes are suggestions. Connections show configured routes or
-        recorded relationships. Data labels describe inspected content only.
+        {mode === "Data"
+          ? "Data indicators reflect inspected content only."
+          : "Badge colours show the highest finding severity."}{" "}
+        Connections show configured routes or recorded relationships. Select a
+        resource to inspect its findings
+        {view.discoveryRead && " and data coverage"}.
       </p>
       {editing && (
         <MembershipEditor

@@ -24,8 +24,8 @@ import { auth } from "@/auth.config";
 import type { ThreatReviewContext } from "@/components/architecture/threat-review-drawer";
 import { ContentLayout } from "@/components/shadcn/content-layout";
 
-import { OrganisationBoundary } from "./_components/organisation-boundary";
 import { AgentsWorkspace } from "./_components/agents-workspace";
+import { OrganisationBoundary } from "./_components/organisation-boundary";
 
 export default async function LighthouseAgentsPage({
   searchParams,

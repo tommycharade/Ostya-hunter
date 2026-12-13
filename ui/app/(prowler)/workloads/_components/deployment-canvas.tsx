@@ -112,7 +112,7 @@ export function DeploymentCanvas({ view, selected, select, mode }: Props) {
         <div role="alert" className="space-y-3 p-4 text-sm">
           <p>
             Unable to open the Architect canvas. Select a resource above to
-            inspect findings and data coverage.
+            inspect its findings.
           </p>
           <Button
             size="sm"

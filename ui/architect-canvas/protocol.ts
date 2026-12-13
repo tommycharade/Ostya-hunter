@@ -44,8 +44,10 @@ export interface CanvasResource {
   network?: WorkloadNetwork;
   caption: string;
   suggested: boolean;
+  shared: boolean;
   group: boolean;
-  alert: boolean;
+  badge?: { count: number; severity?: string; incomplete: boolean };
+  hasMatches: boolean;
   security: string;
   data: string;
   coverage: string;
