@@ -70,6 +70,8 @@ The [revised 96-case result](challenge-v2.json) records eight correct email hits
 
 ### Automated Checks
 
+The [current benchmark](benchmark-v2-ordinal-v2.json) comes from the packaged worker in [run 49169505244](https://github.com/tommycharade/Ostya-hunter/actions/runs/49169505244). The only difference from the historical v2 report is the parser identifier, `utf8-ordinal-v2`. The input hash, thresholds and results for all 2,880 records are identical. The earlier reports remain tied to their original images.
+
 The [scanner workflow](../../.github/workflows/ostya-data-scanner.yml) checks locked dependencies, worker tests and both historical suites. It builds the image locally on the runner and runs the network-isolated cold start and benchmark. A class below the threshold, input hash mismatch, missing extraction or difference from the reviewed report fails the run. Review the aggregate evidence artifact on failure. Investigate the changed inputs or detector before approving a new reference. Do not regenerate the reference simply to pass CI.
 
 Run the [matrix commands](test-matrix.md#reproduction) locally. For the image comparison run the following in `services/data-scanner` after building the candidate image. Use the same three read-only evaluation files with the recorded historical image for the baseline. The original exits 1 because it misses the email threshold. Retain its report for comparison.
@@ -80,7 +82,7 @@ docker run --rm --platform linux/amd64 --network none --read-only --cpus=2 --mem
   -v "$PWD/corpus.py:/app/corpus.py:ro" -v "$PWD/evaluate.py:/app/evaluate.py:ro" \
   -v "$PWD/benchmark.py:/app/benchmark.py:ro" --entrypoint /app/.venv/bin/python \
   ostya-data-scanner:discovery-v2-local benchmark.py > /tmp/discovery-candidate.json
-diff -u ../../docs/data-discovery/benchmark-v2.json /tmp/discovery-candidate.json
+diff -u ../../docs/data-discovery/benchmark-v2-ordinal-v2.json /tmp/discovery-candidate.json
 ```
 
 ## Initial Local Checks
