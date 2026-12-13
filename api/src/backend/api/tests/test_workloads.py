@@ -30,7 +30,7 @@ def listing(client):
     return response.json()["data"]
 
 
-@pytest.mark.parametrize(
+inventory_cases = pytest.mark.parametrize(
     "service,kind,native,inventory_service,resource_type,inventory_uid",
     [
         (
@@ -75,6 +75,32 @@ def listing(client):
         ),
     ],
 )
+
+
+def _inventory_asset(scan, uid, service, resource_type, region):
+    from api.models import Resource, ResourceScanSummary
+
+    asset = Resource.objects.create(
+        tenant_id=scan.tenant_id,
+        provider=scan.provider,
+        uid=uid,
+        service=service,
+        type=resource_type,
+        region=region,
+        name="orders",
+    )
+    ResourceScanSummary.objects.create(
+        tenant_id=scan.tenant_id,
+        scan_id=scan.id,
+        resource_id=asset.id,
+        service=service,
+        resource_type=resource_type,
+        region=asset.region,
+    )
+    return asset
+
+
+@inventory_cases
 def test_security_finding_uses_inventory_identity(
     authenticated_client,
     deployed,
@@ -86,7 +112,7 @@ def test_security_finding_uses_inventory_identity(
     inventory_uid,
 ):
     from api.db_utils import rls_transaction
-    from api.models import Finding, Resource, ResourceScanSummary
+    from api.models import Finding
 
     scan, payload = deployed
     node = payload["resources"][0]
@@ -94,22 +120,8 @@ def test_security_finding_uses_inventory_identity(
     if service not in payload["source"]["services"]:
         payload["source"]["services"].append(service)
     node.update(service=service, kind=kind, nativeId=native)
-    asset = Resource.objects.create(
-        tenant_id=scan.tenant_id,
-        provider=scan.provider,
-        uid=inventory_uid or native,
-        service=inventory_service,
-        type=resource_type,
-        region=node["region"],
-        name="orders",
-    )
-    ResourceScanSummary.objects.create(
-        tenant_id=scan.tenant_id,
-        scan_id=scan.id,
-        resource_id=asset.id,
-        service=inventory_service,
-        resource_type=resource_type,
-        region=asset.region,
+    asset = _inventory_asset(
+        scan, inventory_uid or native, inventory_service, resource_type, node["region"]
     )
     finding = Finding.objects.create(
         tenant_id=scan.tenant_id,
@@ -329,6 +341,44 @@ def test_partial_scan_unifies_inventory_lambda_with_retained_route(deployed):
         assert "Shop" in function["labels"].values()
         assert len(function["groups"]) == 3
         assert any(e["source"] == function["key"] for e in cat.edges)
+
+
+@inventory_cases
+def test_manual_add_survives_routed_inventory_match(
+    authenticated_client,
+    deployed,
+    service,
+    kind,
+    native,
+    inventory_service,
+    resource_type,
+    inventory_uid,
+):
+    from architecture_evidence.workload_index import identity
+
+    scan, payload = deployed
+    node = payload["resources"][1]
+    native = native.format(account=scan.provider.uid)
+    asset = _inventory_asset(
+        scan, inventory_uid or native, inventory_service, resource_type, node["region"]
+    )
+    publish_snapshot(scan.tenant_id, scan.id, payload)
+    (item,) = listing(authenticated_client)
+    alias = identity(
+        scan.tenant_id, scan.provider.uid, asset.service, asset.region, asset.uid
+    )
+    response = command(authenticated_client, item, "add", selection=[alias])
+    assert response.status_code == 200, response.content
+
+    # The next snapshot links the same asset directly to a routed node.
+    if service not in payload["source"]["services"]:
+        payload["source"]["services"].append(service)
+    node.update(service=service, kind=kind, nativeId=native)
+    publish_snapshot(scan.tenant_id, scan.id, payload)
+    path = reverse("workload-detail", kwargs={"pk": item["id"]})
+    view = authenticated_client.get(path).json()["data"]["attributes"]["view"]
+    (matched,) = [n for n in view["nodes"] if n["resource"] == str(asset.pk)]
+    assert matched["membership"] == "confirmed"
 
 
 def test_replay_preserves_membership_and_identity(authenticated_client, deployed):

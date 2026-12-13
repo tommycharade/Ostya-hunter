@@ -178,6 +178,16 @@ def _network(resource, inventory):
     return network
 
 
+def _remember_inventory_key(tenant, node, record):
+    # Earlier edits can refer to the inventory-only node even when a new
+    # snapshot contains just the routed service.
+    key = identity(
+        tenant, node["account"], record["service"], node["region"], record["uid"]
+    )
+    if key != node["key"]:
+        node["inventoryKey"] = key
+
+
 def restore_legacy_bindings(tenant, indexes):
     """Recover missing resource links in memory without re-reading mutable tags."""
     pending = []
@@ -217,6 +227,7 @@ def restore_legacy_bindings(tenant, indexes):
                 node["bindingConflict"] = True
             continue
         node["resource"] = str(record["id"])
+        _remember_inventory_key(tenant, node, record)
 
 
 def merge_inventory_aliases(nodes):
@@ -326,7 +337,9 @@ def build_index(snapshot, *, capture_tags=False):
             rid,
             resource,
         )
-        if choices and not rid:
+        if record and (service, resource["kind"]) in _INVENTORY_TYPES:
+            _remember_inventory_key(tenant, node, record)
+        elif choices and not rid:
             node["bindingConflict"] = True
     for rid, item in records.items():
         if rid not in mapped:
