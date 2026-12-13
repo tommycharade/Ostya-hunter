@@ -145,24 +145,25 @@ def request_layout(cat, key, app, expected, user):
 def authorised_input(job):
     tenant = job.tenant_id
     if not allowance(tenant) or job.updated_at < timezone.now() - timedelta(minutes=5):
-        return
+        return None
     providers = list(
         Provider.objects.filter(tenant_id=tenant, connected=True, provider="aws")
     )
     cat = Catalogue(tenant, [p.pk for p in providers])
     key = str(job.environment)
     if key not in cat.groups or key in cat.partial:
-        return
+        return None
     required = {cat.nodes[k]["provider"] for k in cat.groups[key]["members"]}
     if not all(
         may_manage_scan(tenant, job.author_id, p)
         for p in providers
         if str(p.pk) in required
     ):
-        return
+        return None
     graph = layout_input(cat, key)
     if graph and graph["digest"] == job.digest:
         return graph
+    return None
 
 
 @shared_task(

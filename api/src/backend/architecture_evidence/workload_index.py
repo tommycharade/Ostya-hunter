@@ -84,6 +84,7 @@ def _network(resource, inventory):
             and target["region"] == resource["region"]
         ):
             return target
+        return None
 
     vpc = (
         resource

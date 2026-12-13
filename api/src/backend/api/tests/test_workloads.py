@@ -103,7 +103,6 @@ def test_decisions_are_versioned(authenticated_client, deployed):
 
 
 def test_layout_is_private_and_reusable(authenticated_client, deployed, monkeypatch):
-    import json
     from unittest.mock import patch
 
     from api.db_utils import rls_transaction
