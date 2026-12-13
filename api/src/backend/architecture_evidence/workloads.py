@@ -6,7 +6,12 @@ from uuid import uuid4
 from api.exceptions import ConflictException
 from api.models import ArchitectureSnapshot, StateChoices, WorkloadChange, WorkloadIndex
 from architecture_evidence.contract import content_digest
-from architecture_evidence.workload_index import build_index, identity
+from architecture_evidence.workload_index import (
+    build_index,
+    identity,
+    merge_inventory_aliases,
+    restore_legacy_bindings,
+)
 from django.db.models import F
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
@@ -51,6 +56,7 @@ def source_graph(tenant, at=None):
             tenant_id=tenant, snapshot_id__in=selected
         ).values_list("snapshot_id", "graph")
     )
+    restore_legacy_bindings(tenant, indexes.values())
     # Retained snapshots from before the migration have no frozen inventory tags.
     for snapshot in sources.filter(
         pk__in=set(selected) - indexes.keys()
@@ -94,12 +100,13 @@ def source_graph(tenant, at=None):
                         node.update(groups=old["groups"], labels=old["labels"])
                     if node["environment"] == "Unassigned":
                         node["environment"] = old["environment"]
-                    if not node["resource"]:
+                    if not node["resource"] and not node.get("bindingConflict"):
                         node["resource"] = old["resource"]
                 node["snapshot"] = str(pk)
                 local[key] = node
             for edge in graph["edges"]:
                 links[content_digest(edge)] = edge
+        merge_inventory_aliases(local)
         nodes.update(local)
         edges.update(links)
     # A configured CloudFront origin and a bucket recorded by its owning
@@ -260,6 +267,7 @@ def metadata(group):
 
 
 def replay(groups, nodes, facts, commands):
+    aliases = {n["inventoryKey"]: k for k, n in nodes.items() if "inventoryKey" in n}
     for cmd in commands:
         g = groups.setdefault(cmd["key"], environment(**cmd["base"]))
         action = cmd["action"]
@@ -280,7 +288,7 @@ def replay(groups, nodes, facts, commands):
         for change in cmd["changes"]:
             site = change["site"]
             target = groups.setdefault(site["key"], environment(**site))
-            k = change["node"]
+            k = aliases.get(change["node"], change["node"])
             if k in nodes:
                 target["pinned"][k] = change
     assigned = {

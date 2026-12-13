@@ -30,6 +30,307 @@ def listing(client):
     return response.json()["data"]
 
 
+@pytest.mark.parametrize(
+    "service,kind,native,inventory_service,resource_type,inventory_uid",
+    [
+        (
+            "lambda",
+            "function",
+            "arn:aws:lambda:eu-west-2:{account}:function:orders",
+            "awslambda",
+            "AwsLambdaFunction",
+            None,
+        ),
+        (
+            "events",
+            "event-bus",
+            "arn:aws:events:eu-west-2:{account}:event-bus/orders",
+            "eventbridge",
+            "AwsEventsEventbus",
+            None,
+        ),
+        (
+            "apigateway",
+            "rest-api",
+            "orders1234",
+            "apigateway",
+            "AwsApiGatewayRestApi",
+            "arn:aws:apigateway:eu-west-2::/restapis/orders1234",
+        ),
+        (
+            "apigatewayv2",
+            "http-api",
+            "orders1234",
+            "apigatewayv2",
+            "AwsApiGatewayV2Api",
+            "arn:aws:apigateway:eu-west-2::apis/orders1234",
+        ),
+        (
+            "apigatewayv2",
+            "http-api",
+            "orders1234",
+            "apigatewayv2",
+            "AwsApiGatewayV2Api",
+            "arn:aws:apigateway:eu-west-2::/apis/orders1234",
+        ),
+    ],
+)
+def test_security_finding_uses_inventory_identity(
+    authenticated_client,
+    deployed,
+    service,
+    kind,
+    native,
+    inventory_service,
+    resource_type,
+    inventory_uid,
+):
+    from api.db_utils import rls_transaction
+    from api.models import Finding, Resource, ResourceScanSummary
+
+    scan, payload = deployed
+    node = payload["resources"][0]
+    native = native.format(account=scan.provider.uid)
+    if service not in payload["source"]["services"]:
+        payload["source"]["services"].append(service)
+    node.update(service=service, kind=kind, nativeId=native)
+    asset = Resource.objects.create(
+        tenant_id=scan.tenant_id,
+        provider=scan.provider,
+        uid=inventory_uid or native,
+        service=inventory_service,
+        type=resource_type,
+        region=node["region"],
+        name="orders",
+    )
+    ResourceScanSummary.objects.create(
+        tenant_id=scan.tenant_id,
+        scan_id=scan.id,
+        resource_id=asset.id,
+        service=inventory_service,
+        resource_type=resource_type,
+        region=asset.region,
+    )
+    finding = Finding.objects.create(
+        tenant_id=scan.tenant_id,
+        scan=scan,
+        uid="orders-access",
+        check_id="public_access",
+        check_metadata={},
+        severity="medium",
+        impact="medium",
+        status="FAIL",
+    )
+    finding.resources.add(asset, through_defaults={"tenant_id": scan.tenant_id})
+    snapshot = publish_snapshot(scan.tenant_id, scan.id, payload)
+
+    with rls_transaction(scan.tenant_id):
+        nodes = snapshot.workloadindex.graph["nodes"].values()
+        assert len(nodes) == 2
+        assert sum(n["resource"] == str(asset.id) for n in nodes) == 1
+    (item,) = listing(authenticated_client)
+    path = reverse("workload-detail", kwargs={"pk": item["id"]})
+    view = authenticated_client.get(path).json()["data"]["attributes"]["view"]
+    target = next(n for n in view["nodes"] if n["service"] == service)
+    assert target["resource"] == str(asset.pk)
+    assert not target["securityGap"]
+    assert [f["id"] for f in target["findings"]] == [str(finding.id)]
+    assert (view["issues"], view["possible"]) == (1, 0)
+
+
+def test_saved_index_recovers_http_api_binding_and_frozen_tags(deployed):
+    from api.db_utils import rls_transaction
+    from api.models import Resource, WorkloadIndex
+    from architecture_evidence.workload_index import identity
+    from architecture_evidence.workloads import Catalogue
+
+    scan, payload = deployed
+    tenant = scan.tenant_id
+    payload["source"]["services"].append("apigatewayv2")
+    node = payload["resources"][0]
+    node.update(service="apigatewayv2", kind="http-api", nativeId="orders1234")
+    asset = Resource.objects.create(
+        tenant_id=tenant,
+        provider=scan.provider,
+        region=node["region"],
+        uid="arn:aws:apigateway:eu-west-2::apis/orders1234",
+        service="apigatewayv2",
+        type="AwsApiGatewayV2Api",
+        name="orders",
+    )
+    snapshot = publish_snapshot(tenant, scan.id, payload)
+    with rls_transaction(tenant):
+        # Old indexes stored the routed API and its ARN inventory row separately.
+        graph = snapshot.workloadindex.graph
+        graph.pop("bindingVersion", None)
+        api = next(n for n in graph["nodes"].values() if n["service"] == asset.service)
+        alias = identity(
+            tenant, scan.provider.uid, asset.service, asset.region, asset.uid
+        )
+        graph["nodes"][alias] = dict(
+            api,
+            key=alias,
+            native=asset.uid,
+            kind=asset.type,
+            environment="Production",
+            groups=["application-orders"],
+            labels={"application-orders": "Orders"},
+        )
+        api.update(resource=None, name="orders1234", groups=[], labels={})
+        WorkloadIndex.objects.filter(snapshot=snapshot).delete()
+        index = WorkloadIndex.objects.create(
+            tenant_id=tenant, snapshot=snapshot, graph=graph
+        )
+        for at in (None, snapshot.inserted_at):
+            cat = Catalogue(tenant, [scan.provider_id], at)
+            recovered = cat.nodes[api["key"]]
+            assert recovered["resource"] == str(asset.pk)
+            assert alias not in cat.nodes
+            assert recovered["environment"] == "Production"
+            assert recovered["labels"] == {"application-orders": "Orders"}
+            assert any(e["source"] == api["key"] for e in cat.edges)
+        index.refresh_from_db()
+        assert index.graph == graph
+
+
+def test_conflicting_http_api_arns_do_not_inherit_an_older_binding(
+    deployed, authenticated_client
+):
+    from api.models import Resource, Scan
+    from django.utils import timezone
+
+    scan, payload = deployed
+    tenant = scan.tenant_id
+    payload["source"]["services"].append("apigatewayv2")
+    payload["resources"][0].update(
+        service="apigatewayv2", kind="http-api", nativeId="orders1234"
+    )
+
+    def add_resource(path):
+        return Resource.objects.create(
+            tenant_id=tenant,
+            provider=scan.provider,
+            region="eu-west-2",
+            uid=f"arn:aws:apigateway:eu-west-2::{path}/orders1234",
+            service="apigatewayv2",
+            type="AwsApiGatewayV2Api",
+            name="orders",
+        )
+
+    def selected(path):
+        view = authenticated_client.get(path).json()["data"]["attributes"]["view"]
+        return next(n for n in view["nodes"] if n["service"] == "apigatewayv2")
+
+    original = add_resource("apis")
+    publish_snapshot(tenant, scan.id, payload)
+    (item,) = listing(authenticated_client)
+    path = reverse("workload-detail", kwargs={"pk": item["id"]})
+    assert selected(path)["resource"] == str(original.id)
+
+    add_resource("/apis")
+    later = Scan.objects.create(
+        tenant_id=tenant,
+        provider=scan.provider,
+        trigger="manual",
+        state="completed",
+        completed_at=timezone.now(),
+    )
+    payload["source"]["scanId"] = str(later.pk)
+    publish_snapshot(tenant, later.id, payload)
+    assert selected(path)["resource"] is None
+
+
+@pytest.mark.parametrize(
+    "mismatch", ["provider", "region", "type", "service", "path", "partition"]
+)
+def test_rest_api_binding_requires_exact_inventory_match(
+    deployed, aws_provider_pair, mismatch
+):
+    from api.db_utils import rls_transaction
+    from api.models import Resource
+
+    scan, payload = deployed
+    node = payload["resources"][0]
+    node.update(service="apigateway", kind="rest-api", nativeId="orders1234")
+    uid = "arn:aws:apigateway:eu-west-2::/restapis/orders1234"
+    overrides = {
+        "provider": {"provider": aws_provider_pair[1]},
+        "region": {"region": "eu-west-1"},
+        "type": {"type": "AwsApiGatewayStage"},
+        "service": {"service": "apigatewayv2"},
+        "path": {"uid": uid + "/stages/orders1234"},
+        "partition": {"uid": uid.replace("arn:aws:", "arn:aws-cn:")},
+    }
+    attributes = {
+        "tenant_id": scan.tenant_id,
+        "provider": scan.provider,
+        "region": node["region"],
+        "uid": uid,
+        "service": "apigateway",
+        "type": "AwsApiGatewayRestApi",
+        "name": "orders1234",
+    }
+    Resource.objects.create(**(attributes | overrides[mismatch]))
+    snapshot = publish_snapshot(scan.tenant_id, scan.id, payload)
+    with rls_transaction(scan.tenant_id):
+        nodes = snapshot.workloadindex.graph["nodes"].values()
+        api = next(n for n in nodes if n["service"] == "apigateway")
+        assert api["resource"] is None
+
+
+def test_partial_scan_unifies_inventory_lambda_with_retained_route(deployed):
+    from api.db_utils import rls_transaction
+    from api.models import Resource, ResourceScanSummary, ResourceTag, Scan
+    from architecture_evidence.workloads import Catalogue
+    from django.utils import timezone
+
+    scan, payload = deployed
+    tenant = scan.tenant_id
+    uid = f"arn:aws:lambda:eu-west-2:{scan.provider.uid}:function:orders"
+    payload["source"]["services"].append("lambda")
+    payload["resources"][0].update(service="lambda", kind="function", nativeId=uid)
+    asset = Resource.objects.create(
+        tenant_id=tenant,
+        provider=scan.provider,
+        uid=uid,
+        name="orders",
+        service="awslambda",
+        type="AwsLambdaFunction",
+        region="eu-west-2",
+    )
+    publish_snapshot(tenant, scan.id, payload)
+    later = Scan.objects.create(
+        tenant_id=tenant,
+        provider=scan.provider,
+        trigger="manual",
+        state="completed",
+        completed_at=timezone.now(),
+    )
+    tag = ResourceTag.objects.create(tenant_id=tenant, key="Application", value="Shop")
+    asset.tags.add(tag, through_defaults={"tenant_id": tenant})
+    ResourceScanSummary.objects.create(
+        tenant_id=tenant,
+        scan_id=later.id,
+        resource_id=asset.id,
+        service=asset.service,
+        resource_type=asset.type,
+        region=asset.region,
+    )
+    payload["source"].update(scanId=str(later.pk), mode="full")
+    payload.update(resources=[], relationships=[], evidence=[])
+    payload["coverage"][0].update(status="denied")
+    payload["coverage"][0].pop("count")
+    publish_snapshot(tenant, later.id, payload)
+    with rls_transaction(tenant):
+        cat = Catalogue(tenant, [scan.provider_id])
+        (function,) = [n for n in cat.nodes.values() if n["resource"] == str(asset.pk)]
+        assert function["service"] == "lambda"
+        assert function["uncertain"]
+        assert "Shop" in function["labels"].values()
+        assert len(function["groups"]) == 3
+        assert any(e["source"] == function["key"] for e in cat.edges)
+
+
 def test_replay_preserves_membership_and_identity(authenticated_client, deployed):
     scan, payload = deployed
     publish_snapshot(scan.tenant_id, scan.id, payload)
