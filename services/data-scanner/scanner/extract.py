@@ -68,7 +68,7 @@ def segments(raw, fmt):
 
 def inspect(raw, fmt, detector):
     hits = []
-    count = 0
+    count = assessable = 0
     if len(raw) > MAX_BYTES:
         return {"hits": [], "outcome": "OVERSIZE", "fields": 0}
     try:
@@ -76,10 +76,11 @@ def inspect(raw, fmt, detector):
             count += 1
             if count > 10000:
                 return {"outcome": "FIELD_LIMIT", "hits": hits, "fields": count - 1}
+            assessable += bool(text.strip())
             for hit in detector.find(text, path, context):
                 if len(hits) >= 500:
                     return {"outcome": "MATCH_LIMIT", "hits": hits, "fields": count - 1}
                 hits.append(hit)
     except (ValueError, RecursionError, csv.Error):
         return {"outcome": "MALFORMED", "hits": hits, "fields": count}
-    return {"outcome": "FULL", "hits": hits, "fields": count}
+    return {"outcome": "FULL", "hits": hits, "fields": assessable}

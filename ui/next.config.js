@@ -33,6 +33,15 @@ const nextConfig = {
   turbopack: {
     root: __dirname,
   },
+  async redirects() {
+    return [
+      {
+        source: "/lighthouse/agents",
+        destination: "/agents",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     const headers = [
       {

@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
   Timer,
   Trash2,
+  Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -79,6 +80,7 @@ import {
   type ScheduleApiResponse,
 } from "@/types/schedules";
 
+import { BillingAccess } from "../billing-access";
 import { DeleteForm } from "../forms/delete-form";
 import { DeleteOrganizationForm } from "../forms/delete-organization-form";
 import { EditNameForm } from "../forms/edit-name-form";
@@ -352,6 +354,7 @@ export function DataTableRowActions({
     kind: EDIT_SCAN_SCHEDULE_STATE.LOADING,
   });
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [billingOpen, setBillingOpen] = useState(false);
   const [isScanConfigOpen, setIsScanConfigOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
@@ -637,9 +640,23 @@ export function DataTableRowActions({
     );
   }
 
-  // Provider row actions (unchanged)
+  const canSetUpBilling =
+    providerType === "aws" &&
+    provider?.attributes.connection?.connected === true;
   return (
     <>
+      {canSetUpBilling && billingOpen && (
+        <Modal
+          open={billingOpen}
+          onOpenChange={setBillingOpen}
+          title="AWS billing access"
+        >
+          <p className="mb-3 text-sm font-medium">
+            {providerAlias ?? "AWS"} · {providerUid}
+          </p>
+          <BillingAccess key={providerId} providerId={providerId} existing />
+        </Modal>
+      )}
       <Modal
         open={isEditOpen}
         onOpenChange={setIsEditOpen}
@@ -716,6 +733,13 @@ export function DataTableRowActions({
               router.push(`/scans?${params.toString()}`);
             }}
           />
+          {canSetUpBilling && (
+            <ActionDropdownItem
+              icon={<Wallet />}
+              label="AWS billing access"
+              onSelect={() => setBillingOpen(true)}
+            />
+          )}
           {(providerType === "aws" || providerType === "azure") && (
             <DropdownMenuItem asChild className="cursor-pointer rounded-lg">
               <Link href={`/providers/${providerId}/architecture`}>

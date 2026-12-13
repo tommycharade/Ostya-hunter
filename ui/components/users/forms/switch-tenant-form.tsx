@@ -40,6 +40,11 @@ export const SwitchTenantForm = ({
             title: "Organization switched",
             description: "The page will reload to apply the change.",
           });
+          if (typeof BroadcastChannel === "function") {
+            const channel = new BroadcastChannel("ostya-workspace-changed");
+            channel.postMessage("changed");
+            channel.close();
+          }
           reloadPage();
         } catch {
           toast({

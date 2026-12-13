@@ -33,7 +33,7 @@ describe("BreadcrumbNavigation", () => {
 
   it("renders Agents as a top-level destination", () => {
     // Given
-    navigationMock.pathname = "/lighthouse/agents";
+    navigationMock.pathname = "/agents";
 
     // When
     render(

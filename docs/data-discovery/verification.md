@@ -6,7 +6,40 @@ This is an implementation review record. No AWS deployment, real customer access
 
 The draft PR integrates with Hunter `9e959fb30dc27ccbecaaafe30ca5c300d3ab4349`. The unreleased discovery migration now follows the Threat Modeller migrations as `0111_data_discovery`.
 
-## Current Candidate
+## Runtime automation review · 13 December 2026
+
+The [operator runner](runtime-automation.md) builds on [scheduling and console setup 69039187](https://github.com/tommycharade/Ostya-hunter/commit/6903918726116258d59388fe9dd0c8c842dab71b). Cases D22–D24 were exercised on the existing EC2 instance using generated reviewers, synthetic resources, disposable databases and AWS doubles. No live AWS operation, new permission or deployment took place.
+
+| Area | Evidence |
+| --- | --- |
+| Control plane | 160 focused API, Discovery, Agent and deletion tests passed. These include separate approvals, account and tenant checks, replays, wrong templates, rollback, lost responses, physical ID replacement, failed IAM reads, outstanding tasks, role reappearance and elapsed session time. The two existing Python dependency warnings remain. |
+| Worker | Two packaged scanner journeys passed, one manual S3 and one scheduled CloudWatch. Both included creation, verification, handoff, bounded access check, synthetic email detection, retirement and retained history. Additional offline checks validated the recorded requests against the installed AWS SDK input models. |
+| Isolation | The separate restricted-role PostgreSQL harness passed with two tenants, concurrent work across all three Agents, deletion, neighbouring data and rejection of an unintended database grant. No new database migration is required. |
+| UI | 13 unit and 23 Chromium checks passed. A separate 375 and 1440 pixel layout and keyboard review checked pending removal, restricted visibility, session wait, verified removal and creation or failure states. TypeScript, changed-file ESLint, Ruff and formatting checks passed. |
+
+The full release regression, independent platform signer and runner integration, observed IAM enforcement, real elapsed session expiry, billable resource lifecycle, actual customer console actions, S01–S10 and MT-012 remain open. The synthetic clock accelerated the quiet period. Temporary test infrastructure was local to the existing EC2 host.
+
+## Scheduling and console handoff review · 13 December 2026
+
+The [scheduling and console handoff changes](scheduling.md) build on [managed runtime ee4df290](https://github.com/tommycharade/Ostya-hunter/commit/ee4df290f9e2a514effe5dd956447418591702dd). The EC2 checks used disposable databases, synthetic fixtures and local AWS substitutes. This is the D19–D21 review. No new live AWS work was performed.
+
+| Check | Result |
+| --- | --- |
+| Focused API, isolation and deletion | 138 passed on a fresh test database. The pinned inline timer handler delivered to Django through a simulated transport. Wrong keys, drift, stale revisions, repeated slots, pause, resume, limits, overlap and lost permission were exercised. Two existing dependency warnings remain. |
+| Packaged worker contract | Both passed. A simulated S3 manual run and a scheduled log run each followed an explicit handoff and probe. Duplicate delivery yielded one log job. Both scans published synthetic email matches after task confirmation. |
+| Migration and isolation | No model drift. Upgrade from 0118 through 0123 retained history, an existing Agent policy and ten tables with forced row security. Separate restricted-role tests passed for two tenants, concurrent Agents, deletion and grant drift. |
+| UI | 13 unit tests and 22 Chromium tests passed. Additional component checks covered the combined Sources tab, tab focus, session renewal, private download and 375 and 1440 pixel layouts. TypeScript and changed-file ESLint passed. |
+| Worker and templates | 47 scanner tests passed. The 2,880-record synthetic benchmark and 96-case challenge matched their baselines, with no observed false positives or misses. Ruff passed. Both template copies matched. Five rendered variants and two infrastructure templates passed cfn-lint. |
+
+This targeted run leaves the full platform release regression, real console setup, actual IAM and KMS enforcement, timed AWS deliveries, live task cancellation, cost and cleanup checks open. No synthetic result promotes S01–S10 or MT-012.
+
+## Managed runtime review · 13 December 2026
+
+The [managed runtime](managed-runtime.md) builds on the separately published [onboarding commit](https://github.com/tommycharade/Ostya-hunter/commit/a54b6ba93561c8b4a75535973950ea3bd22592a6). Review D15–D18 alongside D01–D14. The verification boundary is disposable EC2 containers, synthetic credentials, local classification, fake AWS responses and Django HTTP handlers. The encrypted callback route travels in a header. Release verification, worker execution and live infrastructure acceptance are independent gates.
+
+The earlier two-group CloudWatch import exercised a one-off path. It cannot establish managed execution or positive live detection. Live S3 and CloudWatch fixtures, end-to-end scheduled execution, effective access and revocation, network restrictions and operational acceptance are outstanding. S01–S10 and MT-012 remain pending. No public environment change is authorised by this record.
+
+## Original pilot candidate
 
 The [strategy](testing-strategy.md) and [matrix](test-matrix.md) define separate integration and pilot decisions. The following results supersede the initial local counts below. The worker under test is commit `d88f7eed9`. The independent synthetic inputs and scoring contract were frozen at `5d8bc7a67` before the detector change. The [v2 image record](local-image-v2.json) binds the inputs, report hashes and local image digests. No live cloud service was used.
 

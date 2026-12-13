@@ -113,22 +113,30 @@ case "$1" in
     manage_db_partitions
     start_dev_server
     ;;
-  prod)
+  migrate)
+    set -e
+    export OSTYA_DB_PHASE=migrate
     apply_migrations
     manage_db_partitions
+    uv run python manage.py agent_database --install
+    ;;
+  prod)
+    uv run python manage.py agent_database || exit 1
     start_prod_server
     ;;
   worker)
+    uv run python manage.py agent_database || exit 1
     start_worker
     ;;
   worker-healthcheck)
     check_worker_health
     ;;
   beat)
+    uv run python manage.py agent_database || exit 1
     start_worker_beat
     ;;
   *)
-    echo "Usage: $0 {dev|prod|worker|worker-healthcheck|beat}"
+    echo "Usage: $0 {dev|migrate|prod|worker|worker-healthcheck|beat}"
     exit 1
     ;;
 esac

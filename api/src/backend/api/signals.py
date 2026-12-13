@@ -1,6 +1,7 @@
 from api.db_router import MainRouter
 from api.db_utils import delete_related_daily_task
 from api.models import (
+    DiscoverySource,
     LighthouseProviderConfiguration,
     LighthouseTenantConfiguration,
     Membership,
@@ -104,3 +105,15 @@ def cleanup_lighthouse_defaults_before_delete(sender, instance, **kwargs):  # no
 
     if updated:
         tenant_cfg.save()
+
+
+@receiver(pre_delete, sender=DiscoverySource)
+def guard_discovery_cascade(sender, instance, **kwargs):
+    """A provider/inventory cascade cannot erase in-flight or held evidence."""
+    from data_discovery.lifecycle import drained
+    from django.db.models.deletion import ProtectedError
+
+    sources = sender.objects.filter(tenant_id=instance.tenant_id, pk=instance.pk)
+    source = sources.select_for_update().get()
+    if not drained(instance.tenant_id, sources):
+        raise ProtectedError("Complete Discovery offboarding first.", [source])

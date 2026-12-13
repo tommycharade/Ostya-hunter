@@ -1,0 +1,60 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Dedicated offboarding sessions for versioned Ostya agent artifacts in London.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+Parameters:
+  CleanupPrincipal:
+    Type: String
+    AllowedPattern: 'arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]+'
+  ThreatBucket:
+    Type: String
+    AllowedPattern: '[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]'
+  PatchBucket:
+    Type: String
+    AllowedPattern: '[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]'
+  CostBucket:
+    Type: String
+    AllowedPattern: '[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]'
+Resources:
+  Eraser:
+    Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: A separate operator runs deletion after job and credential expiry.
+        must: Trust only the cleanup principal and omit all object read and write permissions.
+    Properties:
+      Path: /ostya-hunter/
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref CleanupPrincipal
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: PurgeAgentVersions
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:ListBucketVersions
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:s3:::${ThreatBucket}'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${PatchBucket}'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${CostBucket}'
+                Condition:
+                  StringLike:
+                    s3:prefix:
+                      - 'jobs/*/'
+                      - 'remediation/*/'
+                      - 'cost/*/'
+              - Effect: Allow
+                Action: s3:DeleteObjectVersion
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:s3:::${ThreatBucket}/jobs/*'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${PatchBucket}/remediation/*'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${CostBucket}/cost/*'
+Outputs:
+  PurgeRoleArn:
+    Value: !GetAtt Eraser.Arn

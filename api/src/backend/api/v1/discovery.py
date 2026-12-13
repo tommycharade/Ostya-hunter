@@ -1,10 +1,12 @@
 from api.base_views import BaseRLSViewSet
+from api.db_router import MainRouter
 from api.discovery_models import ACTIVE
-from api.models import DiscoveryFinding, DiscoverySource, DiscoveryUnit
+from api.models import DiscoveryFinding, DiscoverySource, DiscoveryUnit, Role
 from api.rbac.permissions import Permissions
 from api.v1.mixins import ProviderVisibilityMixin
 from api.v1.serializers import BaseSerializerV1, RLSSerializer
-from data_discovery import bindings
+from architecture_evidence.agent_access import actor_role, policy_for
+from data_discovery import access, bindings, inventory, onboarding, scheduling
 from data_discovery.report import report
 from data_discovery.service import (
     audit,
@@ -16,11 +18,12 @@ from data_discovery.service import (
 )
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import FilterSet
 from drf_spectacular.utils import extend_schema, extend_schema_field
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework_json_api import serializers
 
@@ -36,7 +39,68 @@ class SourceSerializer(RLSSerializer):
 
     @extend_schema_field(dict)
     def get_overview(self, obj):
-        return report(obj)
+        overview = report(obj)
+        rights = getattr(self.context.get("view"), "rights", ())
+        if "evidence" not in rights and "review" not in rights:
+            for issue in overview["issues"]:
+                issue["history"] = []
+        for policy in overview["policies"]:
+            for key in ("scope", "schedule_request", "operation", "previous"):
+                policy.pop(key, None)
+        if obj.scope.get("managed"):
+            overview["schedule"] = scheduling.overview(obj)
+        return overview
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["scope"] = {
+            key: value
+            for key, value in data["scope"].items()
+            if key not in ("authority", "signer")
+        }
+        if data["scope"].get("managed"):
+            from data_discovery.automation import progress
+            from data_discovery.registry import healthy, latest
+            from django.utils import timezone
+
+            grant = getattr(instance, "grant", None)
+            runtime = latest(instance.tenant_id, grant) if grant else None
+            if runtime and grant.state == "approved":
+                ready = healthy(instance, runtime)
+                data["scope"].update(
+                    timer=ready and scheduling.available(instance),
+                    handoff="returned" if onboarding.returned(instance) else "required",
+                    runtime_state="ready"
+                    if ready
+                    else "expired"
+                    if runtime.expires <= timezone.now()
+                    else "offline",
+                    runtime_expires=runtime.expires.isoformat(),
+                )
+                if not ready:
+                    data["overview"]["schedule"]["next"] = None
+                    data["enabled"] = data["validated"] = False
+            data["scope"]["setup"] = grant.state if grant else "unavailable"
+            if grant:
+                view = self.context.get("view")
+                transition = progress(
+                    instance,
+                    grant,
+                    may_remove=(
+                        getattr(view, "action", None) in ("list", "retrieve")
+                        and grant.actor == self.context["request"].user.pk
+                        and "configure" in getattr(view, "rights", ())
+                    ),
+                )
+                if transition:
+                    data["scope"]["transition"] = transition
+            data["scope"]["can_revisit"] = bool(
+                grant
+                and grant.state == "approved"
+                and grant.actor == self.context["request"].user.pk
+                and "configure" in getattr(self.context["view"], "rights", ())
+            )
+        return data
 
     class Meta:
         model = DiscoverySource
@@ -54,12 +118,97 @@ class Command(BaseSerializerV1):
         return data
 
 
+class Grants(Command):
+    enabled = serializers.BooleanField()
+    read = serializers.ListField(child=serializers.UUIDField())
+    configure = serializers.ListField(child=serializers.UUIDField())
+    scan = serializers.ListField(child=serializers.UUIDField())
+    evidence = serializers.ListField(child=serializers.UUIDField())
+    review = serializers.ListField(child=serializers.UUIDField())
+    export = serializers.ListField(child=serializers.UUIDField())
+
+
+class Prepare(Command):
+    asset = serializers.UUIDField()
+    mode = serializers.ChoiceField(choices=["prefix", "version", "logs"])
+    selector = serializers.CharField(
+        required=False,
+        default="",
+        allow_blank=True,
+        max_length=1024,
+        trim_whitespace=False,
+    )
+    version = serializers.CharField(
+        required=False,
+        default="",
+        allow_blank=True,
+        max_length=256,
+        trim_whitespace=False,
+    )
+    kms = serializers.CharField(
+        required=False,
+        default="",
+        allow_blank=True,
+        max_length=160,
+        trim_whitespace=False,
+    )
+
+
+class Approve(Command):
+    ticket = serializers.CharField(max_length=8192)
+    digest = serializers.RegexField(r"^[0-9a-f]{64}$")
+    consent = serializers.BooleanField()
+
+    def validate(self, data):
+        if self.initial_data.get("consent") is not True:
+            raise ValidationError("Approval is required.")
+        return super().validate(data)
+
+
+class Disconnect(Command):
+    source = serializers.UUIDField()
+
+
+def private(payload):
+    response = JsonResponse(payload, content_type="application/vnd.api+json")
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+def setup_response(tenant, attrs):
+    return private(
+        {"data": {"type": "discovery-setup", "id": str(tenant), "attributes": attrs}}
+    )
+
+
 class Connect(Command):
     binding = serializers.UUIDField()
 
 
 class Start(Command):
     key = serializers.UUIDField()
+
+
+class Handoff(Start):
+    runtime = serializers.UUIDField()
+
+
+class Complete(Start):
+    ticket = serializers.CharField(max_length=4096)
+    role = serializers.CharField(max_length=256)
+
+
+class Pause(Handoff):
+    previous = serializers.UUIDField()
+
+
+class Resume(Pause):
+    confirm_schedule = serializers.BooleanField()
+
+
+class Probe(Start):
+    confirm_probe = serializers.BooleanField(required=False)
+    runtime = serializers.UUIDField(required=False)
 
 
 class Scan(Start):
@@ -71,6 +220,12 @@ class Scan(Start):
     mode = serializers.ChoiceField(choices=["sample", "full"])
     rule = serializers.ChoiceField(choices=["expected", "clarify", "prohibit"])
     frequency = serializers.ChoiceField(choices=[0, 1, 24])
+
+
+class Schedule(Scan):
+    runtime = serializers.UUIDField()
+    previous = serializers.UUIDField(allow_null=True)
+    confirm_schedule = serializers.BooleanField()
 
 
 class Review(Command):
@@ -96,25 +251,126 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
     required_permissions = [Permissions.MANAGE_SCANS]
 
     def set_required_permissions(self):
-        if self.action in ("validate", "pause", "create"):
+        if self.action in (
+            "validate",
+            "pause",
+            "handoff",
+            "complete",
+            "schedule",
+            "resume",
+            "create",
+            "candidates",
+            "prepare",
+            "approve",
+            "approval",
+            "disconnect",
+        ):
             self.required_permissions = [
                 Permissions.MANAGE_PROVIDERS,
                 Permissions.MANAGE_SCANS,
             ]
         elif self.action == "review":
             self.required_permissions = [Permissions.MANAGE_ACCOUNT]
-        elif self.action in ("list", "retrieve"):
+        elif self.action in ("list", "retrieve", "access", "export"):
             self.required_permissions = []
+
+    def _get_request_db_alias(self, request):
+        # Never authorise a grant or export from a lagging replica.
+        return MainRouter.default_db
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if self.action == "access":
+            return
+        action_name = {
+            "list": "read",
+            "retrieve": "read",
+            "create": "configure",
+            "candidates": "configure",
+            "prepare": "configure",
+            "approve": "configure",
+            "approval": "configure",
+            "disconnect": "configure",
+            "validate": "configure",
+            "pause": "configure",
+            "handoff": "configure",
+            "complete": "configure",
+            "schedule": "configure",
+            "resume": "configure",
+            "units": "evidence",
+            "run": "scan",
+            "cancel": "scan",
+            "verify": "scan",
+            "posture": "scan",
+            "review": "review",
+            "export": "export",
+        }.get(self.action)
+        self.user_role = access.require_access(
+            request.tenant_id,
+            request.user.pk,
+            action_name,
+            lock=request.method == "POST",
+        )
+
+        self.rights = access.capabilities(policy_for(request.tenant_id), self.user_role)
+
+    @extend_schema(request=Grants, responses={200: dict})
+    @action(detail=False, methods=["get", "post"])
+    def access(self, request):
+        tenant = request.tenant_id
+        role = actor_role(tenant, request.user.pk)
+        if request.method == "POST":
+            if not role.manage_account:
+                raise PermissionDenied()
+            policy = access.configure(tenant, request.user.pk, self.command())
+        else:
+            policy = policy_for(tenant)
+        attrs = {"rights": access.capabilities(policy, role)}
+        if role.manage_account:
+            attrs.update(
+                roles=list(
+                    Role.objects.filter(tenant_id=tenant)
+                    .order_by("name")
+                    .values(
+                        "id",
+                        "name",
+                        "manage_scans",
+                        "manage_providers",
+                        "manage_account",
+                    )
+                ),
+                rules=policy.discovery if policy else {},
+                frozen=bool(policy and policy.lifecycle != "active"),
+            )
+        return JsonResponse(
+            {
+                "data": {
+                    "type": "discovery-access",
+                    "id": str(tenant),
+                    "attributes": attrs,
+                }
+            },
+            content_type="application/vnd.api+json",
+        )
+
+    @extend_schema(responses=SourceSerializer(many=True))
+    @action(detail=False, methods=["get"])
+    def export(self, request):
+        return self.list(request)
 
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return DiscoverySource.objects.none()
-        query = DiscoverySource.objects.filter(
-            tenant_id=self.request.tenant_id,
-            resource__tenant_id=self.request.tenant_id,
-            resource__provider__in=self.get_provider_queryset(),
-            resource__provider__connected=True,
-        ).select_related("resource__provider")
+        query = (
+            DiscoverySource.objects.filter(
+                tenant_id=self.request.tenant_id,
+                resource__tenant_id=self.request.tenant_id,
+                resource__provider__in=self.get_provider_queryset(),
+                resource__provider__connected=True,
+            )
+            .select_related("resource__provider", "grant")
+            .defer("grant__sealed")
+        )
         return (
             query.select_for_update(of=("self",))
             if self.request.method == "POST"
@@ -123,13 +379,91 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
 
     def get_serializer_class(self):
         return {
+            "access": Grants,
             "create": Connect,
+            "prepare": Prepare,
+            "approve": Approve,
+            "disconnect": Disconnect,
             "run": Scan,
-            "validate": Start,
+            "handoff": Handoff,
+            "complete": Complete,
+            "schedule": Schedule,
+            "resume": Resume,
+            "pause": Pause,
+            "validate": Probe,
             "verify": Start,
             "review": Review,
             "units": UnitSerializer,
         }.get(self.action, SourceSerializer)
+
+    @extend_schema(responses={200: dict})
+    @action(detail=False, methods=["get"])
+    def candidates(self, request):
+        return private(
+            inventory.candidates(
+                request.tenant_id, self.get_provider_queryset(), request.query_params
+            )
+        )
+
+    @extend_schema(request=Prepare, responses={200: dict})
+    @action(detail=False, methods=["post"])
+    def prepare(self, request):
+        data = onboarding.prepare(
+            request.tenant_id,
+            self.get_provider_queryset(),
+            request.user.pk,
+            self.command(),
+        )
+        return setup_response(request.tenant_id, data)
+
+    @extend_schema(request=Approve, responses={200: dict})
+    @action(detail=False, methods=["post"])
+    @transaction.atomic
+    def approve(self, request):
+        data = onboarding.approve(
+            request.tenant_id,
+            self.get_provider_queryset(),
+            request.user.pk,
+            self.command(),
+        )
+        return setup_response(request.tenant_id, data)
+
+    @extend_schema(responses={200: dict})
+    @action(detail=True, methods=["get"])
+    def approval(self, request, pk=None):
+        return setup_response(
+            request.tenant_id, onboarding.approval(self.get_object(), request.user.pk)
+        )
+
+    @extend_schema(request=Handoff, responses={200: dict})
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def handoff(self, request, pk=None):
+        return setup_response(
+            request.tenant_id,
+            onboarding.handoff(self.get_object(), request.user.pk, self.command()),
+        )
+
+    @extend_schema(request=Complete, responses={200: dict})
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def complete(self, request, pk=None):
+        return setup_response(
+            request.tenant_id,
+            onboarding.handoff(self.get_object(), request.user.pk, self.command()),
+        )
+
+    @extend_schema(request=Disconnect, responses={200: dict})
+    @action(detail=False, methods=["post"])
+    @transaction.atomic
+    def disconnect(self, request):
+        data = onboarding.disconnect(
+            request.tenant_id,
+            self.get_queryset(),
+            request.user.pk,
+            self.command()["source"],
+        )
+        return setup_response(request.tenant_id, data)
 
     @extend_schema(request=Connect, responses={201: SourceSerializer})
     def create(self, request, *_args, **_kwargs):
@@ -163,12 +497,19 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             status=status,
         )
 
-    @extend_schema(request=Start, responses={202: SourceSerializer})
+    @extend_schema(request=Probe, responses={202: SourceSerializer})
     @action(detail=True, methods=["post"])
     def validate(self, request, pk=None):
         source = self.get_object()
+        fields = self.command()
         create_run(
-            source, request.user.id, str(self.command()["key"]), intent="validate"
+            source,
+            request.user.id,
+            str(fields["key"]),
+            intent="validate",
+            probe=fields.get("runtime")
+            if fields.get("confirm_probe") is True
+            else None,
         )
         return self.output(source, 202)
 
@@ -180,6 +521,14 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         settings = self.command()
         from django.utils import timezone
 
+        if source.scope.get("managed") and settings["frequency"]:
+            raise ValidationError(
+                "Save a recurring schedule separately from an immediate scan."
+            )
+        if settings["frequency"] or (
+            source.schedule and not source.scope.get("managed")
+        ):
+            access.require_access(request.tenant_id, request.user.pk, "configure")
         if "until" in settings:
             if (
                 source.scope["kind"] != "logs"
@@ -207,6 +556,7 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             policy = (
                 last
                 if last
+                and last.settings.get("scope") == source.scope
                 and current_profile(last)
                 and all(last.settings[k] == v for k, v in settings.items())
                 and (source.schedule == last.id or not settings["frequency"])
@@ -215,10 +565,33 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             create_run(source, request.user.id, key, policy)
         return self.output(source, 202)
 
-    @extend_schema(request=None, responses=SourceSerializer)
+    def edit_schedule(self, request):
+        source = self.get_object()
+        data = self.command()
+        if self.action != "pause" and request.data.get("confirm_schedule") is not True:
+            raise ValidationError("Explicit schedule confirmation required.")
+        scheduling.schedule(source, request.user.pk, self.action, data)
+        return self.output(source)
+
+    @extend_schema(request=Schedule, responses=SourceSerializer)
     @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def schedule(self, request, pk=None):
+        return self.edit_schedule(request)
+
+    @extend_schema(request=Resume, responses=SourceSerializer)
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def resume(self, request, pk=None):
+        return self.edit_schedule(request)
+
+    @extend_schema(request=Pause, responses=SourceSerializer)
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
     def pause(self, request, pk=None):
         source = self.get_object()
+        if source.scope.get("managed"):
+            return self.edit_schedule(request)
         source.schedule = None
         source.save()
         audit(source, request.user.id, "SCHEDULE_PAUSED")

@@ -267,7 +267,9 @@ def declared_provider_secret(provider: Provider) -> dict:
             f"Ignoring undeclared fields in the secret of provider {provider.id}: "
             + ", ".join(ignored)
         )
-    return declared
+    from api.scan_trust import verified_role
+
+    return verified_role(provider, declared)
 
 
 def get_prowler_provider_kwargs(

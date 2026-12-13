@@ -1,0 +1,139 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Ostya Cloud Cost Analyst private reports and redacted AgentCore worker.
+Parameters:
+  ControllerRoleName:
+    Type: String
+    AllowedPattern: '[A-Za-z0-9_+=,.@-]{1,64}'
+  BillingRoleArn:
+    Type: String
+    AllowedPattern: 'arn:aws:iam::[0-9]{12}:role/.+'
+  RuntimeName:
+    Type: String
+    Default: ostya_cost_analyst
+    AllowedPattern: '[A-Za-z][A-Za-z0-9_]{0,47}'
+  RuntimeImage:
+    Type: String
+    AllowedPattern: '[0-9]{12}\.dkr\.ecr\.eu-west-2\.amazonaws\.com/[a-z0-9._/-]+@sha256:[a-f0-9]{64}'
+  RuntimeRepositoryArn:
+    Type: String
+    AllowedPattern: 'arn:aws:ecr:eu-west-2:[0-9]{12}:repository/[a-z0-9._/-]+'
+  ModelProjectArn:
+    Type: String
+    AllowedPattern: 'arn:aws:bedrock-mantle:us-east-1:[0-9]{12}:project/proj_[A-Za-z0-9_-]{1,59}'
+  ModelRetention:
+    Type: String
+    Default: none
+    AllowedValues: [none, default]
+Resources:
+  Reports:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      VersioningConfiguration: {Status: Enabled}
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+  ReportsPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Reports
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource: [!GetAtt Reports.Arn, !Sub '${Reports.Arn}/*']
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+  RuntimeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: bedrock-agentcore.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub 'arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:runtime/${RuntimeName}-*'
+      Policies:
+        - PolicyName: CostDriverRuntime
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Effect: Allow
+                Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer, ecr:BatchCheckLayerAvailability]
+                Resource: !Ref RuntimeRepositoryArn
+              - Effect: Allow
+                Action: [bedrock-mantle:GetProject, bedrock-mantle:GetModel]
+                Resource: !Ref ModelProjectArn
+              - Effect: Allow
+                Action: bedrock-mantle:CreateInference
+                Resource: !Ref ModelProjectArn
+                Condition:
+                  StringEquals:
+                    bedrock-mantle:Model: openai.gpt-6-luna
+  Runtime:
+    Type: AWS::BedrockAgentCore::Runtime
+    Properties:
+      AgentRuntimeName: !Ref RuntimeName
+      AgentRuntimeArtifact:
+        ContainerConfiguration:
+          ContainerUri: !Ref RuntimeImage
+      RoleArn: !GetAtt RuntimeRole.Arn
+      ProtocolConfiguration: HTTP
+      NetworkConfiguration: {NetworkMode: PUBLIC}
+      LifecycleConfiguration:
+        IdleRuntimeSessionTimeout: 60
+        MaxLifetime: 120
+      EnvironmentVariables:
+        OSTYA_COST_BEDROCK_PROJECT_ARN: !Ref ModelProjectArn
+        OSTYA_COST_BEDROCK_RETENTION: !Ref ModelRetention
+  RuntimeEndpoint:
+    Type: AWS::BedrockAgentCore::RuntimeEndpoint
+    Properties:
+      AgentRuntimeId: !GetAtt Runtime.AgentRuntimeId
+      AgentRuntimeVersion: !GetAtt Runtime.AgentRuntimeVersion
+      Name: billing_review
+  ControllerPolicy:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: OstyaCloudCostAnalyst
+      Roles: [!Ref ControllerRoleName]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: sts:AssumeRole
+            Resource: !Ref BillingRoleArn
+          - Effect: Allow
+            Action: [s3:PutObject, s3:GetObjectVersion]
+            Resource: !Sub '${Reports.Arn}/cost/*'
+          - Effect: Allow
+            Action: bedrock-agentcore:InvokeAgentRuntime
+            Resource: [!Ref Runtime, !Ref RuntimeEndpoint, !Sub '${Runtime}/runtime-endpoint/billing_review']
+Outputs:
+  ReportBucket:
+    Value: !Ref Reports
+  AgentRuntimeArn:
+    Value: !Ref Runtime
+  AgentRuntimeEndpoint:
+    Value: billing_review

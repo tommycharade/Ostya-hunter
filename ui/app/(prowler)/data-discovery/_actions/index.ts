@@ -9,12 +9,21 @@ import { apiBaseUrl, getAuthHeaders } from "@/lib";
 
 const base = apiBaseUrl + "/data-discovery";
 export async function sources(asset?: string) {
+  return fetchSources("", asset);
+}
+
+export async function exportSources() {
+  return fetchSources("/export");
+}
+
+async function fetchSources(path: "" | "/export", asset?: string) {
   if (asset && !z.uuid().safeParse(asset).success) return null;
   const rows: Source[] = [];
   try {
     for (let page = 1; page <= 100; page++) {
       const response = await fetch(
         base +
+          path +
           "?page[number]=" +
           page +
           "&page[size]=20" +
@@ -36,24 +45,36 @@ export async function sources(asset?: string) {
 }
 const start = z.strictObject({ key: z.uuid() });
 const empty = z.strictObject({});
+const scan = start.extend({
+  mode: z.enum(["full", "sample"]),
+  rule: z.enum(["expected", "clarify", "prohibit"]),
+  until: z.iso.datetime().optional(),
+  hours: z.coerce.number().int().min(1).max(24),
+  units: z.coerce.number().int().min(1).max(1000),
+  bytes: z.number().int().min(1).max(1073741824),
+  seconds: z.coerce.number().int().min(120).max(1200),
+  frequency: z.coerce
+    .number()
+    .pipe(z.union([z.literal(0), z.literal(1), z.literal(24)])),
+});
+const edit = start.extend({ runtime: z.uuid(), previous: z.uuid() });
 const forms = {
-  validate: start,
+  validate: z.union([
+    start,
+    start.extend({ runtime: z.uuid(), confirm_probe: z.literal(true) }),
+  ]),
   verify: start,
-  pause: empty,
+  pause: z.union([empty, edit]),
   posture: empty,
   cancel: empty,
-  run: start.extend({
-    mode: z.enum(["full", "sample"]),
-    rule: z.enum(["expected", "clarify", "prohibit"]),
-    until: z.iso.datetime().optional(),
-    hours: z.coerce.number().int().min(1).max(24),
-    units: z.coerce.number().int().min(1).max(1000),
-    bytes: z.number().int().min(1).max(1073741824),
-    seconds: z.coerce.number().int().min(120).max(1200),
-    frequency: z.coerce
-      .number()
-      .pipe(z.union([z.literal(0), z.literal(1), z.literal(24)])),
+  run: scan,
+  schedule: scan.omit({ until: true }).extend({
+    runtime: z.uuid(),
+    previous: z.uuid().nullable(),
+    confirm_schedule: z.literal(true),
+    frequency: z.coerce.number().pipe(z.union([z.literal(1), z.literal(24)])),
   }),
+  resume: edit.extend({ confirm_schedule: z.literal(true) }),
   review: z.strictObject({
     action: z.enum([
       "INVESTIGATING",
@@ -146,22 +167,5 @@ export async function evidence(id: string, run: string, page: number) {
     return { rows, next: !!json.links?.next };
   } catch {
     return null;
-  }
-}
-
-export async function register(binding: string) {
-  if (!z.uuid().safeParse(binding).success) return false;
-  try {
-    const response = await fetch(base, {
-      method: "POST",
-      cache: "no-store",
-      headers: await getAuthHeaders({ contentType: true }),
-      body: JSON.stringify({
-        data: { type: "discovery-sources", attributes: { binding } },
-      }),
-    });
-    return response.ok;
-  } catch {
-    return false;
   }
 }

@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 
-import { apiBaseUrl, getAuthHeaders } from "@/lib";
+import { requestAgent } from "@/lib/architecture/agent-request";
 import { reviewId, threatJob } from "@/lib/architecture/threat-review";
 
 const idempotency = z.object({
@@ -12,28 +12,9 @@ const idempotency = z.object({
   baseline: reviewId.optional(),
 });
 
-async function request(
-  path: string,
-  method = "GET",
-  body?: object,
-  key?: string,
-) {
-  const headers = new Headers(
-    await getAuthHeaders({ contentType: Boolean(body) }),
-  );
-  if (key) headers.set("Idempotency-Key", key);
-  return fetch(`${apiBaseUrl}/${path}`, {
-    method,
-    headers,
-    cache: "no-store",
-    redirect: "error",
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  });
-}
-
 export async function threatAvailability() {
   try {
-    const response = await request("agents");
+    const response = await requestAgent("agents");
     if (!response.ok) return { available: false, canStart: false };
     const { data } = await response.json();
     const item = Array.isArray(data)
@@ -58,7 +39,7 @@ export async function startThreatReview(input: z.infer<typeof idempotency>) {
     return { error: "Choose a saved AWS design revision." } as const;
   const { design, revision, key, baseline } = validated.data;
   try {
-    const response = await request(
+    const response = await requestAgent(
       "agent-jobs",
       "POST",
       {
@@ -77,6 +58,10 @@ export async function startThreatReview(input: z.infer<typeof idempotency>) {
       },
       key,
     );
+    if (response.status === 429)
+      return {
+        error: "Your organisation has reached this agent’s monthly run limit.",
+      } as const;
     if (response.status === 409) {
       return {
         error: "A review is already active. Open it from review history.",
@@ -99,7 +84,7 @@ export async function startThreatReview(input: z.infer<typeof idempotency>) {
 export async function readThreatReview(id: string, cancel = false) {
   if (!reviewId.safeParse(id).success) return null;
   try {
-    const response = await request(
+    const response = await requestAgent(
       `agent-jobs/${id}${cancel ? "/cancel" : ""}`,
       cancel ? "POST" : "GET",
     );
@@ -115,10 +100,11 @@ export async function listThreatReviews(design: string) {
   if (!reviewId.safeParse(design).success) return [];
   const query = new URLSearchParams({
     "filter[design_id]": design,
+    "filter[agent_key]": "architecture_threat_modeller",
     "page[size]": "20",
   });
   try {
-    const response = await request(`agent-jobs?${query}`);
+    const response = await requestAgent(`agent-jobs?${query}`);
     if (!response.ok) return [];
     const parsed = z.array(threatJob).safeParse((await response.json()).data);
     return parsed.success ? parsed.data : [];

@@ -1,0 +1,564 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "One approved Hunter scope in the selected AWS account and region. Dedicated read role only.",
+  "Metadata": {
+    "AWSToolsMetrics": {
+      "AWSAgentToolkit": "aws-cloudformation@3"
+    }
+  },
+  "Parameters": {
+    "WorkerArn": {
+      "Type": "String",
+      "AllowedPattern": "arn:aws:iam::[0-9]{12}:role/OstyaDiscoveryWorker-[a-f0-9]{32}"
+    },
+    "ReaderName": {
+      "Type": "String",
+      "AllowedPattern": "OstyaDiscoveryReader-[a-f0-9]{32}"
+    },
+    "ExternalId": {
+      "Type": "String",
+      "AllowedPattern": "[a-f0-9]{32}"
+    },
+    "Account": {
+      "Type": "String",
+      "AllowedPattern": "[0-9]{12}"
+    },
+    "Region": {
+      "Type": "String",
+      "AllowedValues": [
+        "eu-west-2"
+      ]
+    },
+    "Mode": {
+      "Type": "String",
+      "AllowedValues": [
+        "prefix",
+        "version",
+        "logs"
+      ]
+    },
+    "Bucket": {
+      "Type": "String",
+      "AllowedPattern": "(|[a-z0-9][a-z0-9.-]{1,61}[a-z0-9])",
+      "Default": ""
+    },
+    "LogGroup": {
+      "Type": "String",
+      "AllowedPattern": "[a-zA-Z0-9_./#-]{0,512}",
+      "Default": ""
+    },
+    "Prefix": {
+      "Type": "String",
+      "AllowedPattern": "(|(?:[a-zA-Z0-9_=+-][a-zA-Z0-9_.=+-]*/)+)",
+      "Default": ""
+    },
+    "ObjectKey": {
+      "Type": "String",
+      "AllowedPattern": "(|[a-zA-Z0-9_=+-][a-zA-Z0-9_.=+-]*(?:/[a-zA-Z0-9_=+-][a-zA-Z0-9_.=+-]*)*)",
+      "Default": ""
+    },
+    "Version": {
+      "Type": "String",
+      "AllowedPattern": "(|(?!null$)[A-Za-z0-9_.+/=-]{1,256})",
+      "Default": ""
+    },
+    "KeyId": {
+      "Type": "String",
+      "AllowedPattern": "(|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})",
+      "Default": ""
+    }
+  },
+  "Resources": {
+    "Reader": {
+      "Type": "AWS::IAM::Role",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Read approved content independently of inventory",
+          "must": "Single task role and external ID. One literal folder, exact key version or log group. No unmask or writes."
+        }
+      },
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "AWS": {
+                  "Ref": "WorkerArn"
+                }
+              },
+              "Condition": {
+                "StringEquals": {
+                  "sts:ExternalId": {
+                    "Ref": "ExternalId"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "SelectedContent",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": {
+                "Fn::If": [
+                  "IsLogs",
+                  [
+                    {
+                      "Effect": "Allow",
+                      "Action": "logs:FilterLogEvents",
+                      "Resource": {
+                        "Fn::Sub": "arn:aws:logs:${Region}:${Account}:log-group:${LogGroup}:*"
+                      }
+                    }
+                  ],
+                  {
+                    "Fn::If": [
+                      "IsVersion",
+                      [
+                        {
+                          "Effect": "Allow",
+                          "Action": "s3:GetObjectVersion",
+                          "Resource": {
+                            "Fn::Sub": "arn:aws:s3:::${Bucket}/${ObjectKey}"
+                          },
+                          "Condition": {
+                            "StringEquals": {
+                              "s3:ResourceAccount": {
+                                "Ref": "Account"
+                              },
+                              "s3:VersionId": {
+                                "Ref": "Version"
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "Fn::If": [
+                            "HasKey",
+                            {
+                              "Effect": "Allow",
+                              "Action": "kms:Decrypt",
+                              "Resource": {
+                                "Fn::Sub": "arn:aws:kms:${Region}:${Account}:key/${KeyId}"
+                              },
+                              "Condition": {
+                                "StringEquals": {
+                                  "kms:ViaService": {
+                                    "Fn::Sub": "s3.${Region}.amazonaws.com"
+                                  },
+                                  "kms:CallerAccount": {
+                                    "Ref": "Account"
+                                  }
+                                },
+                                "StringLike": {
+                                  "kms:EncryptionContext:aws:s3:arn": [
+                                    {
+                                      "Fn::Sub": "arn:aws:s3:::${Bucket}"
+                                    },
+                                    {
+                                      "Fn::Sub": "arn:aws:s3:::${Bucket}/${ObjectKey}"
+                                    }
+                                  ]
+                                }
+                              }
+                            },
+                            {
+                              "Ref": "AWS::NoValue"
+                            }
+                          ]
+                        }
+                      ],
+                      [
+                        {
+                          "Effect": "Allow",
+                          "Action": "s3:ListBucket",
+                          "Resource": {
+                            "Fn::Sub": "arn:aws:s3:::${Bucket}"
+                          },
+                          "Condition": {
+                            "StringEquals": {
+                              "s3:ResourceAccount": {
+                                "Ref": "Account"
+                              },
+                              "s3:prefix": {
+                                "Ref": "Prefix"
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "Effect": "Allow",
+                          "Action": [
+                            "s3:GetObject",
+                            "s3:GetObjectVersion"
+                          ],
+                          "Resource": {
+                            "Fn::Sub": "arn:aws:s3:::${Bucket}/${Prefix}*"
+                          },
+                          "Condition": {
+                            "StringEquals": {
+                              "s3:ResourceAccount": {
+                                "Ref": "Account"
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "Fn::If": [
+                            "HasKey",
+                            {
+                              "Effect": "Allow",
+                              "Action": "kms:Decrypt",
+                              "Resource": {
+                                "Fn::Sub": "arn:aws:kms:${Region}:${Account}:key/${KeyId}"
+                              },
+                              "Condition": {
+                                "StringEquals": {
+                                  "kms:ViaService": {
+                                    "Fn::Sub": "s3.${Region}.amazonaws.com"
+                                  },
+                                  "kms:CallerAccount": {
+                                    "Ref": "Account"
+                                  }
+                                },
+                                "StringLike": {
+                                  "kms:EncryptionContext:aws:s3:arn": [
+                                    {
+                                      "Fn::Sub": "arn:aws:s3:::${Bucket}"
+                                    },
+                                    {
+                                      "Fn::Sub": "arn:aws:s3:::${Bucket}/${Prefix}*"
+                                    }
+                                  ]
+                                }
+                              }
+                            },
+                            {
+                              "Ref": "AWS::NoValue"
+                            }
+                          ]
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "RoleName": {
+          "Ref": "ReaderName"
+        }
+      },
+      "Condition": "SelectedAccount"
+    }
+  },
+  "Outputs": {
+    "ContentRole": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Reader",
+          "Arn"
+        ]
+      },
+      "Condition": "SelectedAccount"
+    }
+  },
+  "Conditions": {
+    "SelectedAccount": {
+      "Fn::And": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AWS::AccountId"
+            },
+            {
+              "Ref": "Account"
+            }
+          ]
+        },
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AWS::Region"
+            },
+            {
+              "Ref": "Region"
+            }
+          ]
+        }
+      ]
+    },
+    "IsLogs": {
+      "Fn::Equals": [
+        {
+          "Ref": "Mode"
+        },
+        "logs"
+      ]
+    },
+    "IsVersion": {
+      "Fn::Equals": [
+        {
+          "Ref": "Mode"
+        },
+        "version"
+      ]
+    },
+    "HasKey": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "KeyId"
+            },
+            ""
+          ]
+        }
+      ]
+    }
+  },
+  "Rules": {
+    "PrefixScope": {
+      "RuleCondition": {
+        "Fn::Equals": [
+          {
+            "Ref": "Mode"
+          },
+          "prefix"
+        ]
+      },
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "LogGroup"
+              },
+              ""
+            ]
+          },
+          "AssertDescription": "LogGroup must match the selected scope."
+        },
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "Prefix"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "Prefix must match the selected scope."
+        },
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "ObjectKey"
+              },
+              ""
+            ]
+          },
+          "AssertDescription": "ObjectKey must match the selected scope."
+        },
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "Bucket"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "Bucket must match the selected scope."
+        },
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "Version"
+              },
+              ""
+            ]
+          },
+          "AssertDescription": "Version must match the selected scope."
+        }
+      ]
+    },
+    "VersionScope": {
+      "RuleCondition": {
+        "Fn::Equals": [
+          {
+            "Ref": "Mode"
+          },
+          "version"
+        ]
+      },
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "LogGroup"
+              },
+              ""
+            ]
+          },
+          "AssertDescription": "LogGroup must match the selected scope."
+        },
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "Prefix"
+              },
+              ""
+            ]
+          },
+          "AssertDescription": "Prefix must match the selected scope."
+        },
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "ObjectKey"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "ObjectKey must match the selected scope."
+        },
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "Bucket"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "Bucket must match the selected scope."
+        },
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "Version"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "Version must match the selected scope."
+        }
+      ]
+    },
+    "LogsScope": {
+      "RuleCondition": {
+        "Fn::Equals": [
+          {
+            "Ref": "Mode"
+          },
+          "logs"
+        ]
+      },
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "LogGroup"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "LogGroup must match the selected scope."
+        },
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "Prefix"
+              },
+              ""
+            ]
+          },
+          "AssertDescription": "Prefix must match the selected scope."
+        },
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "ObjectKey"
+              },
+              ""
+            ]
+          },
+          "AssertDescription": "ObjectKey must match the selected scope."
+        },
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "Bucket"
+              },
+              ""
+            ]
+          },
+          "AssertDescription": "Bucket must match the selected scope."
+        },
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "Version"
+              },
+              ""
+            ]
+          },
+          "AssertDescription": "Version must match the selected scope."
+        },
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "KeyId"
+              },
+              ""
+            ]
+          },
+          "AssertDescription": "KeyId must match the selected scope."
+        }
+      ]
+    }
+  }
+}
