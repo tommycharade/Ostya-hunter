@@ -508,10 +508,19 @@ def test_layout_is_private_and_reusable(authenticated_client, deployed, monkeypa
         assert WorkloadLayout.objects.filter(tenant_id=scan.tenant_id).count() == 1
 
 
-def test_bucket_combines_security_and_discovery_and_recheck_preserves_history(
-    authenticated_client, deployed
-):
-    from api.models import DiscoveryRun, DiscoverySource, Finding, Resource, Scan
+@pytest.fixture
+def bucket_workload(authenticated_client, deployed):
+    from types import SimpleNamespace
+
+    from api.models import (
+        AgentPolicy,
+        DiscoveryRun,
+        DiscoverySource,
+        Finding,
+        Resource,
+        Role,
+        Scan,
+    )
     from django.utils import timezone
 
     scan, payload = deployed
@@ -549,7 +558,8 @@ def test_bucket_combines_security_and_discovery_and_recheck_preserves_history(
         binding=uuid4(),
         scope={"kind": "s3", "label": "Monthly reports", "authority": "hidden"},
     )
-    DiscoveryRun.objects.create(
+    saved = publish_snapshot(tenant, scan.id, payload)
+    run = DiscoveryRun.objects.create(
         tenant_id=tenant,
         actor=uuid4(),
         source=source,
@@ -560,28 +570,97 @@ def test_bucket_combines_security_and_discovery_and_recheck_preserves_history(
         finished=timezone.now(),
         summary={"selected": 40, "matches": {"EMAIL_ADDRESS": 18}},
     )
-    saved = publish_snapshot(tenant, scan.id, payload)
+    role = Role.objects.get(tenant_id=tenant, name="admin")
+    read = {"enabled": True, "read": [str(role.pk)]}
+    policy, _ = AgentPolicy.objects.update_or_create(
+        tenant_id=tenant, defaults={"discovery": read}
+    )
     (item,) = listing(authenticated_client)
     path = reverse("workload-detail", kwargs={"pk": item["id"]})
 
     def view(params=None):
         response = authenticated_client.get(path, params or {})
+        assert response.status_code == 200, response.content
         assert b"hidden" not in response.content
         return response.json()["data"]["attributes"]["view"]
 
-    assert view()["possible"] == 1
-    check = Scan.objects.create(
-        tenant_id=tenant,
-        provider=scan.provider,
-        trigger="manual",
-        state="completed",
-        completed_at=timezone.now(),
+    def bucket_node(detail):
+        return next(n for n in detail["nodes"] if n["resource"] == str(asset.pk))
+
+    def recheck(status):
+        check = Scan.objects.create(
+            tenant_id=tenant,
+            provider=scan.provider,
+            trigger="manual",
+            state="completed",
+            completed_at=timezone.now(),
+        )
+        assessment(check, status)
+
+    return SimpleNamespace(
+        path=path,
+        view=view,
+        bucket=bucket_node,
+        recheck=recheck,
+        policy=policy,
+        run=run,
+        snapshot_at={"filter[at]": saved.inserted_at.isoformat()},
     )
-    assessment(check, "PASS")
-    assert view()["possible"] == 0
-    node = next(n for n in view()["nodes"] if n["resource"] == str(asset.pk))
-    assert node["inspections"][0]["categories"] == ["EMAIL_ADDRESS"]
-    assert view({"filter[at]": saved.inserted_at.isoformat()})["possible"] == 1
+
+
+def test_bucket_combines_security_and_discovery_and_recheck_preserves_history(
+    bucket_workload,
+):
+    workload = bucket_workload
+    assert workload.view()["possible"] == 1
+    workload.recheck("PASS")
+    current = workload.view()
+    assert current["possible"] == 0
+    assert workload.bucket(current)["inspections"][0]["categories"] == ["EMAIL_ADDRESS"]
+    assert workload.view(workload.snapshot_at)["possible"] == 1
+
+
+@pytest.mark.parametrize(
+    "revocation", [{"read": []}, {"enabled": False}], ids=["role", "organisation"]
+)
+def test_workload_discovery_requires_current_read_grant_even_for_history(
+    authenticated_client, bucket_workload, revocation
+):
+    workload = bucket_workload
+    policy = workload.policy
+    read = policy.discovery
+    discovery_at = {"filter[at]": workload.run.finished.isoformat()}
+    workload.recheck("FAIL")
+    security_at = {
+        "filter[at]": next(
+            h["at"]
+            for h in workload.view()["history"]
+            if h["reason"] == "Security checks"
+        )
+    }
+    assert workload.bucket(workload.view(security_at))["inspections"]
+    assert workload.bucket(workload.view(discovery_at))["inspections"][0]["run"] == str(
+        workload.run.pk
+    )
+
+    policy.discovery = {**read, **revocation}
+    policy.save(update_fields=["discovery"])
+    latest = workload.view()
+    assert all(h["reason"] != "Data Discovery" for h in latest["history"])
+    assert authenticated_client.get(workload.path, discovery_at).status_code == 404
+    for detail in (latest, workload.view(security_at)):
+        assert detail["discoveryRead"] is False
+        node = workload.bucket(detail)
+        assert node["inspections"] == []
+        assert node["findings"][0]["check"] == "bucket_policy"
+
+    policy.discovery = read
+    policy.save(update_fields=["discovery"])
+    restored = workload.view(discovery_at)
+    assert restored["discoveryRead"] is True
+    assert workload.bucket(restored)["inspections"][0]["categories"] == [
+        "EMAIL_ADDRESS"
+    ]
 
 
 def test_shared_resource_partial_views_and_retained_ownership(

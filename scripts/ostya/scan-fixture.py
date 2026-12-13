@@ -12,7 +12,8 @@ from tasks.jobs.connection import check_provider_connection
 from tasks.jobs.scan import perform_prowler_scan
 
 from api.db_utils import rls_transaction
-from api.models import Finding, Provider, Scan, StateChoices
+from api.models import AgentPolicy, Finding, Provider, Scan, StateChoices
+from api.rbac.permissions import get_role
 from prowler.lib.check.models import Severity
 
 # Sign-in selects the bundled end-to-end user's tenant. Place the scan there
@@ -22,6 +23,13 @@ tenant_id = str(user.memberships.using("admin").get().tenant_id)
 check_id = "s3_bucket_public_access"
 title = "Ostya fixture checks the example bucket"
 with rls_transaction(tenant_id):
+    # The isolated workload browser test exercises the Discovery tab. Give
+    # its fixture role metadata read access only, with no scan or export grant.
+    role = get_role(user, tenant_id)
+    AgentPolicy.objects.create(
+        tenant_id=tenant_id,
+        discovery={"enabled": True, "read": [str(role.pk)]},
+    )
     provider = Provider.objects.get(
         pk=os.environ["OSTYA_SMOKE_PROVIDER_ID"],
         tenant_id=tenant_id,

@@ -18,7 +18,19 @@ from django.utils import timezone
 from rest_framework.exceptions import NotFound
 
 
-def results(tenant, nodes, at=None):
+def discovery_runs(tenant, resources, *, discovery_read):
+    if not discovery_read:
+        return DiscoveryRun.objects.none()
+    return DiscoveryRun.objects.filter(
+        tenant_id=tenant,
+        source__tenant_id=tenant,
+        source__resource__tenant_id=tenant,
+        source__resource_id__in=resources,
+        finished__isnull=False,
+    ).exclude(intent="validate")
+
+
+def results(tenant, nodes, at=None, *, discovery_read=False):
     by_id = {node["resource"]: node for node in nodes if node["resource"]}
     for node in nodes:
         node.update(findings=[], assessed=None, inspections=[], securityGap=True)
@@ -34,13 +46,7 @@ def results(tenant, nodes, at=None):
         finding__scan__tenant_id=tenant,
         finding__scan__completed_at__isnull=False,
     )
-    runs = DiscoveryRun.objects.filter(
-        tenant_id=tenant,
-        source__tenant_id=tenant,
-        source__resource__tenant_id=tenant,
-        source__resource_id__in=by_id,
-        finished__isnull=False,
-    ).exclude(intent="validate")
+    runs = discovery_runs(tenant, by_id, discovery_read=discovery_read)
     if at:
         findings = findings.filter(
             finding__scan__completed_at__lte=at, finding__inserted_at__lte=at
@@ -189,7 +195,7 @@ def results(tenant, nodes, at=None):
         attempts.add(trace)
 
 
-def history(catalogue, keys):
+def history(catalogue, keys, *, discovery_read=False):
     providers = {catalogue.nodes[k]["provider"] for k in keys}
     resources = {
         catalogue.nodes[k]["resource"] for k in keys if catalogue.nodes[k]["resource"]
@@ -205,13 +211,8 @@ def history(catalogue, keys):
     if not times:
         return []
     first = min(times)
-    for timestamp in (
-        DiscoveryRun.objects.filter(
-            tenant_id=tenant, source__resource_id__in=resources, finished__isnull=False
-        )
-        .exclude(intent="validate")
-        .values_list("finished", flat=True)
-    ):
+    runs = discovery_runs(tenant, resources, discovery_read=discovery_read)
+    for timestamp in runs.values_list("finished", flat=True):
         times[timestamp] = "Data Discovery"
     for timestamp in (
         ResourceFindingMapping.objects.filter(
@@ -260,7 +261,17 @@ def public_node(cat, key):
     return {field: node[field] for field in allowed if field in node}
 
 
-def projection(cat, manager, at=None, app=None, env=None, resource=None, overview=None):
+def projection(
+    cat,
+    manager,
+    at=None,
+    app=None,
+    env=None,
+    resource=None,
+    overview=None,
+    *,
+    discovery_read=False,
+):
     wanted = {}
     for key, g in cat.groups.items():
         if app and g["app"] != app:
@@ -283,7 +294,7 @@ def projection(cat, manager, at=None, app=None, env=None, resource=None, overvie
     if env and env not in wanted:
         raise NotFound()
     rows = {k: public_node(cat, k) for keys in wanted.values() for k in keys}
-    results(cat.tenant, list(rows.values()), at)
+    results(cat.tenant, list(rows.values()), at, discovery_read=discovery_read)
     apps = {}
     identified = defaultdict(set)
     possible = defaultdict(set)
@@ -353,11 +364,12 @@ def projection(cat, manager, at=None, app=None, env=None, resource=None, overvie
                 )
             )
         edges = [e for e in cat.edges if e["source"] in keys and e["target"] in keys]
-        revisions = history(cat, keys)
+        revisions = history(cat, keys, discovery_read=discovery_read)
         if at and at.isoformat() not in {h["at"] for h in revisions}:
             raise NotFound()
         entry["view"] = dict(
             **summary,
+            discoveryRead=discovery_read,
             nodes=nodes,
             edges=edges,
             at=at.isoformat() if at else None,

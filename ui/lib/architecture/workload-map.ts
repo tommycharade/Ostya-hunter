@@ -97,6 +97,7 @@ export const layoutSchema = z.object({
   labels: z.record(z.string(), z.string()).optional(),
 });
 const view = summary.extend({
+  discoveryRead: z.boolean().default(false),
   nodes: z.array(node),
   at: z.string().nullable(),
   history: z.array(z.object({ reason: z.string(), at: z.string() })),
@@ -275,7 +276,7 @@ export function workloadMap(
     links,
     useGroups,
     resources: nodes.map(({ key, members }) =>
-      canvasResource(key, members, mode),
+      canvasResource(key, members, view.discoveryRead ? mode : "Security"),
     ),
   };
 }

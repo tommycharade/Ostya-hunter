@@ -150,7 +150,7 @@ export function ResourceInspector({
           )}
         </section>
       )}
-      {mode !== "Security" && node.data && (
+      {view.discoveryRead && mode !== "Security" && node.data && (
         <section className="grid gap-3 p-4">
           <h4 className="flex items-center gap-2 font-semibold">
             <Database aria-hidden="true" className="size-4" />

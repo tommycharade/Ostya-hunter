@@ -130,6 +130,7 @@ describe("deployed workload", () => {
       subnets: [{ name: "subnet-b", zone: "eu-west-2a" }],
     };
     const view = {
+      discoveryRead: true,
       nodes: [{ ...bucket, network }],
       edges: [],
     } as unknown as WorkloadView;
@@ -160,6 +161,27 @@ describe("deployed workload", () => {
     });
     expect(overview.links).toEqual([]);
   });
+  it.each([false, undefined])(
+    "hides Discovery indicators without read access (%s)",
+    (discoveryRead) => {
+      const bucket = nodes(80)[79];
+      const view = {
+        discoveryRead,
+        nodes: [bucket],
+        edges: [],
+      } as unknown as WorkloadView;
+      for (const mode of ["Overview", "Data"]) {
+        expect(
+          workloadMap(view, [], bucket.key, mode).resources[0],
+        ).toMatchObject({
+          security: "1 critical finding",
+          hasMatches: false,
+          data: "",
+          coverage: "",
+        });
+      }
+    },
+  );
   it("separates missing checks from open findings and excludes muted and duplicate findings", () => {
     // Given a partially checked bucket with one open finding
     const bucket = nodes(80)[79];
@@ -197,6 +219,7 @@ describe("deployed workload", () => {
     all[1].inspections = [{ ...run, coverage: "FULL", categories: [] }];
     all[2].inspections = [{ ...run, coverage: "FULL", stale: true }];
     const view = {
+      discoveryRead: true,
       nodes: all.slice(0, 3),
       edges: [],
     } as unknown as WorkloadView;
@@ -236,7 +259,11 @@ describe("deployed workload", () => {
     const items = nodes(80);
     items[0].network = { vpc: "vpc-a" };
     items[0].region = "us-east-1";
-    const view = { nodes: items, edges: [] } as unknown as WorkloadView;
+    const view = {
+      discoveryRead: true,
+      nodes: items,
+      edges: [],
+    } as unknown as WorkloadView;
     const map = workloadMap(view, [], null);
     expect(map.resources[0].region).toBe("");
     expect(map.resources[0].network).toBeUndefined();
