@@ -24,6 +24,7 @@ import {
   evidenceView,
   resourceLabel,
 } from "@/lib/architecture/workloads";
+import { LIGHTHOUSE_ROUTE } from "@/lib/lighthouse-routes";
 
 export default async function EditableArchitecturePage({
   params,
@@ -114,7 +115,7 @@ export default async function EditableArchitecturePage({
               {threat?.available && (
                 <Button variant="outline" size="sm" asChild>
                   <Link
-                    href={`/lighthouse/agents?design=${design.id}&revision=${selected.id}`}
+                    href={`${LIGHTHOUSE_ROUTE.AGENTS}?design=${design.id}&revision=${selected.id}`}
                   >
                     Review threats
                   </Link>

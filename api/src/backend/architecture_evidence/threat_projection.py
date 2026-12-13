@@ -1,6 +1,7 @@
 """Threat Modeller input redaction and independent result validation."""
 
 import json
+import re
 from pathlib import Path
 
 from architecture_evidence.contract import canonical_bytes, content_digest
@@ -26,6 +27,10 @@ _KINDS = frozenset(
 )
 _FLOW_KINDS = {"request", "event", "failure", "placement", "configuration", "observed"}
 _METHODS = {"ANY", "DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"}
+_ROUTE_EXPOSURE = re.compile(
+    r"^([A-Z]+) (/\S*) is (?:now )?intentionally (public|private)(?:\.(?:\s|$)|$)",
+    re.IGNORECASE,
+)
 _VERDICTS = {"PASS", "FAIL", "MANUAL", "UNKNOWN", "NOT_APPLICABLE", "ERROR"}
 _SEVERITIES = {"critical", "high", "medium", "low", "informational"}
 _STATES = {"observed", "proposed", "removed"}
@@ -49,6 +54,20 @@ def _enum(value, permitted, default="unknown"):
     return value if isinstance(value, str) and value in permitted else default
 
 
+def _declared_exposure(graph):
+    # Saved confirmations are free text. Project only an explicit declaration
+    # for a method and path, without sending the text or path to the model.
+    declarations = {}
+    for confirmation in graph.get("confirmations", ()):
+        match = _ROUTE_EXPOSURE.match(confirmation["behavior"].strip())
+        if match:
+            method, path, exposure = match.groups()
+            declarations[confirmation["resourceId"], method.upper(), path] = (
+                exposure.lower()
+            )
+    return declarations
+
+
 def freeze_threat_input(revision, snapshot, *, scan_current, finding_checks=None):
     graph = revision.get("graph", {})
     if graph.get("cloud") != "aws":
@@ -65,6 +84,7 @@ def freeze_threat_input(revision, snapshot, *, scan_current, finding_checks=None
     refs = {}
     components = []
     flows = []
+    declarations = _declared_exposure(graph)
     for node in nodes:
         source = node["source"]
         alias = aliases[node["id"]]
@@ -110,9 +130,15 @@ def freeze_threat_input(revision, snapshot, *, scan_current, finding_checks=None
             "kind": _enum(source.get("kind"), _FLOW_KINDS),
             "state": refs[alias]["state"],
         }
-        method = _enum(source.get("settings", {}).get("method"), _METHODS, None)
+        settings = source.get("settings", {})
+        method = _enum(settings.get("method"), _METHODS, None)
         if method:
             row["method"] = method
+            path = settings.get("path")
+            if row["kind"] == "request" and isinstance(path, str):
+                exposure = declarations.get((source["source"], method, path))
+                if exposure:
+                    row["declaredExposure"] = exposure
         flows.append(row)
 
     gaps = [

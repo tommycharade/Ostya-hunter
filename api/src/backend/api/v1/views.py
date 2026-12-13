@@ -1555,6 +1555,13 @@ class TenantViewSet(BaseTenantViewset):
         if not membership or membership.role != Membership.RoleChoices.OWNER:
             raise PermissionDenied("Only owners can delete a tenant.")
 
+        from architecture_evidence.agent_lifecycle import deletion_ready
+
+        if not deletion_ready(tenant_id):
+            raise PermissionDenied(
+                "Complete agent and Discovery offboarding before deleting this organisation."
+            )
+
         with transaction.atomic(using=MainRouter.admin_db):
             # Collect user IDs from this tenant's memberships before deleting them
             tenant_user_ids = set(
@@ -2064,7 +2071,13 @@ class ProviderViewSet(DisablePaginationMixin, BaseRLSViewSet):
         )
 
     def destroy(self, request, *args, pk=None, **kwargs):
+        from data_discovery.lifecycle import provider_ready
+
         provider = self.get_object()
+        if not provider_ready(request.tenant_id, provider.pk):
+            raise PermissionDenied(
+                "Complete Discovery offboarding before deleting this provider."
+            )
         provider.is_deleted = True
         provider.save()
         task_name = f"scan-perform-scheduled-{pk}"

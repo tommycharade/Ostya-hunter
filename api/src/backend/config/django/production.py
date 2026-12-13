@@ -1,5 +1,9 @@
+import os
+import sys
+
 from config.django.base import *  # noqa
 from config.env import env
+from django.core.exceptions import ImproperlyConfigured
 
 DEBUG = env.bool("DJANGO_DEBUG", default=False)
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
@@ -16,6 +20,34 @@ default_db_password = env("POSTGRES_PASSWORD")
 default_db_host = env("POSTGRES_HOST")
 default_db_port = env("POSTGRES_PORT")
 
+# Only the one-shot schema job may receive a migration credential. The legacy
+# "admin" alias is retained for identity services and never points to the migrator at runtime.
+schema_job = os.environ.get("OSTYA_DB_PHASE") == "migrate"
+if schema_job:
+    if len(sys.argv) < 2 or sys.argv[1] not in {
+        "migrate",
+        "agent_database",
+        "pgpartition",
+        "check_and_fix_socialaccount_sites_migration",
+    }:
+        raise ImproperlyConfigured(
+            "Migration credentials cannot be used for application traffic."
+        )
+    identity_user = env("POSTGRES_ADMIN_USER")
+    identity_password = env("POSTGRES_ADMIN_PASSWORD")
+else:
+    if any(
+        os.environ.get(name)
+        for name in ("POSTGRES_ADMIN_USER", "POSTGRES_ADMIN_PASSWORD")
+    ):
+        raise ImproperlyConfigured(
+            "Remove migration credentials from the runtime environment."
+        )
+    identity_user = env("POSTGRES_IDENTITY_USER")
+    identity_password = env("POSTGRES_IDENTITY_PASSWORD")
+    if identity_user == default_db_user:
+        raise ImproperlyConfigured("A separate runtime identity is required.")
+
 DATABASES = {
     "prowler_user": {
         "ENGINE": "psqlextra.backend",
@@ -28,8 +60,8 @@ DATABASES = {
     "admin": {
         "ENGINE": "psqlextra.backend",
         "NAME": default_db_name,
-        "USER": env("POSTGRES_ADMIN_USER"),
-        "PASSWORD": env("POSTGRES_ADMIN_PASSWORD"),
+        "USER": identity_user,
+        "PASSWORD": identity_password,
         "HOST": default_db_host,
         "PORT": default_db_port,
     },
@@ -44,8 +76,8 @@ DATABASES = {
     "admin_replica": {
         "ENGINE": "psqlextra.backend",
         "NAME": env("POSTGRES_REPLICA_DB", default=default_db_name),
-        "USER": env("POSTGRES_ADMIN_USER"),
-        "PASSWORD": env("POSTGRES_ADMIN_PASSWORD"),
+        "USER": identity_user,
+        "PASSWORD": identity_password,
         "HOST": env("POSTGRES_REPLICA_HOST", default=default_db_host),
         "PORT": env("POSTGRES_REPLICA_PORT", default=default_db_port),
     },

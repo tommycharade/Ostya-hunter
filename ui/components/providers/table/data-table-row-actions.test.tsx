@@ -1,3 +1,6 @@
+vi.mock("@/actions/architecture/billing-access", () => ({
+  billingAccess: vi.fn(),
+}));
 vi.mock("@/actions/providers/registry-provider", () => ({
   addRegistryProvider: vi.fn(),
 }));
@@ -375,6 +378,7 @@ describe("DataTableRowActions", () => {
 
     // Then
     expect(screen.getByText("Edit Provider Alias")).toBeInTheDocument();
+    expect(screen.getByText("AWS billing access")).toBeInTheDocument();
     // Advanced schedule editing is gated to Prowler Cloud subscribed accounts.
     expect(screen.queryByText("Edit Scan Schedule")).not.toBeInTheDocument();
     expect(screen.getByText("Add Credentials")).toBeInTheDocument();
@@ -409,6 +413,7 @@ describe("DataTableRowActions", () => {
     // ...operational actions stay available too
     expect(screen.getByText("Test Connection")).toBeInTheDocument();
     expect(screen.getByText("View Scan Jobs")).toBeInTheDocument();
+    expect(screen.queryByText("AWS billing access")).not.toBeInTheDocument();
     expect(screen.getByText("Edit Scan Schedule")).toBeInTheDocument();
     // Existing dynamic accounts use the same wizard with schema-based credentials.
     expect(screen.queryByText("Add Credentials")).not.toBeInTheDocument();

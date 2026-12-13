@@ -3,7 +3,7 @@ from datetime import timedelta
 from math import isfinite
 from uuid import UUID
 
-from api.db_router import MainRouter
+from api.db_router import MainRouter, reset_read_db_alias, set_read_db_alias
 from api.models import TenantAPIKey, TenantAPIKeyManager
 from cryptography.fernet import InvalidToken
 from django.core.exceptions import ObjectDoesNotExist
@@ -176,11 +176,25 @@ def session_reaches_other_tenants(request: Request) -> bool:
     bound_tenant_id = session_bound_tenant_id(request)
     if not bound_tenant_id:
         return False
-    return request.user.memberships.exclude(tenant_id=bound_tenant_id).exists()
+    return (
+        request.user.memberships.using(MainRouter.admin_db)
+        .exclude(tenant_id=bound_tenant_id)
+        .exists()
+    )
+
+
+class IdentityJWTAuthentication(JWTAuthentication):
+    def get_user(self, validated_token):
+        # Only resolve the authenticated subject before the tenant transaction exists.
+        alias = set_read_db_alias(MainRouter.admin_db)
+        try:
+            return super().get_user(validated_token)
+        finally:
+            reset_read_db_alias(alias)
 
 
 class CombinedJWTOrAPIKeyAuthentication(BaseAuthentication):
-    jwt_auth = JWTAuthentication()
+    jwt_auth = IdentityJWTAuthentication()
     api_key_auth = TenantAPIKeyAuthentication()
 
     def authenticate(self, request: Request) -> tuple[object, dict] | None:

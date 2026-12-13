@@ -6,7 +6,7 @@ from architecture_evidence.threat_projection import (
 )
 
 
-def projection_fixture():
+def projection_fixture(confirmations=()):
     graph = {
         "cloud": "aws",
         "accountId": "123456789012",
@@ -49,6 +49,7 @@ def projection_fixture():
             }
         ],
         "questions": [],
+        "confirmations": list(confirmations),
     }
     return freeze_threat_input(
         {"graph": graph, "goal": "user project secret"},
@@ -123,3 +124,32 @@ def test_assessment_requires_grounded_references_and_stable_identity():
 def test_projection_refuses_unsupported_cloud():
     with pytest.raises(ProjectionError):
         freeze_threat_input({"graph": {"cloud": "azure"}}, None, scan_current=False)
+
+
+def test_projection_preserves_route_confirmation_without_promoting_it_to_evidence():
+    baseline, _ = projection_fixture()
+    declared = {
+        "resourceId": "front",
+        "behavior": "POST /secret is intentionally public. This source contains private notes.",
+        "authorId": "author-with-sensitive-label",
+    }
+    unrelated = {
+        "resourceId": "store",
+        "behavior": "POST /secret is intentionally private.",
+    }
+    projection, refs = projection_fixture([declared, unrelated])
+    assert projection["flows"] == [
+        {**baseline["flows"][0], "declaredExposure": "public"}
+    ]
+    assert projection["observations"] == baseline["observations"]
+    assert projection["gaps"] == baseline["gaps"]
+    assert "reachability-unverified" in projection["gaps"]
+    assert "authentication-unverified" in projection["gaps"]
+    assert "/secret" not in str(projection)
+    assert "sensitive-label" not in str(projection)
+    assert "private notes" not in str(projection)
+    assert refs["e1"]["id"] == "link"
+    changed = {**declared, "behavior": "POST /secret is now intentionally private."}
+    updated, _ = projection_fixture([declared, changed])
+    assert updated["flows"][0]["declaredExposure"] == "private"
+    assert baseline["flows"][0].get("declaredExposure") is None

@@ -15,6 +15,10 @@ def bindings():
     if not path:
         return {}
     config = json.loads(Path(path).read_text())
+    return validate_bindings(config)
+
+
+def validate_bindings(config):
     seen = set()
     for uid, b in config.items():
         UUID(uid)
@@ -104,6 +108,16 @@ def approved_scope(b, asset):
         "sha256",
     ).hex()
     return {
+        **(
+            {
+                "managed": True,
+                "runtime": b["runtime"],
+                "signer": b["signer"],
+                **({"timer": True} if b.get("timer") else {}),
+            }
+            if b.get("runtime")
+            else {}
+        ),
         "authority": fingerprint,
         "kind": b["kind"],
         "account": b["account"],
@@ -120,13 +134,24 @@ def approved_scope(b, asset):
 
 
 def register(uid, b):
+    from architecture_evidence.agent_access import policy_for
+
+    policy = policy_for(b["tenant"], lock=True)
+    if (
+        not policy
+        or policy.lifecycle != "active"
+        or policy.discovery.get("enabled") is not True
+    ):
+        raise ValueError("Discovery is disabled")
     asset = Resource.objects.select_related("provider").get(
         pk=b["resource"], tenant_id=b["tenant"], provider__connected=True
     )
     scope = approved_scope(b, asset)
     source, _ = DiscoverySource.objects.get_or_create(
-        binding=uid, tenant_id=b["tenant"], defaults={"scope": scope, "resource": asset}
+        binding=uid,
+        tenant_id=b["tenant"],
+        defaults={"scope": scope, "resource": asset, "grant_pending": True},
     )
-    if source.scope != scope or source.resource_id != asset.id:
+    if not source.enabled or source.scope != scope or source.resource_id != asset.id:
         raise ValueError("Register changes under a new binding ID")
     return source

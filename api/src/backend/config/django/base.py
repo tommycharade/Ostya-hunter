@@ -11,6 +11,11 @@ from config.settings.social_login import *  # noqa
 from django.core.exceptions import ImproperlyConfigured
 
 SECRET_KEY = env("SECRET_KEY", default="secret")
+DISCOVERY_MANAGED_EXECUTION = env.bool("DISCOVERY_MANAGED_EXECUTION", default=False)
+DISCOVERY_MANAGED_SCHEDULING = env.bool("DISCOVERY_MANAGED_SCHEDULING", default=False)
+DISCOVERY_RUNTIME_AUTOMATION = env.bool("DISCOVERY_RUNTIME_AUTOMATION", default=False)
+DISCOVERY_AUTOMATION_PUBLIC_KEY = env("DISCOVERY_AUTOMATION_PUBLIC_KEY", default="")
+DISCOVERY_RELEASE_PUBLIC_KEY = env("DISCOVERY_RELEASE_PUBLIC_KEY", default="")
 DEBUG = env.bool("DJANGO_DEBUG", default=False)
 ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

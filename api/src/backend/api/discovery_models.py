@@ -33,6 +33,9 @@ class DiscoverySource(Record):
     validated = models.BooleanField(default=False)
     enabled = models.BooleanField(default=True)
     schedule = models.UUIDField(null=True)
+    paused_policy = models.UUIDField(null=True)
+    controller_seen = models.DateTimeField(null=True)
+    grant_pending = models.BooleanField(default=False)
 
     class Meta:
         constraints = [
@@ -106,6 +109,7 @@ class DiscoveryAttempt(Record):
         DiscoveryRun, related_name="attempts", on_delete=models.CASCADE
     )
     execution = models.TextField()
+    runtime = models.JSONField(default=dict)
     task = models.TextField(blank=True)
     deadline = models.DateTimeField()
     state = models.CharField(max_length=24, default="CLAIMED")
@@ -166,6 +170,7 @@ class DiscoveryFinding(Record):
 class DiscoveryEvent(Record):
     source = models.ForeignKey(DiscoverySource, on_delete=models.CASCADE)
     actor = models.UUIDField()
+    occurrence = models.DateTimeField(null=True)
     action = models.CharField(max_length=48)
     run = models.ForeignKey(DiscoveryRun, null=True, on_delete=models.CASCADE)
     issue = models.ForeignKey(
@@ -174,7 +179,85 @@ class DiscoveryEvent(Record):
     detail = models.JSONField(default=dict)
 
     class Meta:
-        constraints = [security("event", True)]
+        constraints = [
+            security("event", True),
+            models.UniqueConstraint(
+                fields=("tenant", "source", "occurrence"),
+                condition=models.Q(occurrence__isnull=False),
+                name="discovery_occurrence",
+            ),
+        ]
 
     class JSONAPIMeta:
         resource_name = "discovery-events"
+
+
+class DiscoveryGrant(Record):
+    """One decision for one scope version. Only the lifecycle state may advance."""
+
+    source = models.OneToOneField(
+        DiscoverySource, related_name="grant", on_delete=models.CASCADE
+    )
+    actor = models.UUIDField(null=True)
+    revision = models.PositiveIntegerField()
+    fingerprint = models.CharField(max_length=64)
+    digest = models.CharField(max_length=64)
+    sealed = models.BinaryField()
+    state = models.CharField(max_length=16)
+
+    class Meta:
+        constraints = [
+            security("grant"),
+            models.UniqueConstraint(
+                fields=["tenant", "fingerprint", "revision"],
+                name="discovery_grant_revision",
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "fingerprint"],
+                condition=models.Q(state__in=["approved", "revoking"]),
+                name="discovery_grant_current",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    state__in=["approved", "revoking", "revoked", "historical"]
+                ),
+                name="discovery_grant_state",
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "discovery-grants"
+
+
+class DiscoveryRuntime(Record):
+    """Append-only platform outputs. Never store worker keys or STS credentials."""
+
+    grant = models.ForeignKey(
+        DiscoveryGrant, related_name="runtimes", on_delete=models.CASCADE
+    )
+    revision = models.PositiveIntegerField()
+    machine = models.TextField()
+    cluster = models.TextField()
+    schedule = models.TextField()
+    definition = models.TextField()
+    digest = models.CharField(max_length=71)
+    release = models.BinaryField(null=True)
+    secret_arn = models.TextField()
+    secret_version = models.CharField(max_length=64)
+    expires = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            security("runtime", True),
+            models.UniqueConstraint(
+                fields=["tenant", "grant", "revision"],
+                name="discovery_runtime_revision",
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "secret_arn", "secret_version"],
+                name="discovery_runtime_secret",
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "discovery-runtimes"

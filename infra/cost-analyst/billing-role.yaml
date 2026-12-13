@@ -1,0 +1,49 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Customer account role for Ostya read-only Cost Explorer comparisons.
+Parameters:
+  ControllerRoleArn:
+    Type: String
+    AllowedPattern: 'arn:aws:iam::[0-9]{12}:role/.+'
+  ExternalId:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+    MaxLength: 128
+    AllowedPattern: '[A-Za-z0-9_+=,.@:/-]+'
+  BillingViewArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '(arn:aws:billing::[0-9]{12}:billingview/[A-Za-z0-9_-]{1,128})?'
+Conditions:
+  UseBillingView: !Not [!Equals [!Ref BillingViewArn, '']]
+Resources:
+  BillingReader:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref ControllerRoleArn
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: !Ref ExternalId
+      Policies:
+        - PolicyName: OstyaReadCostExplorer
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ce:GetCostAndUsage
+                Resource: !If [UseBillingView, !Ref BillingViewArn, '*']
+              - !If
+                - UseBillingView
+                - Effect: Allow
+                  Action: billing:GetBillingViewData
+                  Resource: !Ref BillingViewArn
+                - !Ref AWS::NoValue
+Outputs:
+  RoleArn:
+    Value: !GetAtt BillingReader.Arn

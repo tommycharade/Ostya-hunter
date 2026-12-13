@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 
 import { scanOnDemand } from "@/actions/scans";
+import { BillingAccess } from "@/components/providers/billing-access";
 import {
   SAVE_SCHEDULE_STATUS,
   saveScheduleWithInitialScan,
@@ -313,6 +314,10 @@ export function LaunchStep({
       <p className="text-text-neutral-secondary text-sm">
         Your provider is connected to Ostya and ready to scan.
       </p>
+
+      {providerType === "aws" && providerId && (
+        <BillingAccess key={providerId} providerId={providerId} />
+      )}
 
       {!providerId && (
         <p className="text-text-error-primary text-sm">

@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import type { NextAuthRequest } from "next-auth";
 
 import { auth } from "@/auth.config";
@@ -61,7 +61,7 @@ const redirect = (url: URL): NextResponse =>
   withSecurityHeaders(NextResponse.redirect(url));
 
 // NextAuth's auth() wrapper - renamed from middleware to proxy
-export default auth(async (req: NextAuthRequest) => {
+const authorize = auth(async (req: NextAuthRequest) => {
   const { pathname } = req.nextUrl;
 
   const user = req.auth?.user;
@@ -150,6 +150,33 @@ export default auth(async (req: NextAuthRequest) => {
 
   return withSecurityHeaders(NextResponse.next());
 });
+
+// Auth.js rotates the session on the outgoing response. Server components and
+// actions in this very request must not redeem the same refresh token again.
+export default async function proxy(...args: Parameters<typeof authorize>) {
+  const response = await authorize(...args);
+  if (
+    !response?.headers.has("x-middleware-next") ||
+    !response.headers.has("set-cookie")
+  ) {
+    return response;
+  }
+  const cookies = new NextResponse(null, { headers: response.headers }).cookies
+    .getAll()
+    .filter(({ name }) =>
+      /^(?:__Secure-)?authjs\.session-token(?:\.\d+)?$/.test(name),
+    );
+  if (!cookies.length) return response;
+
+  const request = new NextRequest(args[0].url, { headers: args[0].headers });
+  for (const { name, value, maxAge } of cookies) {
+    if (!value || maxAge === 0) request.cookies.delete(name);
+    else request.cookies.set(name, value);
+  }
+  const upstream = NextResponse.next({ request: { headers: request.headers } });
+  upstream.headers.forEach((value, key) => response.headers.set(key, value));
+  return response;
+}
 
 export const config = {
   matcher: [

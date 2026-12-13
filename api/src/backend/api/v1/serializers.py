@@ -464,7 +464,7 @@ class BaseTokenSerializer(TokenObtainPairSerializer):
 
         # Authenticate user
         user = (
-            User.objects.get(email=email)
+            User.objects.using(MainRouter.admin_db).get(email=email)
             if social
             else authenticate(username=email, password=password)
         )
@@ -475,7 +475,11 @@ class BaseTokenSerializer(TokenObtainPairSerializer):
             if not user.is_member_of_tenant(tenant_id):
                 raise ValidationError("Tenant does not exist or user is not a member.")
         else:
-            first_membership = user.memberships.order_by("date_joined").first()
+            first_membership = (
+                user.memberships.using(MainRouter.admin_db)
+                .order_by("date_joined")
+                .first()
+            )
             if first_membership is None:
                 raise ValidationError("User has no memberships.")
             tenant_id = str(first_membership.tenant_id)
@@ -725,7 +729,7 @@ class UserSerializer(BaseModelSerializerV1):
             return Membership.objects.none()
         # Own memberships span tenants on purpose: the tenant switcher reads them.
         if self._is_self(instance):
-            return instance.memberships.all()
+            return instance.memberships.using(MainRouter.admin_db).all()
         tenant_id = self._active_tenant_id()
         if not tenant_id:
             return Membership.objects.none()
@@ -770,7 +774,11 @@ class UserCreateSerializer(BaseWriteSerializer):
 
     def validate_email(self, value):
         normalized_email = value.strip().lower()
-        if User.objects.filter(email__iexact=normalized_email).exists():
+        if (
+            User.objects.using(MainRouter.admin_db)
+            .filter(email__iexact=normalized_email)
+            .exists()
+        ):
             raise ValidationError(
                 User._meta.get_field("email").error_messages["unique"], code="unique"
             )
@@ -2562,8 +2570,10 @@ class ProviderSecretCreateSerializer(
         if provider.provider == Provider.ProviderChoices.ORACLECLOUD.value:
             validated_attrs["secret"] = validated_secret
         else:
-            validated_attrs["secret"] = validated_secret_fields(
-                secret, validated_secret
+            from api.scan_trust import bound_role
+
+            validated_attrs["secret"] = bound_role(
+                provider, validated_secret_fields(secret, validated_secret)
             )
         return validated_attrs
 
@@ -2602,8 +2612,10 @@ class ProviderSecretUpdateSerializer(BaseWriteProviderSecretSerializer):
         if provider.provider == Provider.ProviderChoices.ORACLECLOUD.value:
             validated_attrs["secret"] = validated_secret
         else:
-            validated_attrs["secret"] = validated_secret_fields(
-                secret, validated_secret
+            from api.scan_trust import bound_role
+
+            validated_attrs["secret"] = bound_role(
+                provider, validated_secret_fields(secret, validated_secret)
             )
         return validated_attrs
 

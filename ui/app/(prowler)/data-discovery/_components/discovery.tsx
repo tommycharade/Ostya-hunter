@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 
-import { change, register } from "@/app/(prowler)/data-discovery/_actions";
+import { change, exportSources } from "@/app/(prowler)/data-discovery/_actions";
 import {
   active,
   assessment,
@@ -25,8 +25,6 @@ import {
   CardContent,
   CardHeader,
   Input,
-  Field,
-  FieldLabel,
   Tabs,
   TabsContent,
   TabsList,
@@ -41,6 +39,9 @@ import {
 } from "@/components/shadcn/dialog";
 import { useArchitectureJobPolling } from "@/hooks/use-architecture-job-polling";
 
+import type { SetupActions } from "../_lib/setup";
+
+import { ConsoleHandoff } from "./console-handoff";
 import {
   Choice,
   Locations,
@@ -49,13 +50,19 @@ import {
   type Submit,
 } from "./controls";
 import { Findings, Overview, type Finding } from "./overview";
+import { RuntimeProgress } from "./runtime-progress";
+import { ScheduleStatus } from "./schedule-status";
+import { Setup, Disconnect, SavedApproval } from "./setup";
 
 interface Props {
+  setup?: SetupActions;
   rows: Source[] | null;
   asset?: string;
   manage: boolean;
   connect: boolean;
   review: boolean;
+  inspectEvidence?: boolean;
+  download?: boolean;
 }
 const tabs = [
   "Overview",
@@ -201,7 +208,16 @@ function RunDetail({ source, run }: { source: Source; run: Run }) {
     </div>
   );
 }
-export function Discovery({ rows, asset, manage, connect, review }: Props) {
+export function Discovery({
+  rows,
+  asset,
+  manage,
+  connect,
+  setup,
+  review,
+  inspectEvidence,
+  download,
+}: Props) {
   const router = useRouter();
   const [tab, go] = useState(asset ? "Sources" : "Overview");
   const [account, setAccount] = useState("all");
@@ -214,6 +230,7 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
     finding?: Finding;
   }>();
   const origin = useRef<HTMLElement | null>(null);
+  const [recheck, setRecheck] = useState(false);
   const [scan, setScan] = useState("");
   const [key, requestKey] = useState("");
   const [problem, error] = useState("");
@@ -231,7 +248,8 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
     setInspect(undefined);
     error("");
   }
-  function launch(id = "all") {
+  function launch(id = "all", check = false) {
+    setRecheck(check);
     origin.current = document.activeElement as HTMLElement;
     requestKey(crypto.randomUUID());
     setScan(id);
@@ -251,9 +269,12 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
       if (await change(...args).catch(() => false)) {
         close();
         if (["run", "verify", "validate"].includes(args[1])) go("Scan history");
+        if (["schedule", "pause", "resume"].includes(args[1])) go("Sources");
         notify(
           {
             run: "Scan requested",
+            schedule: "Schedule saved",
+            resume: "Schedule resumed",
             validate: "Validation requested",
             verify: "Verification requested",
             pause: "Schedule paused",
@@ -295,10 +316,33 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
   const finding = inspect?.finding;
   const running =
     inspect && active(inspect.source.attributes.overview.runs[0]?.state);
-  const selected = visible.filter(
-    (s) => s.attributes.enabled && (scan === "all" || scan === s.id),
+  function eligible({ attributes }: Source) {
+    if (attributes.scope.setup && attributes.scope.runtime_state !== "ready")
+      return false;
+    if (attributes.scope.handoff === "required") return false;
+    if (!attributes.enabled)
+      return connect && attributes.scope.runtime_state === "ready";
+    if (!attributes.validated) return connect;
+    return (
+      manage &&
+      (!!attributes.scope.setup || !attributes.overview.scheduled || connect)
+    );
+  }
+  const selected = visible.filter((source) =>
+    recheck
+      ? connect && scan === source.id
+      : eligible(source) &&
+        (scan === "all"
+          ? !source.attributes.scope.setup || source.attributes.validated
+          : scan === source.id),
   );
-  const newScan = manage && visible.some((s) => s.attributes.enabled);
+  const newScan =
+    manage &&
+    visible.some(
+      (source) =>
+        eligible(source) &&
+        (!source.attributes.scope.setup || source.attributes.validated),
+    );
   const banner = problem && (
     <Alert variant="error">
       <AlertDescription>{problem}</AlertDescription>
@@ -321,8 +365,22 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
         <div className="flex gap-2">
           <Button
             variant="outline"
-            disabled={!visible.length}
-            onClick={() => exportReport(visible)}
+            disabled={!download || !visible.length || busy}
+            onClick={() =>
+              start(async () => {
+                error("");
+                const fresh = await exportSources();
+                const ids = new Set(visible.map((source) => source.id));
+                const selected = fresh?.filter((source) => ids.has(source.id));
+                if (!selected || selected.length !== ids.size) {
+                  error(
+                    "Export unavailable. Refresh and check your permissions.",
+                  );
+                  return;
+                }
+                exportReport(selected);
+              })
+            }
           >
             <Upload data-icon="inline-start" />
             Export
@@ -378,7 +436,9 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
         <span className="text-text-neutral-tertiary w-4/5 flex-auto text-xs sm:ml-auto sm:w-auto sm:flex-none">
           {history[0]
             ? "Latest request · " + date(history[0].run.at)
-            : "No scans yet"}
+            : rows
+              ? "No scans yet"
+              : "Scan history unavailable"}
         </span>
         <Button
           variant="ghost"
@@ -411,70 +471,35 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
                   <Database className="size-4" />
                   {all.length
                     ? "No sources match this view"
-                    : "Connect an approved source"}
+                    : connect
+                      ? "Connect an approved source"
+                      : "No sources available"}
                 </h2>
               </CardHeader>
               <CardContent className="text-text-neutral-secondary text-sm">
                 {all.length
                   ? "Clear filters or select another account."
-                  : "Register an inventory bucket or log group with a dedicated content role and processing region. Approved sources appear here for access validation. Inventory credentials alone cannot read content."}
+                  : !connect
+                    ? "Ask an organisation administrator to connect a source or check your provider access."
+                    : "Choose a bucket or log group from AWS inventory. Review the read permissions before approving a scope."}
               </CardContent>
             </Card>
           )}
-          {connect && manage && (!all.length || tab === "Sources") && (
-            <details className="border-border-neutral-secondary rounded-lg border p-4">
-              <summary className="cursor-pointer text-sm font-semibold">
-                Register a source
-              </summary>
-              <form
-                className="mt-4 flex flex-col items-start gap-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const binding = String(
-                    new FormData(e.currentTarget).get("binding"),
-                  ).trim();
-                  start(async () => {
-                    error("");
-                    notify("");
-                    if (!(await register(binding))) {
-                      error(
-                        "Source unavailable. Check the approval reference, account and permissions.",
-                      );
-                      return;
-                    }
-                    notify(
-                      "Source registered. Validate access before scanning.",
-                    );
-                    setFilter(undefined);
-                    setAccount("all");
-                    setRegion("all");
-                    go("Sources");
-                    search("");
-                    router.refresh();
-                  });
-                }}
-              >
-                <Field className="w-full max-w-lg">
-                  <FieldLabel htmlFor="binding">
-                    Connection reference from your administrator
-                  </FieldLabel>
-                  <Input
-                    id="binding"
-                    name="binding"
-                    required
-                    autoComplete="off"
-                    spellCheck={false}
-                    placeholder="Approved connection UUID…"
-                    pattern="[a-fA-F0-9-]{36}"
-                  />
-                </Field>
-                <p className="text-text-neutral-tertiary text-sm">
-                  Registration checks the approved inventory mapping. It does
-                  not read content.
-                </p>
-                <Button disabled={busy}>Register source</Button>
-              </form>
-            </details>
+          {connect && setup && (!all.length || tab === "Sources") && (
+            <Setup
+              api={setup}
+              done={() => {
+                notify(
+                  "Scope approved. The source stays disabled until AWS setup and verification are complete.",
+                );
+                setFilter(undefined);
+                setAccount("all");
+                setRegion("all");
+                go("Sources");
+                search("");
+                router.refresh();
+              }}
+            />
           )}
           {visible.some((s) => s.attributes.overview.truncated) && (
             <p role="status">
@@ -550,8 +575,9 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
                         className="border-border-neutral-secondary flex flex-wrap items-center justify-between gap-4 border-b py-5"
                       >
                         <div className="flex min-w-0 flex-1 basis-64 flex-col gap-2 text-sm">
-                          <h2 className="font-semibold">
-                            {s.name} · {s.label}
+                          <h2 className="font-semibold break-all">
+                            {s.name} ·{" "}
+                            {s.setup ? "Revision " + s.revision : s.label}
                           </h2>
                           <p>
                             {s.kind === "logs" ? "CloudWatch Logs" : "S3"} ·{" "}
@@ -560,12 +586,45 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
                               ? validated
                                 ? "Connected"
                                 : "Validation required"
-                              : "Disabled"}
+                              : s.setup === "revoking"
+                                ? "Disconnecting"
+                                : s.setup === "revoked"
+                                  ? "Disconnected"
+                                  : s.setup === "approved"
+                                    ? s.runtime_state === "expired"
+                                      ? "Runtime expired"
+                                      : s.runtime_state === "offline"
+                                        ? "Controller offline"
+                                        : s.runtime_state === "ready"
+                                          ? s.handoff === "required"
+                                            ? "AWS setup required"
+                                            : "Validation required"
+                                          : s.transition
+                                            ? "Approved"
+                                            : "Approved · Awaiting AWS setup"
+                                    : "Disabled"}
                           </p>
                           <p>
-                            Processed in {s.processing} ·{" "}
-                            {o.scheduled ? "Scheduled" : "On demand"}
+                            Processing account {s.processing} ·{" "}
+                            {s.transition && !enabled
+                              ? "Scans disabled"
+                              : o.schedule?.paused
+                                ? "Schedule paused"
+                                : o.scheduled
+                                  ? "Scheduled"
+                                  : "On demand"}
                           </p>
+                          {s.runtime_expires && (
+                            <p className="text-text-neutral-secondary">
+                              {s.runtime_state === "expired"
+                                ? "Expired"
+                                : "Runtime expires"}{" "}
+                              {date(s.runtime_expires)}
+                            </p>
+                          )}
+                          {setup && s.can_revisit && (
+                            <SavedApproval key={id} api={setup} source={id} />
+                          )}
                           {o.latest ? (
                             <RunDetail
                               source={visible.find((r) => r.id === id)!}
@@ -582,32 +641,50 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
                           )}
                         </div>
                         <div className="flex flex-wrap gap-2">
-                          {manage && enabled && (
-                            <Button
-                              size="sm"
-                              disabled={
-                                active(run?.state) || (!validated && !connect)
-                              }
-                              onClick={() => launch(id)}
-                            >
-                              {validated ? "New scan" : "Validate access"}
-                            </Button>
+                          {connect && setup && s.setup === "approved" && (
+                            <Disconnect
+                              key={id}
+                              source={id}
+                              api={setup}
+                              done={() => {
+                                notify(
+                                  "Source disabled. Awaiting AWS revocation confirmation.",
+                                );
+                                router.refresh();
+                              }}
+                            />
                           )}
-                          {manage && connect && validated && (
+                          {manage && o.scheduled && !s.setup && !connect && (
+                            <p className="text-text-neutral-secondary text-sm">
+                              Replacing a schedule requires source configuration
+                              access.
+                            </p>
+                          )}
+                          {s.handoff !== "required" &&
+                            (validated ? manage : connect) &&
+                            (enabled || s.runtime_state === "ready") && (
+                              <Button
+                                size="sm"
+                                disabled={
+                                  active(run?.state) ||
+                                  (!s.setup && !!o.scheduled && !connect)
+                                }
+                                onClick={() => launch(id, !validated)}
+                              >
+                                {validated ? "New scan" : "Validate access"}
+                              </Button>
+                            )}
+                          {connect && validated && (
                             <Button
                               variant="outline"
                               size="sm"
                               disabled={busy || active(run?.state)}
-                              onClick={() =>
-                                submit(id, "validate", {
-                                  key: crypto.randomUUID(),
-                                })
-                              }
+                              onClick={() => launch(id, true)}
                             >
                               Revalidate
                             </Button>
                           )}
-                          {manage && connect && o.scheduled && (
+                          {connect && !s.setup && o.scheduled && (
                             <Button
                               size="sm"
                               variant="outline"
@@ -618,6 +695,45 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
                             </Button>
                           )}
                         </div>
+                        <RuntimeProgress scope={s} connect={connect} />
+                        {s.handoff === "required" &&
+                          s.runtime_state === "ready" &&
+                          s.runtime &&
+                          (setup && s.can_revisit ? (
+                            <ConsoleHandoff
+                              key={s.runtime}
+                              source={id}
+                              runtime={s.runtime}
+                              begin={setup.begin}
+                              finish={setup.finish}
+                              done={() => {
+                                notify(
+                                  "Stack output confirmed. Validate access before scanning.",
+                                );
+                                router.refresh();
+                              }}
+                            />
+                          ) : (
+                            <p className="basis-full text-sm">
+                              The original approver must complete setup in AWS.
+                            </p>
+                          ))}
+                        {s.runtime &&
+                          o.schedule &&
+                          (o.schedule.id || o.schedule.recent.length > 0) && (
+                            <ScheduleStatus
+                              key={s.runtime + "/" + o.schedule.id}
+                              source={id}
+                              runtime={s.runtime}
+                              schedule={o.schedule}
+                              connect={connect}
+                              canResume={
+                                !!s.timer && validated && manage && connect
+                              }
+                              busy={busy}
+                              submit={submit}
+                            />
+                          )}
                       </section>
                     );
                   },
@@ -748,7 +864,9 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
           <DialogHeader>
             <DialogTitle>
               {scan
-                ? "New scan"
+                ? recheck
+                  ? "Check source access"
+                  : "New scan"
                 : finding
                   ? entity(finding.issue.entity)
                   : "Scan details"}
@@ -762,6 +880,7 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
           {scan && (
             <ScanForm
               rows={selected}
+              recheck={recheck}
               submit={submit}
               busy={busy}
               requestKey={key}
@@ -771,7 +890,7 @@ export function Discovery({ rows, asset, manage, connect, review }: Props) {
           {inspect && (
             <>
               <RunDetail source={inspect.source} run={inspect.run} />
-              {manage && inspect.run.intent !== "validate" && (
+              {inspectEvidence && inspect.run.intent !== "validate" && (
                 <Locations source={inspect.source} run={inspect.run} />
               )}
             </>

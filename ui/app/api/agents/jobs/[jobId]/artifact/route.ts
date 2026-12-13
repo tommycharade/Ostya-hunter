@@ -18,22 +18,27 @@ export async function GET(
           redirect: "manual",
         },
       );
-      const location = response.headers.get("Location");
-      if (response.status === 303 && location) {
-        const target = new URL(location);
-        if (
-          target.protocol === "https:" &&
-          target.hostname.endsWith(".s3.eu-west-2.amazonaws.com")
-        ) {
-          return NextResponse.redirect(target, {
-            status: 303,
-            headers: { "Cache-Control": "private, no-store" },
-          });
-        }
+      if (
+        response.status === 200 &&
+        response.headers.get("content-type")?.split(";")[0] ===
+          "application/json"
+      ) {
+        return new NextResponse(response.body, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+            "Content-Disposition": `attachment; filename="agent-${jobId}.json"`,
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+          },
+        });
       }
     } catch {
       // Give expired and inaccessible artifacts the same response.
     }
   }
-  return new NextResponse("Assessment artifact unavailable.", { status: 404 });
+  return new NextResponse("Assessment artifact unavailable.", {
+    status: 404,
+    headers: { "Cache-Control": "private, no-store" },
+  });
 }

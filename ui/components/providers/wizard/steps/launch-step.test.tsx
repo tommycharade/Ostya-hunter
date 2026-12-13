@@ -26,6 +26,10 @@ const { scanOnDemandMock, scheduleDailyMock, toastMock, updateScheduleMock } =
     updateScheduleMock: vi.fn(),
   }));
 
+vi.mock("@/actions/architecture/billing-access", () => ({
+  billingAccess: vi.fn(),
+}));
+
 vi.mock("@/actions/scans", () => ({
   scanOnDemand: scanOnDemandMock,
   scheduleDaily: scheduleDailyMock,
@@ -81,6 +85,27 @@ describe("LaunchStep", () => {
       scanOnDemandMock.mockResolvedValue({ data: { id: "scan-1" } });
     });
 
+    it("offers optional billing access after connecting AWS and keeps the scan controls available", () => {
+      seedConnectedProvider();
+      useProviderWizardStore.setState({
+        providerType: "aws",
+        providerUid: "123456789012",
+      });
+      render(
+        <LaunchStep
+          onBack={vi.fn()}
+          onClose={vi.fn()}
+          onFooterChange={vi.fn()}
+        />,
+      );
+      expect(
+        screen.getByRole("button", { name: "Set up billing access" }),
+      ).toBeEnabled();
+      expect(
+        screen.getByRole("radio", { name: "On a schedule" }),
+      ).toBeEnabled();
+    });
+
     it("defaults to daily schedule mode and locks advanced cadence outside Cloud", async () => {
       // Given
       const onFooterChange = vi.fn();
@@ -96,6 +121,9 @@ describe("LaunchStep", () => {
 
       // Then
       expect(screen.getByText("Provider Connected!")).toBeInTheDocument();
+      expect(
+        screen.queryByText("Set up billing access"),
+      ).not.toBeInTheDocument();
       expect(
         screen.getByRole("radio", { name: "On a schedule" }),
       ).toBeChecked();

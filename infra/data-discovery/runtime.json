@@ -40,6 +40,48 @@
     },
     "SecurityGroup": {
       "Type": "AWS::EC2::SecurityGroup::Id"
+    },
+    "NamedWorker": {
+      "Type": "String",
+      "Default": "no",
+      "AllowedValues": [
+        "yes",
+        "no"
+      ]
+    },
+    "CallbackRoute": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "[A-Za-z0-9=_-]{0,1024}"
+    },
+    "ControllerSuffix": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "(?:|[A-Za-z0-9]{6})"
+    },
+    "WorkerVersion": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "(?:|[a-zA-Z0-9-]{32,64})"
+    },
+    "ScheduleVersion": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "(?:|[a-zA-Z0-9-]{32,64})"
+    },
+    "ControllerVersion": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "(?:|[a-zA-Z0-9-]{32,64})"
+    },
+    "TimerState": {
+      "Type": "String",
+      "AllowedValues": [
+        "DISABLED",
+        "ENABLED"
+      ],
+      "Default": "DISABLED",
+      "Description": "Only enable for a separately reviewed managed release."
     }
   },
   "Resources": {
@@ -79,7 +121,7 @@
       "Metadata": {
         "com.aws.cloudformation.Context": {
           "why": "Separate ecs-tasks authority",
-          "must": "One customer content role"
+          "must": "Dedicated customer role. Enable deterministic naming only on a new managed runtime."
         }
       },
       "Properties": {
@@ -111,7 +153,36 @@
               ]
             }
           }
-        ]
+        ],
+        "RoleName": {
+          "Fn::If": [
+            "NamedWorkerEnabled",
+            {
+              "Fn::Join": [
+                "",
+                [
+                  "OstyaDiscoveryWorker-",
+                  {
+                    "Fn::Join": [
+                      "",
+                      {
+                        "Fn::Split": [
+                          "-",
+                          {
+                            "Ref": "Binding"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              ]
+            },
+            {
+              "Ref": "AWS::NoValue"
+            }
+          ]
+        }
       }
     },
     "ExecutionRole": {
@@ -226,7 +297,21 @@
               {
                 "Name": "CALLBACK",
                 "Value": {
-                  "Fn::Sub": "${ApiOrigin}/api/v1/internal/data-discovery/${Binding}"
+                  "Fn::If": [
+                    "NamedWorkerEnabled",
+                    {
+                      "Fn::Sub": "${ApiOrigin}/api/v1/internal/data-discovery/${Binding}/managed"
+                    },
+                    {
+                      "Fn::Sub": "${ApiOrigin}/api/v1/internal/data-discovery/${Binding}"
+                    }
+                  ]
+                }
+              },
+              {
+                "Name": "CALLBACK_ROUTE",
+                "Value": {
+                  "Ref": "CallbackRoute"
                 }
               }
             ],
@@ -234,7 +319,15 @@
               {
                 "Name": "WORKER_KEY",
                 "ValueFrom": {
-                  "Ref": "WorkerSecret"
+                  "Fn::If": [
+                    "NamedWorkerEnabled",
+                    {
+                      "Fn::Sub": "${WorkerSecret}:::${WorkerVersion}"
+                    },
+                    {
+                      "Ref": "WorkerSecret"
+                    }
+                  ]
                 }
               }
             ],
@@ -413,7 +506,8 @@
                       ]
                     }
                   ]
-                }
+                },
+                "PlatformVersion": "1.4.0"
               },
               "ResultPath": null,
               "End": true
@@ -483,15 +577,29 @@
         "Environment": {
           "Variables": {
             "URL": {
-              "Fn::Sub": "${ApiOrigin}/api/v1/internal/data-discovery/${Binding}"
+              "Fn::If": [
+                "NamedWorkerEnabled",
+                {
+                  "Fn::Sub": "${ApiOrigin}/api/v1/internal/data-discovery/${Binding}/managed"
+                },
+                {
+                  "Fn::Sub": "${ApiOrigin}/api/v1/internal/data-discovery/${Binding}"
+                }
+              ]
             },
             "SECRET": {
               "Ref": "ScheduleSecret"
+            },
+            "VERSION": {
+              "Ref": "ScheduleVersion"
+            },
+            "ROUTE": {
+              "Ref": "CallbackRoute"
             }
           }
         },
         "Code": {
-          "ZipFile": "import boto3, hmac, json, os, time, urllib.request\ndef handler(event,context):\n    key=boto3.client(\"secretsmanager\").get_secret_value(SecretId=os.environ[\"SECRET\"])[\"SecretString\"].encode()\n    body=json.dumps({\"op\":\"schedule\",\"arn\":event[\"arn\"],\"time\":event[\"time\"]}).encode()\n    stamp=str(int(time.time()))\n    signature=hmac.digest(key,stamp.encode()+b\".\"+body,\"sha256\").hex()\n    req=urllib.request.Request(os.environ[\"URL\"],body,{\"Content-Type\":\"application/json\",\"Discovery-Time\":stamp,\"Discovery-Signature\":signature})\n    with urllib.request.urlopen(req,timeout=8) as response:\n        return response.status\n"
+          "ZipFile": "import boto3, hmac, json, os, time, http.client, urllib.parse\ndef handler(event,context):\n    version=os.environ[\"VERSION\"]\n    args={\"VersionId\":version} if version else {}\n    key=boto3.client(\"secretsmanager\").get_secret_value(SecretId=os.environ[\"SECRET\"],**args)[\"SecretString\"].encode()\n    body=json.dumps({\"op\":\"schedule\",\"arn\":event[\"arn\"],\"time\":event[\"time\"]}).encode()\n    stamp=str(int(time.time()))\n    signature=hmac.digest(key,stamp.encode()+b\".\"+body,\"sha256\").hex()\n    headers={\"Content-Type\":\"application/json\",\"Discovery-Time\":stamp,\"Discovery-Signature\":signature}\n    if os.environ[\"ROUTE\"]:\n        headers[\"Discovery-Route\"]=os.environ[\"ROUTE\"]\n    url=urllib.parse.urlsplit(os.environ[\"URL\"])\n    conn=http.client.HTTPSConnection(url.hostname,timeout=8)\n    try:\n        conn.request(\"POST\",url.path,body,headers)\n        status=conn.getresponse().status\n        if status!=200:\n            raise RuntimeError(\"Schedule callback rejected\")\n        return status\n    finally:\n        conn.close()\n"
         }
       }
     },
@@ -569,6 +677,106 @@
             "MaximumEventAgeInSeconds": 900
           },
           "Input": "{\"arn\":\"<aws.scheduler.schedule-arn>\",\"time\":\"<aws.scheduler.scheduled-time>\"}"
+        },
+        "State": {
+          "Ref": "TimerState"
+        },
+        "ScheduleExpressionTimezone": "UTC"
+      }
+    },
+    "ControllerPolicy": {
+      "Type": "AWS::IAM::ManagedPolicy",
+      "Condition": "NamedWorkerEnabled",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Separate controller operations from task and deployment roles",
+          "must": "Attach separately only after approval. No customer data access."
+        }
+      },
+      "Properties": {
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": [
+                "cloudformation:DescribeStacks",
+                "cloudformation:GetTemplate"
+              ],
+              "Resource": {
+                "Ref": "AWS::StackId"
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "states:StartExecution",
+                "states:DescribeStateMachine"
+              ],
+              "Resource": {
+                "Ref": "Workflow"
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "states:DescribeExecution",
+                "states:StopExecution"
+              ],
+              "Resource": {
+                "Fn::Sub": "arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:execution:${Workflow.Name}:*"
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": "ecs:ListTasks",
+              "Resource": "*",
+              "Condition": {
+                "ArnEquals": {
+                  "ecs:cluster": {
+                    "Fn::GetAtt": [
+                      "Cluster",
+                      "Arn"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "ecs:StopTask",
+                "ecs:DescribeTasks"
+              ],
+              "Resource": {
+                "Fn::Sub": "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:task/${Cluster}/*"
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": "secretsmanager:GetSecretValue",
+              "Resource": {
+                "Fn::Sub": "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:ostya/discovery/${Binding}/controller-${ControllerSuffix}"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "secretsmanager:VersionId": {
+                    "Ref": "ControllerVersion"
+                  }
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": "scheduler:GetSchedule",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Timer",
+                  "Arn"
+                ]
+              }
+            }
+          ]
         }
       }
     }
@@ -607,6 +815,166 @@
       "Value": {
         "Ref": "Workflow"
       }
+    },
+    "ExecutionRoleArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "ExecutionRole",
+          "Arn"
+        ]
+      }
+    },
+    "WorkflowRoleArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "WorkflowRole",
+          "Arn"
+        ]
+      }
+    },
+    "ControllerPolicyArn": {
+      "Condition": "NamedWorkerEnabled",
+      "Value": {
+        "Ref": "ControllerPolicy"
+      }
+    },
+    "TimerTargetArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Tick",
+          "Arn"
+        ]
+      }
+    },
+    "TimerRoleArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "TimerRole",
+          "Arn"
+        ]
+      }
+    }
+  },
+  "Conditions": {
+    "NamedWorkerEnabled": {
+      "Fn::Equals": [
+        {
+          "Ref": "NamedWorker"
+        },
+        "yes"
+      ]
+    }
+  },
+  "Rules": {
+    "ManagedRoute": {
+      "RuleCondition": {
+        "Fn::Equals": [
+          {
+            "Ref": "NamedWorker"
+          },
+          "yes"
+        ]
+      },
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "CallbackRoute"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "Managed workers require a sealed callback route."
+        },
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "WorkerVersion"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "WorkerVersion is required for managed runtimes."
+        },
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "ScheduleVersion"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "ScheduleVersion is required for managed runtimes."
+        },
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "ControllerVersion"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "ControllerVersion is required for managed runtimes."
+        },
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "ControllerSuffix"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "ControllerSuffix is required for managed runtimes."
+        }
+      ]
+    },
+    "ManagedSchedule": {
+      "RuleCondition": {
+        "Fn::Equals": [
+          {
+            "Ref": "TimerState"
+          },
+          "ENABLED"
+        ]
+      },
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "NamedWorker"
+              },
+              "yes"
+            ]
+          },
+          "AssertDescription": "Only managed workers accept scheduled delivery."
+        }
+      ]
     }
   }
 }

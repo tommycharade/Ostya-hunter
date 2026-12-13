@@ -22,9 +22,13 @@ from django.utils import timezone
 pytestmark = pytest.mark.django_db
 
 
-def test_idempotency_and_visibility(resources_fixture):
+def test_idempotency_and_visibility(
+    resources_fixture, discovery_admin, create_test_user
+):
     asset = resources_fixture[0]
-    actor = uuid4()
+    asset.provider.connected = True
+    asset.provider.save()
+    actor = create_test_user.pk
     with rls_transaction(str(asset.tenant_id)):
         source = DiscoverySource.objects.create(
             tenant_id=asset.tenant_id,
@@ -60,6 +64,29 @@ def test_idempotency_and_visibility(resources_fixture):
         assert not DiscoverySource.objects.filter(pk=source.pk).exists()
 
 
+@pytest.fixture
+def discovery_admin(authenticated_client, tenants_fixture):
+    return grant_admin(tenants_fixture[0])
+
+
+def grant_admin(tenant):
+    from api.models import AgentPolicy, Role
+    from data_discovery.access import ACTIONS
+
+    role = Role.objects.get(tenant=tenant, name="admin")
+    AgentPolicy.objects.update_or_create(
+        tenant=tenant,
+        defaults={
+            "discovery": {
+                "enabled": True,
+                **{right: [str(role.id)] for right in ACTIONS},
+            }
+        },
+    )
+    return role
+
+
+@pytest.mark.usefixtures("discovery_admin")
 def test_source_api(authenticated_client, resources_fixture, tenants_fixture):
     import json
 
@@ -113,9 +140,11 @@ def test_source_api(authenticated_client, resources_fixture, tenants_fixture):
 
 
 @pytest.fixture
-def approved(resources_fixture):
+def approved(resources_fixture, discovery_admin, create_test_user):
     asset = resources_fixture[0]
-    actor = uuid4()
+    asset.provider.connected = True
+    asset.provider.save()
+    actor = create_test_user.pk
     source = DiscoverySource.objects.create(
         tenant_id=asset.tenant_id,
         resource=asset,
@@ -176,10 +205,10 @@ def row(outcome="FULL", match=False):
     return {
         "locator": "b" * 64,
         "version": "c" * 64,
-        "bytes": 10,
+        "bytes": 0 if outcome == "DENIED" else 10,
         "format": "csv",
         "outcome": outcome,
-        "fields": 1,
+        "fields": 0 if outcome == "DENIED" else 1,
         "hits": [{"position": [1, 0], "offset": 2, "entity": "UK_NINO", "score": 0.85}]
         if match
         else [],
@@ -225,6 +254,7 @@ def test_cancel_rejects_late_units(approved):
     attempt = attempt_for(source, policy)
     post(attempt, "unit", unit=row(match=True))
     run = attempt.run
+    run.refresh_from_db()
     run.state = "CANCEL_REQUESTED"
     run.save()
     with pytest.raises(ValueError):
@@ -345,7 +375,7 @@ def test_signed_workload_route_and_replay(client, approved):
         }
     ).encode()
 
-    def deliver(key, skew=0):
+    def deliver(key, skew=0, body=body):
         stamp = str(int(time.time()) + skew)
         mac = hmac.digest(key.encode(), stamp.encode() + b"." + body, "sha256").hex()
         return client.post(
@@ -364,6 +394,10 @@ def test_signed_workload_route_and_replay(client, approved):
         patch("data_discovery.workload.may_manage_scan", return_value=True) as allowed,
     ):
         assert deliver(uuid4().hex).status_code == 403
+        contradictory = json.dumps(
+            {**json.loads(body), "unit": dict(row("SAMPLED_OUT"), fields=0, bytes=0)}
+        ).encode()
+        assert deliver(b["worker_key"], body=contradictory).status_code == 403
         for skew in (-120, 120):
             assert deliver(b["worker_key"], skew).status_code == 403
         assert not DiscoveryUnit.objects.filter(attempt=a).exists()
@@ -396,7 +430,16 @@ def test_fixed_log_window_repeated_exactly(approved):
         },
     )
     first = attempt_for(source, policy)
-    post(first, "unit", unit=row(match=True))
+    post(
+        first,
+        "unit",
+        unit=dict(
+            row(match=True),
+            timestamp=first.run.context["start"],
+            ingestion=first.run.context["end"],
+            format="text",
+        ),
+    )
     initial = complete(first)
     assert initial.context["end"] == int(end.timestamp() * 1000)
     assert initial.context["end"] - initial.context["start"] == 3600000
@@ -404,6 +447,7 @@ def test_fixed_log_window_repeated_exactly(approved):
     assert again.run.context["start"] == initial.context["start"]
 
 
+@pytest.mark.usefixtures("discovery_admin")
 def test_controller_round_trip(approved, authenticated_client):
     from botocore.exceptions import ClientError
     from data_discovery.controller import reconcile
@@ -545,6 +589,7 @@ def test_binding_is_scoped_and_versioned(aws_provider):
             approved_scope({**b, **changed}, asset)
 
 
+@pytest.mark.usefixtures("discovery_admin")
 def test_register_by_approved_reference(authenticated_client, aws_provider):
     import json
 
@@ -651,6 +696,7 @@ def test_expired_worker_cannot_write_or_resume(approved):
     for op in ("claim", "check", "unit", "manifest"):
         with pytest.raises(ValueError):
             post(attempt, op)
+    attempt.run.refresh_from_db()
     finish(attempt.run, attempt, False)
     assert (attempt.run.state, attempt.run.coverage) == ("FAILED", "PARTIAL")
     assert attempt.run.summary["matches"] == {"UK_NINO": 1}
@@ -726,7 +772,7 @@ def test_monitoring_and_expiration_are_scoped_and_safe(approved, monkeypatch):
     post(stale, "unit", unit=row("DENIED"))
     complete(stale)
     metrics = status(source)
-    assert metrics["runs"] == 2 and metrics["inspected_bytes"] == 20
+    assert metrics["runs"] == 2 and metrics["inspected_bytes"] == 10
     assert metrics["outcomes"]["DENIED"] == 1 and "ACCESS_DENIED" in metrics["alerts"]
     assert "locator" not in json.dumps(metrics)
     past = timezone.now() - timedelta(days=16)
@@ -830,6 +876,7 @@ def test_concurrent_requests_share_an_admission_limit(approved, monkeypatch):
         ]
 
 
+@pytest.mark.usefixtures("discovery_admin")
 def test_cross_tenant_run_and_finding_routes_are_not_visible(
     authenticated_client, approved, tenants_fixture, provider_factory
 ):
@@ -850,11 +897,12 @@ def test_cross_tenant_run_and_finding_routes_are_not_visible(
         region="eu-west-2",
         type="bucket",
     )
+    grant_admin(other)
     foreign = DiscoverySource.objects.create(
         tenant=other,
         resource=asset,
         binding=uuid4(),
-        actor=uuid4(),
+        actor=source.actor,
         scope={"kind": "s3"},
         validated=True,
     )
@@ -1014,3 +1062,418 @@ def test_previous_detector_policy_requires_new_scan_revision(approved):
     assert current.policy.settings["profile"] == "uk-english-pilot-v2"
     policy.refresh_from_db()
     assert policy.settings["profile"] == "uk-english-pilot-v1"
+
+
+@pytest.mark.parametrize("fmt,size", [("csv", 7), ("json", 2), ("text", 0)])
+def test_no_assessable_fields_never_resolve(approved, fmt, size):
+    source, policy = approved
+    initial = attempt_for(source, policy)
+    post(initial, "unit", unit=row(match=True))
+    complete(initial)
+    issue = policy.issues.get()
+    retry = attempt_for(source, policy, issue)
+    post(retry, "unit", unit=dict(row(), format=fmt, fields=0, bytes=size))
+    assert complete(retry).coverage == "NONE"
+    issue.refresh_from_db()
+    assert issue.status == "OPEN"
+    assert issue.events.filter(run=retry.run, action="INCONCLUSIVE").exists()
+
+
+@pytest.mark.parametrize(
+    "unit",
+    [
+        dict(row("SAMPLED_OUT"), fields=0, bytes=0),
+        dict(row(), timestamp=1),
+        dict(row(match=True), fields=0),
+        dict(row(), bytes=0),
+        dict(row("DENIED"), fields=1),
+    ],
+)
+def test_contradictory_unit_rejected(approved, unit):
+    attempt = attempt_for(*approved)
+    with pytest.raises(ValueError):
+        post(attempt, "unit", unit=unit)
+    assert not DiscoveryUnit.objects.filter(attempt=attempt).exists()
+
+
+def test_persisted_mixed_full_scan_does_not_resolve(approved):
+    source, policy = approved
+    original = attempt_for(source, policy)
+    post(original, "unit", unit=row(match=True))
+    complete(original)
+    issue = policy.issues.get()
+    retry = attempt_for(source, policy, issue)
+    post(retry, "unit", unit=row())
+    invalid = dict(row("SAMPLED_OUT"), locator="f" * 64, bytes=0, fields=0)
+    DiscoveryUnit.objects.create(
+        tenant_id=source.tenant_id,
+        attempt=retry,
+        locator=invalid["locator"],
+        result=invalid,
+    )
+    run = DiscoveryRun.objects.get(pk=retry.run_id)
+    run.summary["selected"] = 2
+    run.save()
+    post(retry, "manifest", manifest={"count": 2, "reason": "END"})
+    retry.refresh_from_db()
+    finish(run, retry, True)
+    issue.refresh_from_db()
+    assert run.state == "FAILED" and run.coverage != "FULL"
+    assert issue.status == "OPEN"
+
+
+def test_log_units_require_half_open_window(approved):
+    source, policy = approved
+    source.scope = {"kind": "logs"}
+    source.save()
+    policy = create_policy(source, source.actor, policy.settings)
+    attempt = attempt_for(source, policy)
+    start, end = (attempt.run.context[k] for k in ("start", "end"))
+    for stamp in (start - 1, end, end + 1):
+        with pytest.raises(ValueError):
+            post(
+                attempt,
+                "unit",
+                unit=dict(row(), format="text", timestamp=stamp, ingestion=end),
+            )
+    post(
+        attempt, "unit", unit=dict(row(), format="text", timestamp=start, ingestion=end)
+    )
+    assert complete(attempt).coverage == "FULL"
+
+
+def test_discovery_requires_independent_grants(
+    approved, authenticated_client, create_test_user, tenants_fixture
+):
+    import json
+
+    from api.models import AgentPolicy, Membership, Role
+    from data_discovery.access import ACTIONS, may_manage_scan
+    from django.urls import reverse
+
+    source, policy = approved
+    tenant = source.tenant_id
+    provider = source.resource.provider
+    provider.connected = True
+    provider.save()
+    role = Role.objects.get(tenant_id=tenant, name="admin")
+    other = Role.objects.get(tenant=tenants_fixture[1], name="admin")
+    base = reverse("discovery-list")
+    path = reverse("discovery-access")
+    client = authenticated_client
+    AgentPolicy.objects.filter(tenant_id=tenant).delete()
+    assert client.get(base).status_code == 403
+    assert client.get(path).json()["data"]["attributes"]["rights"] == []
+    initial = AgentPolicy.objects.create(
+        tenant_id=tenant, rules={"cost": {"enabled": True}}
+    )
+    assert client.get(base).status_code == 403
+
+    def save(**updates):
+        rules = {"enabled": True, **{key: [] for key in ACTIONS}, **updates}
+        return client.post(
+            path,
+            json.dumps({"data": {"type": "discovery-sources", "attributes": rules}}),
+            content_type="application/vnd.api+json",
+        )
+
+    ids = [str(role.pk)]
+    assert save(read=[str(other.pk)]).status_code == 400
+    assert save(scan=ids).status_code == 400
+    saved = save(read=ids)
+    assert saved.status_code == 200, saved.content
+    initial.refresh_from_db()
+    assert initial.rules == {"cost": {"enabled": True}}
+    assert client.get(base).json()["data"][0]["id"] == str(source.pk)
+    assert client.get(reverse("discovery-export")).status_code == 403
+    assert client.get(f"{base}/{source.pk}/runs/{uuid4()}/units").status_code == 403
+    assert client.post(f"{base}/{source.pk}/run").status_code == 403
+    assert not may_manage_scan(tenant, create_test_user.id, provider)
+    assert save(read=ids, scan=ids, export=ids).status_code == 200
+    assert client.get(reverse("discovery-export")).status_code == 200
+    assert may_manage_scan(tenant, create_test_user.id, provider)
+    assert not may_manage_scan(tenant, create_test_user.id, provider, "validate")
+    assert not may_manage_scan(tenant, create_test_user.id, provider, "scheduled")
+    role.unlimited_visibility = False
+    role.save()
+    assert not client.get(base).json()["data"]
+    assert not may_manage_scan(tenant, create_test_user.id, provider)
+    role.unlimited_visibility = True
+    role.save()
+    create_test_user.is_active = False
+    create_test_user.save()
+    assert not may_manage_scan(tenant, create_test_user.id, provider)
+    create_test_user.is_active = True
+    create_test_user.save()
+    Membership.objects.filter(user=create_test_user, tenant_id=tenant).delete()
+    assert not may_manage_scan(tenant, create_test_user.id, provider)
+    assert client.get(base).status_code in (401, 403)
+
+
+def test_freeze_and_hold_block_cascades(approved, monkeypatch):
+    from api.models import AgentPolicy
+    from architecture_evidence import agent_lifecycle as life
+    from django.db import transaction
+    from django.db.models.deletion import ProtectedError
+
+    source, policy = approved
+    tenant = source.tenant_id
+    assert not life.deletion_ready(tenant)
+    queued = create_run(source, source.actor, str(uuid4()), policy)
+    AgentPolicy.objects.filter(tenant_id=tenant).delete()
+    assert not life.deletion_ready(tenant)
+    with pytest.raises(ProtectedError), transaction.atomic():
+        source.resource.delete()
+    life.freeze(tenant)
+    life.freeze(tenant)
+    from rest_framework.exceptions import PermissionDenied
+
+    with pytest.raises(PermissionDenied):
+        create_run(source, source.actor, str(uuid4()), intent="validate")
+    source.refresh_from_db()
+    queued.refresh_from_db()
+    assert not source.enabled and not source.validated and not source.schedule
+    assert queued.state == "CANCELLED" and queued.finished
+    AgentPolicy.objects.filter(tenant_id=tenant).update(
+        frozen_at=timezone.now() - timedelta(hours=2)
+    )
+    clean = Mock()
+    configure(monkeypatch, source, hold=True)
+    with pytest.raises(life.PendingCleanup):
+        life.purge(tenant, clean)
+    clean.assert_not_called()
+    configure(monkeypatch, source, hold=False)
+    source.grant_pending = True
+    source.save()
+    with pytest.raises(life.PendingCleanup):
+        life.purge(tenant, clean)
+    clean.assert_not_called()
+    source.grant_pending = False
+    source.save()
+    life.purge(tenant, clean)
+    assert (
+        life.deletion_ready(tenant)
+        and not DiscoverySource.objects.filter(pk=source.pk).exists()
+    )
+
+
+def test_freeze_during_verification_requires_confirmed_stop(approved):
+    from api.models import AgentPolicy
+    from architecture_evidence import agent_lifecycle as life
+    from data_discovery.controller import reconcile
+
+    source, policy = approved
+    original = attempt_for(source, policy)
+    post(original, "unit", unit=row(match=True))
+    complete(original)
+    issue = policy.issues.get()
+    attempt = attempt_for(source, policy, issue)
+    post(attempt, "unit", unit=row())
+    post(attempt, "manifest", manifest={"count": 1, "reason": "END"})
+    tenant = source.tenant_id
+    runtime = {
+        "cluster": "cluster",
+        "definition": "definition",
+        "region": "eu-west-2",
+        "digest": "digest",
+    }
+    DiscoveryAttempt.objects.filter(pk=attempt.pk).update(runtime=runtime)
+    life.freeze(tenant)
+    AgentPolicy.objects.filter(tenant_id=tenant).update(
+        frozen_at=timezone.now() - timedelta(hours=2)
+    )
+    attempt.run.refresh_from_db()
+    assert attempt.run.state == "CANCEL_REQUESTED"
+    with pytest.raises(ValueError):
+        post(attempt, "check")
+    sfn, ecs = Mock(), Mock()
+    sfn.describe_execution.return_value = {"status": "SUCCEEDED"}
+    ecs.list_tasks.return_value = {"taskArns": []}
+    ecs.describe_tasks.return_value = {"tasks": [], "failures": [{"reason": "MISSING"}]}
+    binding = {**runtime, "tenant": str(tenant), "drain": True}
+    reconcile(source.binding, binding, sfn, ecs)
+    with pytest.raises(life.PendingCleanup):
+        life.purge(tenant, Mock())
+    ecs.describe_tasks.return_value = {
+        "tasks": [
+            {
+                "taskArn": attempt.task,
+                "lastStatus": "STOPPED",
+                "startedBy": str(attempt.pk),
+                "taskDefinitionArn": "definition",
+            }
+        ]
+    }
+    reconcile(source.binding, binding, sfn, ecs)
+    attempt.run.refresh_from_db()
+    issue.refresh_from_db()
+    assert attempt.run.state == "CANCELLED" and issue.status == "OPEN"
+    # The original request stays in the audit trail. No verdict was published.
+    assert list(
+        issue.events.filter(run=attempt.run).values_list("action", flat=True)
+    ) == ["REQUESTED"]
+    assert attempt.run.summary["reason"] == "ACCESS_REVOKED"
+    assert "matches" not in attempt.run.summary
+    sfn.start_execution.assert_not_called()
+    life.purge(tenant, Mock())
+    assert life.deletion_ready(tenant)
+
+
+def test_sampling_requires_deterministic_skips_and_never_claims_full(approved):
+    source, policy = approved
+    sampled = create_policy(source, source.actor, {**policy.settings, "mode": "sample"})
+    attempt = attempt_for(source, sampled)
+    with pytest.raises(ValueError):
+        post(attempt, "unit", unit=row())
+    post(attempt, "unit", unit=dict(row("SAMPLED_OUT"), bytes=0, fields=0))
+    post(attempt, "unit", unit=dict(row(), locator="0" * 64))
+    post(attempt, "manifest", manifest={"count": 2, "reason": "END"})
+    attempt.refresh_from_db()
+    finish(attempt.run, attempt, True)
+    assert attempt.run.coverage == "SAMPLED"
+
+
+def test_recovery_without_binding_is_scoped_stop_only(approved):
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+
+    source, policy = approved
+    source.grant_pending = True
+    source.save()
+    attempt = attempt_for(source, policy)
+    args = [
+        "--tenant",
+        str(source.tenant_id),
+        "--binding",
+        str(source.binding),
+        "--apply",
+    ]
+    call_command("discovery", "retire", *args)
+    with pytest.raises(CommandError):
+        call_command("discovery", "confirm-revoked", *args)
+    with pytest.raises(CommandError, match="Restore"):
+        call_command("discovery", "drain", *args)
+    runtime = {
+        "cluster": "cluster",
+        "definition": "definition",
+        "region": "eu-west-2",
+        "digest": "digest",
+    }
+    attempt.runtime = runtime
+    attempt.save()
+    sfn, ecs = Mock(), Mock()
+    sfn.describe_execution.return_value = {"status": "ABORTED"}
+    ecs.list_tasks.return_value = {"taskArns": []}
+    ecs.describe_tasks.return_value = {
+        "tasks": [
+            {
+                "taskArn": attempt.task,
+                "lastStatus": "STOPPED",
+                "startedBy": str(attempt.pk),
+                "taskDefinitionArn": "definition",
+            }
+        ]
+    }
+    with patch(
+        "api.management.commands.discovery.boto3.client", side_effect=[sfn, ecs]
+    ):
+        call_command("discovery", "drain", *args)
+    sfn.start_execution.assert_not_called()
+    attempt.refresh_from_db()
+    assert attempt.state == "CANCELLED"
+    call_command("discovery", "confirm-revoked", *args)
+    source.refresh_from_db()
+    assert not source.enabled and not source.grant_pending
+
+
+def test_permissions_cannot_be_combined_across_roles(approved, create_test_user):
+    from api.models import AgentPolicy, Role, UserRoleRelationship
+    from api.rbac.permissions import get_role
+    from data_discovery.access import may_manage_scan
+    from rest_framework.exceptions import PermissionDenied
+
+    source, policy = approved
+    tenant = source.tenant_id
+    extra = Role.objects.create(
+        tenant_id=tenant, name="Second", manage_scans=True, unlimited_visibility=True
+    )
+    UserRoleRelationship.objects.create(
+        tenant_id=tenant, user=create_test_user, role=extra
+    )
+    primary = get_role(create_test_user, str(tenant))
+    other = Role.objects.filter(tenant_id=tenant).exclude(pk=primary.pk).get()
+    primary.manage_scans = False
+    primary.save()
+    grants = AgentPolicy.objects.get(tenant_id=tenant)
+    grants.discovery = {
+        "enabled": True,
+        "read": [str(primary.pk), str(other.pk)],
+        "scan": [str(other.pk)],
+    }
+    grants.save()
+    assert not may_manage_scan(tenant, create_test_user.pk, source.resource.provider)
+    with pytest.raises(PermissionDenied):
+        create_run(source, create_test_user.pk, str(uuid4()), policy)
+    assert not source.runs.exists()
+
+
+def test_freeze_between_planning_and_launch(approved):
+    from architecture_evidence.agent_lifecycle import freeze
+    from botocore.exceptions import ClientError
+    from data_discovery.controller import reconcile
+
+    source, policy = approved
+    run = create_run(source, source.actor, str(uuid4()), policy)
+    sfn, ecs = Mock(), Mock()
+    runtime = {
+        "cluster": "cluster",
+        "definition": "definition",
+        "region": "eu-west-2",
+        "digest": "digest",
+    }
+    binding = {
+        **runtime,
+        "tenant": str(source.tenant_id),
+        "machine": "machine",
+        "worker_key": "not-stored",
+    }
+
+    def stop_before_launch(**kwargs):
+        freeze(source.tenant_id)
+        raise ClientError(
+            {"Error": {"Code": "ExecutionDoesNotExist"}}, "DescribeExecution"
+        )
+
+    sfn.describe_execution.side_effect = stop_before_launch
+    with patch("data_discovery.controller.approved_scope", return_value=source.scope):
+        reconcile(source.binding, binding, sfn, ecs)
+    run.refresh_from_db()
+    assert run.state == "CANCEL_REQUESTED"
+    assert run.attempts.get().runtime == runtime
+    sfn.start_execution.assert_not_called()
+
+
+def test_callback_detects_membership_loss(approved, create_test_user):
+    from api.models import Membership
+
+    source, policy = approved
+    attempt = attempt_for(source, policy)
+    msg = {
+        "run": attempt.run_id,
+        "attempt": attempt.id,
+        "task": attempt.task,
+        "op": "check",
+    }
+    binding = {"cluster": "arn:aws:ecs:eu-west-2:111111111111:cluster/one"}
+    assert submit(source, binding, msg) == {}
+    Membership.objects.filter(
+        tenant_id=source.tenant_id, user=create_test_user
+    ).delete()
+    with pytest.raises(ValueError):
+        submit(source, binding, msg)
+    with pytest.raises(ValueError):
+        scheduled(
+            source,
+            {"schedule": "test"},
+            {"arn": "test", "time": timezone.now().isoformat()},
+        )

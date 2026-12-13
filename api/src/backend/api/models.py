@@ -161,7 +161,11 @@ class User(AbstractBaseUser):
     objects = CustomUserManager()
 
     def is_member_of_tenant(self, tenant_id):
-        return self.memberships.filter(tenant_id=tenant_id).exists()
+        return (
+            self.memberships.using(MainRouter.admin_db)
+            .filter(tenant_id=tenant_id)
+            .exists()
+        )
 
     def save(self, *args, **kwargs):
         if self.email:
@@ -1153,6 +1157,28 @@ class ArchitectureDesignRun(RowLevelSecurityProtectedModel):
         resource_name = "architecture-design-runs"
 
 
+class CostConnection(RowLevelSecurityProtectedModel):
+    """An account-level billing connection, enabled only after verification."""
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    provider = models.OneToOneField(Provider, on_delete=models.CASCADE)
+    account = models.CharField(max_length=12)
+    role_arn = models.CharField(max_length=512)
+    external_id = models.CharField(max_length=256)
+    billing_view_arn = models.CharField(max_length=512, blank=True)
+    enabled = models.BooleanField(default=False)
+
+    class Meta(RowLevelSecurityProtectedModel.Meta):
+        db_table = "cost_connections"
+        constraints = [
+            RowLevelSecurityConstraint(
+                "tenant_id",
+                name="rls_cost_connections",
+                statements=["SELECT", "INSERT", "UPDATE", "DELETE"],
+            )
+        ]
+
+
 class AgentJob(RowLevelSecurityProtectedModel):
     """An agent assessment plus its durable dispatch record."""
 
@@ -1175,7 +1201,12 @@ class AgentJob(RowLevelSecurityProtectedModel):
     mode = models.CharField(max_length=24)
     state = models.CharField(max_length=20, choices=State.choices, default=State.QUEUED)
     author_id = models.UUIDField()
-    revision = models.ForeignKey(ArchitectureDesignRevision, on_delete=models.CASCADE)
+    revision = models.ForeignKey(
+        ArchitectureDesignRevision, on_delete=models.CASCADE, null=True
+    )
+    cost_connection = models.ForeignKey(
+        CostConnection, on_delete=models.CASCADE, null=True
+    )
     revision_digest = models.CharField(max_length=64)
     snapshot_id = models.UUIDField(null=True)
     snapshot_digest = models.CharField(max_length=64, blank=True)
@@ -1185,6 +1216,7 @@ class AgentJob(RowLevelSecurityProtectedModel):
     projection = models.JSONField(default=dict)
     source_refs = models.JSONField(default=dict)
     result = models.JSONField(null=True)
+    execution = models.JSONField(blank=True, default=None, null=True)
     report_version = models.CharField(max_length=1024, blank=True)
     report_digest = models.CharField(max_length=64, blank=True)
     failure_code = models.CharField(max_length=48, blank=True)
@@ -1203,6 +1235,20 @@ class AgentJob(RowLevelSecurityProtectedModel):
                 "tenant_id",
                 name="rls_agent_jobs",
                 statements=["SELECT", "INSERT", "UPDATE", "DELETE"],
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        agent_key="cloud_cost_analyst",
+                        revision__isnull=True,
+                        cost_connection__isnull=False,
+                    )
+                    | (
+                        ~Q(agent_key="cloud_cost_analyst")
+                        & Q(revision__isnull=False, cost_connection__isnull=True)
+                    )
+                ),
+                name="agent_job_scope_matches_agent",
             ),
             models.UniqueConstraint(
                 fields=["tenant", "author_id", "idempotency_key"],
@@ -3614,13 +3660,100 @@ class TenantComplianceSummary(RowLevelSecurityProtectedModel):
         ]
 
 
+class AgentPolicy(RowLevelSecurityProtectedModel):
+    """One locked admission and lifecycle record per organisation."""
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    inserted_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    rules = models.JSONField(default=dict)
+    discovery = models.JSONField(default=dict)
+    lifecycle = models.CharField(max_length=16, default="active")
+    frozen_at = models.DateTimeField(null=True)
+
+    class Meta(RowLevelSecurityProtectedModel.Meta):
+        db_table = "agent_policies"
+        constraints = [
+            RowLevelSecurityConstraint(
+                "tenant_id",
+                name="rls_agent_policies",
+                statements=["SELECT", "INSERT", "UPDATE", "DELETE"],
+            ),
+            models.UniqueConstraint(
+                fields=["tenant"], name="one_agent_policy_per_tenant"
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "agent-policies"
+
+
+class AgentEvent(RowLevelSecurityProtectedModel):
+    """Non-sensitive activity record. The application may only append and read."""
+
+    # Only a database cascade on actual organisation deletion can remove the audit trail.
+    tenant = models.ForeignKey(Tenant, on_delete=models.DO_NOTHING, db_constraint=False)
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    inserted_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    actor_id = models.UUIDField(null=True)
+    job_id = models.UUIDField(null=True)
+    agent_key = models.CharField(max_length=48)
+    event = models.CharField(max_length=32)
+    units = models.PositiveIntegerField(default=0)
+
+    class Meta(RowLevelSecurityProtectedModel.Meta):
+        db_table = "agent_events"
+        constraints = [
+            RowLevelSecurityConstraint(
+                "tenant_id", name="rls_agent_events", statements=["SELECT", "INSERT"]
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "agent-events"
+
+
+class AgentSource(RowLevelSecurityProtectedModel):
+    """One versioned repository grant per finding. Tokens are never persisted."""
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    inserted_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    finding_id = models.UUIDField()
+    provider = models.ForeignKey(Provider, on_delete=models.CASCADE)
+    installation_id = models.PositiveBigIntegerField()
+    repository_id = models.PositiveBigIntegerField()
+    binding = models.JSONField()
+    read_roles = models.JSONField()
+    enabled = models.BooleanField(default=True)
+
+    class Meta(RowLevelSecurityProtectedModel.Meta):
+        db_table = "agent_sources"
+        constraints = [
+            RowLevelSecurityConstraint(
+                "tenant_id",
+                name="rls_agent_sources",
+                statements=["SELECT", "INSERT", "UPDATE", "DELETE"],
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "finding_id"], name="one_agent_source_per_finding"
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "agent-sources"
+
+
 # Register tenant-scoped Data Discovery models with the API application.
 from api.discovery_models import (  # noqa: E402,F401
     DiscoveryAttempt,
     DiscoveryEvent,
     DiscoveryFinding,
+    DiscoveryGrant,
     DiscoveryPolicy,
     DiscoveryRun,
+    DiscoveryRuntime,
     DiscoverySource,
     DiscoveryUnit,
 )

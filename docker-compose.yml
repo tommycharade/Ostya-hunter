@@ -9,7 +9,32 @@ x-ostya-build-labels: &ostya-build-labels
   org.opencontainers.image.version: ${OSTYA_VERSION:-local}
   io.ostya.upstream.revision: ${OSTYA_UPSTREAM_REVISION:-2e42daa0630de99484446f3bd437c8a4da3f7d4d}
 
+x-no-migration-login: &no-migration-login
+  POSTGRES_ADMIN_USER: ""
+  POSTGRES_ADMIN_PASSWORD: ""
+  OSTYA_DB_PHASE: runtime
+
+x-no-db-login: &no-db-login
+  <<: *no-migration-login
+  POSTGRES_PASSWORD: ""
+  POSTGRES_REPLICA_PASSWORD: ""
+  POSTGRES_IDENTITY_PASSWORD: ""
+
 services:
+  migrate:
+    image: ${OSTYA_API_IMAGE:-ostya-hunter-api:local}
+    pull_policy: never
+    restart: "no"
+    env_file:
+      - path: .env
+        required: false
+      - path: ${OSTYA_RUNTIME_ENV_FILE:-.env.ostya.local}
+        required: false
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["/home/prowler/docker-entrypoint.sh", "migrate"]
+
   api-init:
     image: busybox:1.37.0@sha256:9532d8c39891ca2ecde4d30d7710e01fb739c87a8b9299685c63704296b16028
     volumes:
@@ -19,6 +44,7 @@ services:
 
   api:
     hostname: "prowler-api"
+    environment: *no-migration-login
     image: ${OSTYA_API_IMAGE:-ostya-hunter-api:local}
     pull_policy: never
     build:
@@ -40,6 +66,8 @@ services:
       - output:/tmp/prowler_api_output
     depends_on:
       api-init:
+        condition: service_completed_successfully
+      migrate:
         condition: service_completed_successfully
       postgres:
         condition: service_healthy
@@ -73,6 +101,7 @@ services:
       - path: ${OSTYA_RUNTIME_ENV_FILE:-.env.ostya.local}
         required: false
     environment:
+      <<: *no-db-login
       OSTYA_ARCHITECT_INTERNAL_TOKEN: ${OSTYA_ARCHITECT_INTERNAL_TOKEN:-}
       OSTYA_ARCHITECT_BEDROCK_REGION: ${OSTYA_ARCHITECT_BEDROCK_REGION:-}
       OSTYA_ARCHITECT_BEDROCK_PROJECT_ID: ${OSTYA_ARCHITECT_BEDROCK_PROJECT_ID:-}
@@ -113,6 +142,7 @@ services:
       retries: 5
 
   valkey:
+    environment: *no-db-login
     image: valkey/valkey:8-alpine@sha256:a038175878d66b9d274fbf8be73c0305e93798b83917647f167e18cef3c71eec
     restart: unless-stopped
     hostname: "valkey"
@@ -176,6 +206,7 @@ services:
       - path: ${OSTYA_RUNTIME_ENV_FILE:-.env.ostya.local}
         required: false
     environment:
+      <<: *no-migration-login
       OSTYA_ARCHITECT_INTERNAL_TOKEN: ${OSTYA_ARCHITECT_INTERNAL_TOKEN:-}
       OSTYA_ARCHITECT_INTERNAL_URL: ${OSTYA_ARCHITECT_INTERNAL_URL:-http://ui:3000/api/internal/architect}
     volumes:
@@ -198,6 +229,7 @@ services:
       start_period: 60s
 
   worker-beat:
+    environment: *no-migration-login
     image: ${OSTYA_API_IMAGE:-ostya-hunter-api:local}
     pull_policy: never
     restart: unless-stopped
@@ -225,7 +257,8 @@ services:
       labels: *ostya-build-labels
     restart: unless-stopped
     environment:
-      - PROWLER_MCP_TRANSPORT_MODE=http
+      <<: *no-db-login
+      PROWLER_MCP_TRANSPORT_MODE: http
     env_file:
       - path: .env
         required: false

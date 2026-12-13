@@ -6,10 +6,21 @@ import { getCspHeader } from "@/lib/csp";
 
 const require = createRequire(import.meta.url);
 const config = require("./next.config.js") as {
+  redirects: () => Promise<
+    Array<{ source: string; destination: string; permanent: boolean }>
+  >;
   headers: () => Promise<
     Array<{ headers: Array<{ key: string; value: string }> }>
   >;
 };
+
+it("redirects old Agents bookmarks to the authenticated top-level page", async () => {
+  expect(await config.redirects()).toContainEqual({
+    source: "/lighthouse/agents",
+    destination: "/agents",
+    permanent: true,
+  });
+});
 
 const POSTHOG_WILDCARD = "https://*.posthog.com";
 const ENABLED_POSTHOG_CONFIG = {
