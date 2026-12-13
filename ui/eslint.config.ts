@@ -27,6 +27,7 @@ export default tseslint.config(
       "dist/**",
       "esm/**",
       "public/**",
+      "architect-canvas/dist/**",
       "architect-canvas/entry.tsx",
       "architect-canvas/vite.config.ts",
       "architect-canvas/upstream/**",

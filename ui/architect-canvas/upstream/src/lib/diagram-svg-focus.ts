@@ -1,7 +1,7 @@
 import { getDiagramFocus } from "./diagram-focus";
 import type { ServiceId } from "./service-details";
 
-export function focusDiagram(svg: string, selected: ServiceId,connection?:{from:string;to:string;occurrence:number}) {
+export function focusDiagram(svg: string, selected: ServiceId,connection?:{from:string;to:string;occurrence:number}, keepContext = false) {
   const document = new DOMParser().parseFromString(svg, "image/svg+xml");
   const root = document.documentElement;
   const nodes = [
@@ -39,13 +39,13 @@ export function focusDiagram(svg: string, selected: ServiceId,connection?:{from:
   };
   for (const { id, element } of nodes) {
     const active = focus.nodes.has(id);
-    setOpacity(element, active);
+    if (!keepContext) setOpacity(element, active);
     element.dataset.focusNode =
       id === selected ? "selected" : active ? "connected" : "dimmed";
   }
   // Containers are siblings of services in Mermaid's SVG, so fading them does
   // not fade the highlighted icons, text or connectors nested in other groups.
-  root.querySelectorAll<SVGGElement>("g.cluster").forEach((element) => {
+  if (!keepContext) root.querySelectorAll<SVGGElement>("g.cluster").forEach((element) => {
     element.style.setProperty("opacity", "0.3", "important");
   });
   for (const { id, element } of edges) {

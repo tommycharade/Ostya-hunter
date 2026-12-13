@@ -59,8 +59,15 @@ const {
   },
 }));
 
+const { matchResource, openDiagram } = vi.hoisted(() => ({
+  matchResource: vi.fn(),
+  openDiagram: vi.fn(),
+}));
+vi.mock("@/actions/architecture/workloads", () => ({
+  matchingWorkloads: matchResource,
+}));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn() }),
+  useRouter: () => ({ refresh: vi.fn(), push: openDiagram }),
   usePathname: () => "/findings",
   useSearchParams: () => new URLSearchParams(mockSearchParamsState.value),
   redirect: vi.fn(),
@@ -669,6 +676,58 @@ const mockFinding: ResourceDrawerFinding = {
 };
 
 describe("ResourceDetailDrawerContent — resource navigation", () => {
+  it("keeps the source open when there are no matches and resolves one or many environments", async () => {
+    const user = userEvent.setup();
+    render(
+      <ResourceDetailDrawerContent
+        isLoading={false}
+        isNavigating={false}
+        checkMeta={mockCheckMeta}
+        currentIndex={0}
+        totalResources={1}
+        currentFinding={mockFinding}
+        otherFindings={[]}
+        onNavigatePrev={vi.fn()}
+        onNavigateNext={vi.fn()}
+        onMuteComplete={vi.fn()}
+      />,
+    );
+    const action = screen.getByRole("button", { name: "View architecture" });
+    const first = {
+      id: "portal",
+      name: "Portal",
+      environments: [{ key: "prod", title: "Production", match: "confirmed" }],
+    };
+    const second = {
+      id: "data",
+      name: "Reports",
+      environments: [{ key: "test", title: "Test", match: "suggested" }],
+    };
+    matchResource
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([first])
+      .mockResolvedValueOnce([second, first]);
+    await user.click(action);
+    expect(matchResource).toHaveBeenCalledWith("res-1");
+    expect(
+      await screen.findByText("No matching workload is available."),
+    ).toBeVisible();
+    expect(openDiagram).not.toHaveBeenCalled();
+    await user.click(action);
+    expect(openDiagram).toHaveBeenCalledWith(
+      "/workloads/portal?environment=prod&focus=res-1",
+    );
+    await user.click(action);
+    const picker = await screen.findByRole("navigation", {
+      name: "Choose a workload",
+    });
+    const [confirmed, suggested] = within(picker).getAllByRole("link");
+    expect(confirmed).toHaveTextContent("Portal");
+    expect(suggested).toHaveAttribute(
+      "href",
+      "/workloads/data?environment=test&focus=res-1",
+    );
+  });
   it("should render an icon-only View Resource link next to the resource name", () => {
     // Given
     render(

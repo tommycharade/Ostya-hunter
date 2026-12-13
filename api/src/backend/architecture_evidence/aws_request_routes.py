@@ -15,7 +15,7 @@ from architecture_evidence.aws_http_paths import (
     valid_origin_path,
 )
 from architecture_evidence.aws_load_balancing import capture_load_balancers
-from architecture_evidence.contract import validate_snapshot
+from architecture_evidence.contract import content_digest, validate_snapshot
 from botocore.exceptions import BotoCoreError
 
 _API = re.compile(r"[a-z0-9]{3,24}")
@@ -233,6 +233,20 @@ def _distribution_behaviours(
             confirmed = _s3_origin_target(region, origin, buckets)
             if confirmed:
                 target, supporting_evidence = confirmed
+            else:
+                # Preserve only a scoped reference. This is not proof of ownership.
+                match = _S3_ORIGIN.fullmatch(origin.domain)
+                if (
+                    match
+                    and not match[1].endswith(_BUCKET_ALIASES)
+                    and ".." not in match[1]
+                ):
+                    references = region.by_id[source].setdefault("originReferences", [])
+                    digest = content_digest(
+                        [region.account, match[1].lower(), (match[2] or "").lower()]
+                    )
+                    if digest not in references and len(references) < 100:
+                        references.append(digest)
         if target is None:
             region.gap(read, "unresolved-target", source)
         else:

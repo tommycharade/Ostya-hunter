@@ -2,23 +2,29 @@ import { expect, type Page, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
 import { TEST_CREDENTIALS } from "../helpers";
+import { WorkloadsPage } from "./workloads-page";
 
-async function signInToScans(page: Page) {
+async function signInToFixture(
+  page: Page,
+  target: "scans" | "workloads" = "scans",
+) {
   const { email, password } = TEST_CREDENTIALS.VALID;
-  await page.goto("/sign-in?callbackUrl=%2Fscans");
+  await page.goto("/sign-in?callbackUrl=%2F" + target);
   await expect(page).toHaveTitle("Ostya");
   await expect(page.getByRole("img", { name: "Ostya" })).toBeVisible();
   await page.getByLabel(/^Email\b/).fill(email);
   await page.getByLabel(/^Password\b/).fill(password);
   await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page).toHaveURL(/\/scans(?:\?|$)/);
+  await expect(page).toHaveURL((url) => url.pathname === "/" + target, {
+    timeout: 60000,
+  });
 }
 
 test("a persisted fixture finding is visible from its completed scan", async ({
   page,
 }) => {
   test.setTimeout(90_000);
-  await signInToScans(page);
+  await signInToFixture(page);
   const scan = page.getByRole("row").filter({
     hasText: "Ostya milestone 0 fixture scan",
   });
@@ -39,7 +45,7 @@ test("the narrow launch dialog keeps its actions visible and restores keyboard f
 }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 375, height: 812 });
-  await signInToScans(page);
+  await signInToFixture(page);
   const launch = page
     .getByRole("group", { name: "Scan tabs" })
     .getByRole("button", { name: "Launch Scan", exact: true });
@@ -63,7 +69,7 @@ test("the narrow launch dialog keeps its actions visible and restores keyboard f
 
 test("an AWS scan opens its saved architecture evidence", async ({ page }) => {
   test.setTimeout(90_000);
-  await signInToScans(page);
+  await signInToFixture(page);
   const scan = page
     .getByRole("row")
     .filter({ hasText: "Ostya milestone 0 fixture scan" });
@@ -110,3 +116,51 @@ test("an AWS scan opens its saved architecture evidence", async ({ page }) => {
     page.getByText("queue/redrive", { exact: false }).first(),
   ).toBeVisible();
 });
+
+test(
+  "a suggested workload opens a deployment with keyboard navigation and retained history",
+  { tag: ["@e2e", "@workloads", "@WORKLOAD-E2E-001"] },
+  async ({ page }) => {
+    test.setTimeout(90_000);
+    await signInToFixture(page, "workloads");
+    await page.getByRole("link", { name: "main", exact: true }).click();
+    const workloads = new WorkloadsPage(page);
+    const canvas = workloads.canvas;
+    await expect(canvas.getByText("ELK Layered")).toBeVisible();
+    await expect(
+      canvas.getByRole("img", { name: /Services:/ }),
+    ).toHaveAttribute("src", /data-aws-topology/);
+    const main = canvas.getByRole("button", { name: /SQS · Suggested main/ });
+    await expect(main).toBeVisible();
+    await main.press("Enter");
+    const inspector = page.getByRole("complementary", {
+      name: "Resource details",
+    });
+    await expect(
+      inspector.getByRole("heading", { name: "main", exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Data", exact: true }).click();
+    await expect(
+      inspector.getByText(/unsupported|not supported/i),
+    ).toBeVisible();
+    const dialog = await workloads.reviewSuggestions();
+    const apply = dialog.getByRole("button", { name: "Apply change" });
+    await expect(apply).toBeDisabled();
+    await dialog
+      .getByRole("checkbox", { name: /^main\b/i })
+      .first()
+      .click();
+    await expect(apply).toBeEnabled();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await expect(main).toHaveAttribute("aria-pressed", "true");
+    await workloads.openLatestRevision();
+    await expect(page.getByText(/Historical view/)).toBeVisible();
+    await expect(workloads.manage).toHaveCount(0);
+    await expect(main).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("link", { name: "Latest results" }).click();
+    await expect(workloads.history).toBeVisible();
+  },
+);

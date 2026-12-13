@@ -27,6 +27,7 @@ TASK_REVOKE_PERMISSIONS: dict[str, list[Permissions] | None] = {
     "architecture-revise-design": None,
     "architecture-collect-observation": None,
     "architecture-generate-view": None,
+    "architecture-workload-layout": None,
     "integration-connection-check": [Permissions.MANAGE_INTEGRATIONS],
     "integration-s3": [Permissions.MANAGE_INTEGRATIONS],
     "integration-security-hub": [Permissions.MANAGE_INTEGRATIONS],

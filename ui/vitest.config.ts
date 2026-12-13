@@ -74,7 +74,7 @@ export default defineConfig(() => {
             include: ["**/*.test.{ts,tsx}"],
             exclude: [
               ".claude/**",
-              "node_modules",
+              "**/node_modules/**",
               ".next",
               "tests/**/*",
               "**/*.integration.test.{ts,tsx}",

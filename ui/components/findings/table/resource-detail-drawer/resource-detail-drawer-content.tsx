@@ -22,6 +22,7 @@ import {
   requestPanelChatMessage,
   requestPanelSkillLaunch,
 } from "@/app/(prowler)/lighthouse/_lib/panel-chat-store";
+import { WorkloadLink } from "@/components/architecture/workload-link";
 import {
   buildComplianceDetailHref,
   ComplianceFrameworkChip,
@@ -516,6 +517,9 @@ export function ResourceDetailDrawerContent({
         )}
       </div>
 
+      {providerType === "aws" && resourceDetailHref && f?.resourceId && (
+        <WorkloadLink key={f.resourceId} resource={f.resourceId} />
+      )}
       {/* Navigation: "Resource (X of N)" */}
       <div className="flex items-center justify-between">
         <Badge variant="tag" className="rounded text-sm">

@@ -34,3 +34,111 @@ body {
     min-width: 0;
   }
 }
+
+.workload-canvas {
+  --paper: #fff;
+  --ink: #263349;
+  --faint: #4e5e76;
+  --line: #e0e6ef;
+  --selected: #684fc6;
+  --alert: #b3262a;
+  --data: #006562;
+  --primary: var(--selected);
+  --ring: var(--selected);
+  color: var(--ink);
+  background: var(--paper);
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.workload-canvas[data-theme="dark"] {
+  --paper: #101922;
+  --ink: #e6ecff;
+  --line: #37475a;
+  --faint: #b0bed0;
+  --selected: #c1abff;
+  --alert: #ff9898;
+  --data: #6bdfd1;
+}
+.workload-canvas .diagram-scroll {
+  background: var(--paper);
+  scrollbar-gutter: auto;
+}
+.workload-controls,
+.workload-controls > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.workload-controls {
+  padding: 5px 10px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+.workload-controls button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 32px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.workload-controls button:hover,
+.workload-controls button[aria-pressed="true"] {
+  background: var(--line);
+  color: var(--selected);
+}
+.workload-controls button:focus-visible {
+  outline: 2px solid var(--selected);
+}
+.workload-controls svg {
+  width: 17px;
+  height: 17px;
+}
+.workload-controls span {
+  font-variant-numeric: tabular-nums;
+  min-width: 3em;
+  text-align: center;
+}
+.workload-canvas .service-hit-target:has([data-suggested="true"]) {
+  border: 1.5px dashed var(--selected);
+}
+.workload-canvas .service-hit-target[aria-pressed="true"] {
+  outline: 2px solid var(--selected);
+  outline-offset: 1px;
+}
+.workload-signals {
+  position: absolute;
+  inset: auto 0.3em 0.3em;
+  height: 5.25em;
+  color: var(--faint);
+  font-family: Arial, sans-serif;
+  font-weight: 500;
+  text-align: center;
+  line-height: 1.3;
+}
+.workload-signals span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.workload-signals .workload-data {
+  color: var(--data);
+  font-weight: 700;
+}
+.workload-signals span[data-alert="true"] {
+  color: var(--alert);
+  font-weight: 700;
+}
+.workload-signals[data-group="true"] span:first-child {
+  color: var(--selected);
+  font-weight: 700;
+}
+.workload-canvas .minimap-show,
+.workload-canvas .architecture-minimap {
+  bottom: 12px;
+}

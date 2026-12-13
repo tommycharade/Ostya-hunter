@@ -6029,6 +6029,7 @@ class TestTaskViewSet:
             "architecture-revise-design",
             "architecture-collect-observation",
             "architecture-generate-view",
+            "architecture-workload-layout",
         ],
     )
     @patch("api.v1.views.AsyncResult")

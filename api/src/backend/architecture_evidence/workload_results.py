@@ -1,0 +1,382 @@
+"""Project only authorised evidence. Never return raw check or discovery payloads."""
+
+from collections import defaultdict
+from datetime import timedelta
+
+from api.models import (
+    ArchitectureSnapshot,
+    DiscoveryRun,
+    ResourceFindingMapping,
+    StateChoices,
+    WorkloadChange,
+)
+from architecture_evidence.contract import content_digest
+from architecture_evidence.workloads import revision
+from django.db.models import F
+from django.db.models.functions import Greatest
+from django.utils import timezone
+from rest_framework.exceptions import NotFound
+
+
+def results(tenant, nodes, at=None):
+    by_id = {node["resource"]: node for node in nodes if node["resource"]}
+    for node in nodes:
+        node.update(findings=[], assessed=None, inspections=[], securityGap=True)
+    if not by_id:
+        return
+    findings = ResourceFindingMapping.objects.filter(
+        tenant_id=tenant,
+        resource_id__in=by_id,
+        resource__tenant_id=tenant,
+        finding__scan__provider_id=F("resource__provider_id"),
+        finding__tenant_id=tenant,
+        finding__scan__state=StateChoices.COMPLETED,
+        finding__scan__tenant_id=tenant,
+        finding__scan__completed_at__isnull=False,
+    )
+    runs = DiscoveryRun.objects.filter(
+        tenant_id=tenant,
+        source__tenant_id=tenant,
+        source__resource__tenant_id=tenant,
+        source__resource_id__in=by_id,
+        finished__isnull=False,
+    ).exclude(intent="validate")
+    if at:
+        findings = findings.filter(
+            finding__scan__completed_at__lte=at, finding__inserted_at__lte=at
+        )
+        runs = runs.filter(finished__lte=at)
+    fields = [
+        "resource_id",
+        "finding__scan__provider_id",
+        "finding__uid",
+        "finding__check_id",
+        "finding_id",
+        "finding__status",
+        "finding__severity",
+        "finding__scan__completed_at",
+        "finding__muted",
+        "finding__muted_at",
+        "finding__check_metadata__checktitle",
+    ]
+    attempts_by_check = {}
+    for rid, uid, check, date in (
+        findings.exclude(finding__status__in=["PASS", "FAIL"])
+        .order_by(
+            "resource_id",
+            "finding__uid",
+            "finding__check_id",
+            "-finding__scan__completed_at",
+        )
+        .distinct("resource_id", "finding__uid", "finding__check_id")
+        .values_list(
+            "resource_id",
+            "finding__uid",
+            "finding__check_id",
+            "finding__scan__completed_at",
+        )
+    ):
+        attempts_by_check[(rid, uid, check)] = date
+    latest = (
+        findings.filter(finding__status__in=["PASS", "FAIL"])
+        .order_by(
+            "resource_id",
+            "finding__uid",
+            "finding__check_id",
+            "-finding__scan__completed_at",
+            "-finding_id",
+        )
+        .distinct("resource_id", "finding__uid", "finding__check_id")
+    )
+    for (
+        rid,
+        pid,
+        uid,
+        check,
+        pk,
+        status,
+        severity,
+        when,
+        muted,
+        muted_at,
+        title,
+    ) in latest.values_list(*fields).iterator():
+        node = by_id[str(rid)]
+        if not when:
+            continue
+        if attempts_by_check.get((rid, uid, check), when) <= when:
+            attempts_by_check.pop((rid, uid, check), None)
+        node["securityGap"] = False
+        node["assessed"] = max(node["assessed"] or "", when.isoformat())
+        if status == "FAIL":
+            node["findings"].append(
+                {
+                    "key": content_digest([str(pid), uid, check]),
+                    "id": str(pk),
+                    "check": check,
+                    "title": title if isinstance(title, str) and title else check,
+                    "severity": severity,
+                    "at": when.isoformat(),
+                    "muted": muted and not (at and muted_at and muted_at > at),
+                }
+            )
+    for rid, _, _ in attempts_by_check:
+        by_id[str(rid)]["securityGap"] = True
+    # Distinct scopes can overlap. Keep their observations separate, including
+    # an incomplete latest attempt and its last verified predecessor.
+    attempts = set()
+    available = set()
+    for row in (
+        runs.order_by("-finished", "-id")
+        .values(
+            "id",
+            "source_id",
+            "target",
+            "source__scope",
+            "context__start",
+            "context__end",
+            "source__resource_id",
+            "state",
+            "summary",
+            "coverage",
+            "finished",
+            "policy__settings",
+            "intent",
+        )
+        .iterator()
+    ):
+        settings = row["policy__settings"] or {}
+        scope = row["source__scope"]
+        trace = (
+            row["source_id"],
+            row["target"],
+            settings.get("hours"),
+            settings.get("until"),
+            row["intent"],
+        )
+        if trace in available:
+            continue
+        valid = row["state"] == "COMPLETED" and row["coverage"] in ("FULL", "SAMPLED")
+        if valid:
+            available.add(trace)
+        elif trace in attempts:
+            continue
+        data = row["summary"]
+        timestamp = row["finished"]
+        node = by_id[str(row["source__resource_id"])]
+        node["data"] = True
+        node["inspections"].append(
+            {
+                "source": str(row["source_id"]),
+                "run": str(row["id"]),
+                "label": scope.get("label", "Approved source"),
+                "selection": scope.get("selection", "Selected scope"),
+                "hours": settings.get("hours") if scope.get("kind") == "logs" else None,
+                "windowStart": row["context__start"],
+                "windowEnd": row["context__end"],
+                "coverage": row["coverage"],
+                "state": row["state"],
+                "at": timestamp.isoformat(),
+                "stale": timestamp < (at or timezone.now()) - timedelta(days=1),
+                "previous": trace in attempts,
+                "selected": data.get("selected", 0),
+                "categories": sorted(data.get("matches", {}))
+                if row["state"] == "COMPLETED"
+                else [],
+                "rule": settings.get("rule"),
+            }
+        )
+        attempts.add(trace)
+
+
+def history(catalogue, keys):
+    providers = {catalogue.nodes[k]["provider"] for k in keys}
+    resources = {
+        catalogue.nodes[k]["resource"] for k in keys if catalogue.nodes[k]["resource"]
+    }
+    tenant = catalogue.tenant
+    times = {}
+    for timestamp in ArchitectureSnapshot.objects.filter(
+        tenant_id=tenant,
+        scan__provider_id__in=providers,
+        scan__state=StateChoices.COMPLETED,
+    ).values_list("inserted_at", flat=True):
+        times[timestamp] = "Architecture scan"
+    if not times:
+        return []
+    first = min(times)
+    for timestamp in (
+        DiscoveryRun.objects.filter(
+            tenant_id=tenant, source__resource_id__in=resources, finished__isnull=False
+        )
+        .exclude(intent="validate")
+        .values_list("finished", flat=True)
+    ):
+        times[timestamp] = "Data Discovery"
+    for timestamp in (
+        ResourceFindingMapping.objects.filter(
+            tenant_id=tenant,
+            resource_id__in=resources,
+            finding__scan__state=StateChoices.COMPLETED,
+            finding__scan__completed_at__isnull=False,
+        )
+        .annotate(
+            published=Greatest("finding__scan__completed_at", "finding__inserted_at")
+        )
+        .values_list("published", flat=True)
+        .distinct()
+    ):
+        times[timestamp] = "Security checks"
+    for timestamp, command in WorkloadChange.objects.filter(
+        tenant_id=tenant
+    ).values_list("inserted_at", "command"):
+        if any(item["node"] in keys for item in command["changes"]) or command[
+            "key"
+        ] in {g for k in keys for g in catalogue.memberships[k]}:
+            times[timestamp] = "Workload change"
+    return [
+        {"at": time.isoformat(), "reason": times[time]}
+        for time in sorted(times, reverse=True)
+        if time >= first
+    ]
+
+
+def public_node(cat, key):
+    node = cat.nodes[key]
+    allowed = (
+        "key",
+        "service",
+        "name",
+        "account",
+        "resource",
+        "kind",
+        "scan",
+        "region",
+        "network",
+        "data",
+        "at",
+        "uncertain",
+    )
+    return {field: node[field] for field in allowed if field in node}
+
+
+def projection(cat, manager, at=None, app=None, env=None, resource=None, overview=None):
+    wanted = {}
+    for key, g in cat.groups.items():
+        if app and g["app"] != app:
+            continue
+        keys = g["members"].keys() & cat.allowed
+        if resource and not any(cat.nodes[k]["resource"] == resource for k in keys):
+            continue
+        wanted[key] = keys
+    if app and not wanted:
+        raise NotFound()
+    if app and not env:
+        env = min(
+            wanted,
+            key=lambda k: (
+                cat.groups[k]["title"] != "Production",
+                cat.groups[k]["title"],
+                k,
+            ),
+        )
+    if env and env not in wanted:
+        raise NotFound()
+    rows = {k: public_node(cat, k) for keys in wanted.values() for k in keys}
+    results(cat.tenant, list(rows.values()), at)
+    apps = {}
+    identified = defaultdict(set)
+    possible = defaultdict(set)
+    for key, keys in wanted.items():
+        g = cat.groups[key]
+        partial = key in cat.partial
+        title = "Partial workload" if partial else g["name"]
+        entry = apps.setdefault(
+            g["app"], {"id": g["app"], "name": title, "environments": []}
+        )
+        confirmed, suggested = set(), set()
+        for k in keys:
+            (confirmed if g["members"][k] == "confirmed" else suggested).update(
+                f["key"] for f in rows[k]["findings"] if not f["muted"]
+            )
+        identified[g["app"]].update(confirmed)
+        possible[g["app"]].update(suggested)
+        summary = {
+            "key": key,
+            "title": "Visible environment" if partial else g["title"],
+            "reason": "Partial view" if partial else g["reason"],
+            "confirmed": sum(g["members"][k] == "confirmed" for k in keys),
+            "suggested": sum(g["members"][k] == "suggested" for k in keys),
+            "issues": len(confirmed),
+            "possible": len(suggested - confirmed),
+            "partial": partial,
+            "uncertain": sum(bool(rows[k].get("uncertain")) for k in keys),
+            "unassessed": sum(rows[k]["securityGap"] for k in keys),
+            "editable": bool(manager and not partial and not at),
+            "revision": None if partial else revision(g, cat.facts),
+            "updated": max(rows[k]["at"] for k in keys),
+            "review": 0 if partial else len(g["review"]),
+            "match": next(
+                (
+                    g["members"][k]
+                    for k in keys
+                    if resource and rows[k]["resource"] == resource
+                ),
+                None,
+            ),
+        }
+        entry["environments"].append(summary)
+        if key != env:
+            continue
+        nodes = []
+        for k in sorted(keys):
+            other = [
+                {
+                    "app": cat.groups[o]["app"],
+                    "key": o,
+                    "name": cat.groups[o]["name"]
+                    if o not in cat.partial
+                    else "Partial workload",
+                    "title": "Visible environment"
+                    if o in cat.partial
+                    else cat.groups[o]["title"],
+                    "status": cat.groups[o]["members"][k],
+                }
+                for o in sorted(cat.memberships[k] - {key})
+            ]
+            nodes.append(
+                dict(
+                    **rows[k],
+                    membership=g["members"][k],
+                    other=other,
+                    review=None if partial else g["review"].get(k),
+                )
+            )
+        edges = [e for e in cat.edges if e["source"] in keys and e["target"] in keys]
+        revisions = history(cat, keys)
+        if at and at.isoformat() not in {h["at"] for h in revisions}:
+            raise NotFound()
+        entry["view"] = dict(
+            **summary,
+            nodes=nodes,
+            edges=edges,
+            at=at.isoformat() if at else None,
+            history=revisions if not at else [],
+        )
+    if overview is not None:
+        definite = set().union(*identified.values())
+        tentative = set().union(*possible.values())
+        overview.update(
+            issues=len(definite),
+            possible=len(tentative - definite),
+            unassessed=sum(row["securityGap"] for row in rows.values()),
+        )
+    for app_id, entry in apps.items():
+        entry["totals"] = {
+            "issues": len(identified[app_id]),
+            "possible": len(possible[app_id] - identified[app_id]),
+        }
+        entry["environments"].sort(
+            key=lambda e: (e["title"] != "Production", e["title"])
+        )
+    return sorted(apps.values(), key=lambda a: (a["name"].lower(), a["id"]))

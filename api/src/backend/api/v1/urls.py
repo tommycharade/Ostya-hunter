@@ -49,6 +49,7 @@ from api.v1.views import (
     UserRoleRelationshipView,
     UserViewSet,
 )
+from api.v1.workloads import WorkloadViewSet
 from data_discovery.workload import callback
 from django.http import JsonResponse
 from django.urls import include, path
@@ -66,7 +67,7 @@ from rest_framework_nested import routers
 #         name="attack-paths-scans-queries-custom-blocked",
 #     ),
 @csrf_exempt
-def _blocked_endpoint(request, *args, **kwargs):
+def _blocked_endpoint(_request, *_args, **_kwargs):
     return JsonResponse(
         {"errors": [{"detail": "This endpoint is not available."}]},
         status=405,
@@ -75,6 +76,7 @@ def _blocked_endpoint(request, *args, **kwargs):
 
 
 router = routers.DefaultRouter(trailing_slash=False)
+router.register(r"workloads", WorkloadViewSet, basename="workload")
 router.register(r"agents", AgentCatalogueViewSet, basename="agent-catalogue")
 router.register(r"agent-jobs", AgentJobViewSet, basename="agent-job")
 router.register(r"data-discovery", DiscoveryViewSet, basename="discovery")

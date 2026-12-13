@@ -128,7 +128,7 @@ export default auth(async (req: NextAuthRequest) => {
   }
 
   if (pathname === "/architect-canvas/index.html") {
-    // Only the authenticated Hunter design page can embed the bundled canvas.
+    // Only an authenticated Hunter architecture page can embed the bundled canvas.
     const response = NextResponse.next();
     response.headers.set(
       "Content-Security-Policy",

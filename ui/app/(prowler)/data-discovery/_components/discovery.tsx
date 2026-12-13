@@ -15,6 +15,7 @@ import {
   readable,
 } from "@/app/(prowler)/data-discovery/_lib/assessment";
 import type { Run, Source } from "@/app/(prowler)/data-discovery/_lib/schema";
+import { WorkloadLink } from "@/components/architecture/workload-link";
 import {
   Alert,
   AlertDescription,
@@ -180,6 +181,7 @@ function RunDetail({ source, run }: { source: Source; run: Run }) {
         >
           Inventory asset
         </Link>
+        <WorkloadLink resource={source.attributes.overview.asset} />
         {context.scan && context.node ? (
           <Link
             className="text-button-primary underline"
@@ -188,7 +190,7 @@ function RunDetail({ source, run }: { source: Source; run: Run }) {
             Verified node {context.node}
           </Link>
         ) : (
-          <span>No verified architecture match</span>
+          <span>No linked scan snapshot</span>
         )}
       </div>
       {Object.entries(summary.checks ?? {}).map(([k, v]) => (

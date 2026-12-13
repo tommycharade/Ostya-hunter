@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { DesignRevision } from "@/actions/architecture/designs";
+import { awsIcons } from "@/architect-canvas/aws-icons";
 import type { CanvasPayload } from "@/architect-canvas/protocol";
 
 import { azureIconByType } from "./resource-icons";
@@ -14,34 +15,6 @@ type Boundary = {
   label: string;
   parentId: string | null;
   tier: "other" | null;
-};
-
-const awsIcons: Record<string, string> = {
-  acm: "acm",
-  apigateway: "api-gateway",
-  apigatewayv2: "api-gateway",
-  cloudfront: "cloudfront",
-  cloudwatch: "cloudwatch",
-  dynamodb: "dynamodb",
-  ec2: "ec2",
-  ecs: "ecs",
-  efs: "efs",
-  eks: "elastic-kubernetes-service",
-  elbv2: "elb",
-  events: "eventbridge",
-  iam: "iam",
-  kms: "kms",
-  lambda: "lambda",
-  rds: "rds",
-  route53: "route53",
-  s3: "s3",
-  secretsmanager: "secrets-manager",
-  sns: "sns",
-  sqs: "sqs",
-  stepfunctions: "step-functions",
-  vpc: "virtual-private-cloud",
-  waf: "waf",
-  wafv2: "waf",
 };
 
 const idFor = (key: string) =>
