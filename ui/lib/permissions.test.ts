@@ -65,7 +65,7 @@ describe("getRolePermissions", () => {
     });
   });
 
-  it("hides Manage Alerts outside Prowler Cloud", () => {
+  it("shows Manage Alerts outside Prowler Cloud", () => {
     // Given
     vi.stubEnv("UI_CLOUD_ENABLED", "false");
 
@@ -75,7 +75,7 @@ describe("getRolePermissions", () => {
     // Then
     expect(
       permissions.some((permission) => permission.key === "manage_alerts"),
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it("includes Manage Lighthouse AI in Prowler Cloud when role attributes provide it", () => {

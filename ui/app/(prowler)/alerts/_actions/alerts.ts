@@ -6,6 +6,7 @@ import { handleApiError, handleApiResponse } from "@/lib/server-actions-helper";
 import {
   ALERT_SCHEMA_VERSION,
   type AlertCondition,
+  type AlertSource,
   type AlertTriggerKind,
 } from "../_types";
 
@@ -13,10 +14,13 @@ const ALERT_RULES_API_PATH = "/alerts/rules";
 const ALERTS_REVALIDATE_PATH = "/alerts";
 
 export interface AlertPayload {
+  acknowledgeOmissions?: boolean;
+  version?: string;
   name: string;
   description?: string;
   enabled?: boolean;
   trigger: AlertTriggerKind;
+  source?: AlertSource;
   condition: AlertCondition;
   /**
    * List of recipient email addresses. The API resolves them to existing
@@ -37,8 +41,11 @@ const buildRuleEnvelope = (payload: AlertPayload, alertId?: string) => ({
     ...(alertId ? { id: alertId } : {}),
     attributes: {
       name: payload.name,
+      ...(payload.version ? { version: payload.version } : {}),
+      ...(payload.acknowledgeOmissions ? { acknowledge_omissions: true } : {}),
       description: payload.description ?? "",
       enabled: payload.enabled ?? true,
+      ...(payload.source ? { source: payload.source } : {}),
       trigger: payload.trigger,
       condition: payload.condition,
       schema_version: ALERT_SCHEMA_VERSION,
@@ -53,11 +60,15 @@ const buildRuleEnvelope = (payload: AlertPayload, alertId?: string) => ({
   },
 });
 
-const buildEnabledEnvelope = (alertId: string, enabled: boolean) => ({
+const buildEnabledEnvelope = (
+  alertId: string,
+  enabled: boolean,
+  version?: string,
+) => ({
   data: {
     type: "alert-rules",
     id: alertId,
-    attributes: { enabled },
+    attributes: { enabled, ...(version ? { version } : {}) },
   },
 });
 
@@ -152,14 +163,14 @@ export const updateAlert = async (alertId: string, payload: AlertPayload) => {
   }
 };
 
-export const deleteAlert = async (alertId: string) => {
+export const deleteAlert = async (alertId: string, version?: string) => {
   const headers = await getAuthHeaders({ contentType: false });
   const url = new URL(`${apiBaseUrl}${ALERT_RULES_API_PATH}/${alertId}`);
 
   try {
     const response = await fetch(url.toString(), {
       method: "DELETE",
-      headers,
+      headers: version ? { ...headers, "If-Match": version } : headers,
     });
     return handleApiResponse(response, ALERTS_REVALIDATE_PATH);
   } catch (error) {
@@ -167,7 +178,7 @@ export const deleteAlert = async (alertId: string) => {
   }
 };
 
-export const enableAlert = async (alertId: string) => {
+export const enableAlert = async (alertId: string, version?: string) => {
   const headers = await getAuthHeaders({ contentType: true });
   const url = new URL(`${apiBaseUrl}${ALERT_RULES_API_PATH}/${alertId}`);
 
@@ -175,7 +186,7 @@ export const enableAlert = async (alertId: string) => {
     const response = await fetch(url.toString(), {
       method: "PATCH",
       headers,
-      body: JSON.stringify(buildEnabledEnvelope(alertId, true)),
+      body: JSON.stringify(buildEnabledEnvelope(alertId, true, version)),
     });
     return handleApiResponse(response, ALERTS_REVALIDATE_PATH);
   } catch (error) {
@@ -183,7 +194,7 @@ export const enableAlert = async (alertId: string) => {
   }
 };
 
-export const disableAlert = async (alertId: string) => {
+export const disableAlert = async (alertId: string, version?: string) => {
   const headers = await getAuthHeaders({ contentType: true });
   const url = new URL(`${apiBaseUrl}${ALERT_RULES_API_PATH}/${alertId}`);
 
@@ -191,7 +202,7 @@ export const disableAlert = async (alertId: string) => {
     const response = await fetch(url.toString(), {
       method: "PATCH",
       headers,
-      body: JSON.stringify(buildEnabledEnvelope(alertId, false)),
+      body: JSON.stringify(buildEnabledEnvelope(alertId, false, version)),
     });
     return handleApiResponse(response, ALERTS_REVALIDATE_PATH);
   } catch (error) {
@@ -200,6 +211,7 @@ export const disableAlert = async (alertId: string) => {
 };
 
 export const previewAlertCondition = async (payload: {
+  source?: AlertSource;
   condition: AlertCondition;
 }) => {
   const headers = await getAuthHeaders({ contentType: true });
@@ -212,7 +224,10 @@ export const previewAlertCondition = async (payload: {
       body: JSON.stringify({
         data: {
           type: "alert-rule-previews",
-          attributes: { condition: payload.condition },
+          attributes: {
+            condition: payload.condition,
+            ...(payload.source ? { source: payload.source } : {}),
+          },
         },
       }),
     });

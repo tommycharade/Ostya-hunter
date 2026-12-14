@@ -36,11 +36,6 @@ export const PREMIUM_COMPARISON_ROWS: readonly PremiumComparisonRow[] = [
     href: "/realtime",
   },
   {
-    capability: "Alerts",
-    ...PREMIUM,
-    feature: CLOUD_UPGRADE_FEATURE.ALERTS,
-  },
-  {
     capability: "Advanced scan scheduling",
     ...PREMIUM,
     feature: CLOUD_UPGRADE_FEATURE.ADVANCED_SCHEDULING,

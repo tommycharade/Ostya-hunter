@@ -62,24 +62,10 @@ function getPremiumSection(pathname: string): NavigationSection {
         premium: true,
       },
       {
-        kind: NAVIGATION_ITEM_KIND.LINK,
-        href: "/realtime",
-        label: "Realtime",
-        icon: Radar,
-        active: isRouteActive(pathname, "/realtime"),
-        premium: true,
-      },
-      {
         kind: NAVIGATION_ITEM_KIND.CLOUD_UPGRADE,
         label: "AI Security",
         icon: Bot,
         cloudUpgradeFeature: CLOUD_UPGRADE_FEATURE.AI_SECURITY,
-      },
-      {
-        kind: NAVIGATION_ITEM_KIND.CLOUD_UPGRADE,
-        label: "Alerts",
-        icon: Bell,
-        cloudUpgradeFeature: CLOUD_UPGRADE_FEATURE.ALERTS,
       },
       {
         kind: NAVIGATION_ITEM_KIND.CLOUD_UPGRADE,
@@ -217,18 +203,14 @@ export function getNavigationConfig({
               } as const,
             ]
           : []),
-        ...(isCloudEnvironment
-          ? [
-              {
-                kind: NAVIGATION_ITEM_KIND.LINK,
-                href: "/realtime",
-                label: "Realtime",
-                icon: Radar,
-                active: isRouteActive(pathname, "/realtime"),
-                highlight: true,
-              } as const,
-            ]
-          : []),
+        {
+          kind: NAVIGATION_ITEM_KIND.LINK,
+          href: "/realtime",
+          label: "Realtime",
+          icon: Radar,
+          active: isRouteActive(pathname, "/realtime"),
+          highlight: isCloudEnvironment,
+        } as const,
         {
           kind: NAVIGATION_ITEM_KIND.LINK,
           href: "/compliance",
@@ -250,6 +232,17 @@ export function getNavigationConfig({
           icon: ScanSearch,
           active: isRouteActive(pathname, "/data-discovery"),
         },
+        ...(!isCloudEnvironment
+          ? [
+              {
+                kind: NAVIGATION_ITEM_KIND.LINK,
+                href: "/alerts",
+                label: "Alerts",
+                icon: Bell,
+                active: isRouteActive(pathname, "/alerts"),
+              } as const,
+            ]
+          : []),
         {
           kind: NAVIGATION_ITEM_KIND.LINK,
           href: "/attack-paths",

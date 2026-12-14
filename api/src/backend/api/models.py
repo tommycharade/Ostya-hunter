@@ -1937,6 +1937,7 @@ class Role(RowLevelSecurityProtectedModel):
     manage_providers = models.BooleanField(default=False)
     manage_integrations = models.BooleanField(default=False)
     manage_scans = models.BooleanField(default=False)
+    manage_alerts = models.BooleanField(default=False)
     unlimited_visibility = models.BooleanField(default=False)
     inserted_at = models.DateTimeField(auto_now_add=True, editable=False)
     updated_at = models.DateTimeField(auto_now=True, editable=False)
@@ -1958,6 +1959,7 @@ class Role(RowLevelSecurityProtectedModel):
         "manage_providers",
         "manage_integrations",
         "manage_scans",
+        "manage_alerts",
     ]
 
     @property
@@ -3745,7 +3747,8 @@ class AgentSource(RowLevelSecurityProtectedModel):
         resource_name = "agent-sources"
 
 
-# Register tenant-scoped Data Discovery models with the API application.
+# Register tenant-scoped models with the API application.
+from api import alert_models, monitor_models, realtime_models  # noqa: E402
 from api.discovery_models import (  # noqa: E402,F401
     DiscoveryAttempt,
     DiscoveryEvent,
@@ -3757,3 +3760,15 @@ from api.discovery_models import (  # noqa: E402,F401
     DiscoverySource,
     DiscoveryUnit,
 )
+
+# Expose the split model definitions through the existing api.models interface.
+AlertEvaluation = alert_models.AlertEvaluation
+AlertNotice = alert_models.AlertNotice
+AlertRule = alert_models.AlertRule
+MonitorIssue = monitor_models.MonitorIssue
+MonitorMute = monitor_models.MonitorMute
+MonitorObservation = monitor_models.MonitorObservation
+RealtimeAttempt = realtime_models.RealtimeAttempt
+RealtimeConnection = realtime_models.RealtimeConnection
+RealtimeReceipt = realtime_models.RealtimeReceipt
+RealtimeWindow = realtime_models.RealtimeWindow

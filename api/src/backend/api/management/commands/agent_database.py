@@ -24,7 +24,20 @@ IDENTITY = {
     "token_blacklist_outstandingtoken",
     "token_blacklist_blacklistedtoken",
 }
+REALTIME_TABLES = {
+    "api_monitorissue",
+    "api_monitormute",
+    "api_monitorobservation",
+    "api_realtimeconnection",
+    "api_realtimeattempt",
+    "api_realtimereceipt",
+    "api_realtimewindow",
+}
 RESTRICTED = {
+    *REALTIME_TABLES,
+    "api_alertrule",
+    "api_alertevaluation",
+    "api_alertnotice",
     "agent_jobs",
     "cost_connections",
     "agent_policies",
@@ -218,6 +231,14 @@ def verify(cursor, identity):
         )
         if cursor.fetchone()[0]:
             raise CommandError("Runtime revisions must be append-only.")
+        for table in REALTIME_TABLES:
+            cursor.execute(
+                """SELECT bool_and(has_table_privilege(current_user,%s,operation))
+                   FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) AS operation""",
+                [table],
+            )
+            if not cursor.fetchone()[0]:
+                raise CommandError("Missing tenant-scoped Realtime runtime grants.")
         for table in ("users", "memberships", "agent_events"):
             cursor.execute("SELECT row_security_active(%s::regclass)", [table])
             if not cursor.fetchone()[0]:

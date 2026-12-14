@@ -177,7 +177,7 @@ describe("AddRoleForm", () => {
     expect(screen.getByText("Manage Billing")).toBeInTheDocument();
   });
 
-  it("hides Manage Alerts outside Prowler Cloud", () => {
+  it("shows Manage Alerts outside Prowler Cloud", () => {
     // Given
     vi.stubEnv("UI_CLOUD_ENABLED", "false");
 
@@ -185,7 +185,7 @@ describe("AddRoleForm", () => {
     render(<AddRoleForm groups={[]} />);
 
     // Then
-    expect(screen.queryByText("Manage Alerts")).not.toBeInTheDocument();
+    expect(screen.getByText("Manage Alerts")).toBeInTheDocument();
     expect(screen.queryByText("Manage Lighthouse AI")).not.toBeInTheDocument();
     expect(screen.queryByText("Manage Registry")).not.toBeInTheDocument();
     expect(screen.queryByText("Manage Billing")).not.toBeInTheDocument();

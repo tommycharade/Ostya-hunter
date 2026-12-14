@@ -729,3 +729,52 @@ export const getRealtimeDemo = async <K extends RealtimeDemoKind>(
     ? { ok: true, data: payload }
     : fail(0, "The answer was not in the expected shape.");
 };
+
+const coverageSchema = z.object({
+  qualification: z
+    .object({
+      release: z.string().nullable(),
+      qualified: z.number().int().nonnegative(),
+      required: z.number().int().nonnegative(),
+    })
+    .optional(),
+  entitled: z.boolean().optional(),
+  label: z.string(),
+  state: z.enum(["Ready", "Degraded", "Pending"]),
+  team: z.string(),
+  revision: z.number(),
+  refreshed: z.number().nullable(),
+  reasons: z.array(z.string()),
+  globals: z.array(
+    z.object({
+      service: z.string(),
+      feed: z.boolean().optional(),
+      regions: z.array(z.string()),
+      required: z.number(),
+      missing: z.number(),
+    }),
+  ),
+  regions: z.array(
+    z.object({
+      region: z.string(),
+      feed: z.boolean().optional(),
+      probe_at: z.number().nullable().optional(),
+      state: z.string(),
+      required: z.number(),
+      reasons: z.array(z.string()),
+      missing: z.array(z.object({ operation: z.string(), reason: z.string() })),
+      history: z.number().nullable(),
+      lag: z.number().nullable(),
+      gap: z.array(z.number()).nullable(),
+    }),
+  ),
+});
+
+export async function getRealtimeCoverage() {
+  const response = await call("coverage");
+  if (!response.ok || !Array.isArray(response.document?.data)) return null;
+  const result = z
+    .array(coverageSchema)
+    .safeParse(resourcesOf(response.document).map((item) => item.attributes));
+  return result.success ? result.data : null;
+}

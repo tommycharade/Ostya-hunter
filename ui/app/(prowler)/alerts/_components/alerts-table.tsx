@@ -2,6 +2,7 @@
 
 import type { ColumnDef } from "@tanstack/react-table";
 import { PencilIcon, PowerIcon, TrashIcon } from "lucide-react";
+import Link from "next/link";
 
 import type { AlertRule } from "@/app/(prowler)/alerts/_types";
 import {
@@ -12,6 +13,7 @@ import {
 import { DateWithTime } from "@/components/shadcn/entities";
 import { DataTable } from "@/components/shadcn/table/data-table";
 import { DataTableColumnHeader } from "@/components/shadcn/table/data-table-column-header";
+import { isCloud } from "@/lib/shared/env";
 import type { MetaDataProps } from "@/types";
 
 interface AlertsTableProps {
@@ -41,11 +43,13 @@ const formatDestinations = (alert: AlertRule): string => {
   const channels = alert.attributes.slack_channels ?? [];
 
   const summaries = [
+    alert.attributes.team_id ? "Team and backup" : null,
     summarize(recipients[0], recipients.length),
     summarize(channels[0] ? `#${channels[0].name}` : "", channels.length),
   ].filter((summary): summary is string => summary !== null);
 
-  return summaries.length > 0 ? summaries.join(" · ") : "No destinations";
+  if (summaries.length > 0) return summaries.join(" · ");
+  return isCloud() ? "No destinations" : "Your inbox";
 };
 
 interface GetAlertsTableColumnsOptions {
@@ -87,7 +91,7 @@ const AlertActionsItems = ({
       <ActionDropdownDangerZone>
         <ActionDropdownItem
           icon={<TrashIcon />}
-          label="Delete"
+          label="Archive"
           destructive
           disabled={isMutating}
           onSelect={() => onDelete(alert)}
@@ -122,6 +126,13 @@ const getAlertsTableColumns = ({
           >
             {alert.attributes.name}
           </button>
+          <Link
+            className="text-text-primary w-fit text-xs underline underline-offset-4"
+            href={`/alerts/${alert.id}`}
+          >
+            {alert.attributes.team_id ? "Shared" : "Personal"} · Health and
+            ownership
+          </Link>
           {alert.attributes.description && (
             <span
               className="text-text-neutral-secondary block w-full truncate text-xs"
@@ -157,7 +168,21 @@ const getAlertsTableColumns = ({
         param="trigger"
       />
     ),
-    cell: ({ row }) => TRIGGER_LABELS[row.original.attributes.trigger],
+    cell: ({ row }) => {
+      const { source, trigger } = row.original.attributes;
+      if (!source || source === "scan") return TRIGGER_LABELS[trigger];
+      const when =
+        trigger === "daily"
+          ? "Daily digest"
+          : trigger === "both"
+            ? "Immediately and daily"
+            : "Immediately";
+      return (
+        <span>
+          {source === "either" ? "Either" : "Realtime"} · {when}
+        </span>
+      );
+    },
   },
   {
     id: "destinations",

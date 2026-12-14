@@ -86,6 +86,7 @@ vi.mock("@/components/shadcn/modal", () => ({
     title,
     description,
     className,
+    scrollable,
     onOpenAutoFocus,
     children,
   }: {
@@ -93,6 +94,7 @@ vi.mock("@/components/shadcn/modal", () => ({
     title?: string;
     description?: string;
     className?: string;
+    scrollable?: boolean;
     onOpenAutoFocus?: (event: Event) => void;
     children: ReactNode;
   }) =>
@@ -102,6 +104,7 @@ vi.mock("@/components/shadcn/modal", () => ({
         aria-label={title}
         aria-description={description}
         className={className}
+        data-scrollable={String(scrollable)}
         data-allows-open-auto-focus={String(Boolean(onOpenAutoFocus))}
       >
         {children}
@@ -293,7 +296,7 @@ describe("AlertFormModal", () => {
     });
   });
 
-  it("should render the simplified alert form without preview, delivery settings, or nested recipient management", () => {
+  it("should offer editable filters and a test for an unseeded alert", () => {
     // Given / When
     renderCreateModal({
       providers: mockProviders,
@@ -309,8 +312,8 @@ describe("AlertFormModal", () => {
     expect(screen.getByLabelText(/^description$/i)).toBeVisible();
     expect(screen.getByLabelText(/^frequency$/i)).toBeVisible();
     expect(screen.getByLabelText(/^recipients$/i)).toBeVisible();
-    // Frequency, Recipients, and the Slack destination channels trigger.
-    expect(screen.getAllByRole("combobox")).toHaveLength(3);
+    expect(screen.getByRole("heading", { name: "Filters" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Test" })).toBeVisible();
     expect(screen.queryByText("Alert criteria")).not.toBeInTheDocument();
     expect(screen.queryByText(/delivery settings/i)).not.toBeInTheDocument();
     expect(
@@ -320,8 +323,7 @@ describe("AlertFormModal", () => {
     expect(
       screen.queryByRole("button", { name: /manage recipients/i }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText("Production AWS")).not.toBeInTheDocument();
-    expect(screen.queryByText(/resource type/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Production AWS")).toBeInTheDocument();
     expect(screen.queryByText(/^date$/i)).not.toBeInTheDocument();
   });
 
@@ -334,7 +336,7 @@ describe("AlertFormModal", () => {
     // Then
     const dialog = screen.getByRole("dialog", { name: "Edit Alert" });
     expect(dialog).toHaveAccessibleDescription(
-      "Update recipients, frequency, and finding filters for this alert.",
+      "Choose recipients, frequency and finding filters.",
     );
     expect(dialog).toHaveAttribute("data-allows-open-auto-focus", "true");
   });
@@ -709,12 +711,13 @@ describe("AlertFormModal", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("should explain when the edited alert has no matching findings", async () => {
+  it("distinguishes missing scan data from zero matches", async () => {
     // Given
     const user = userEvent.setup();
     alertsActionMocks.previewAlertCondition.mockResolvedValue({
       data: {
         attributes: {
+          coverage: { state: "not_evaluated", missing: ["No completed scan"] },
           summary: {
             finding_count_total: 0,
           },
@@ -730,11 +733,7 @@ describe("AlertFormModal", () => {
     await user.click(screen.getByRole("button", { name: /^test$/i }));
 
     // Then
-    expect(
-      await screen.findByText(
-        "These filters did not match any findings for the latest scan.",
-      ),
-    ).toBeVisible();
+    expect(await screen.findByText(/Not evaluated/i)).toBeVisible();
     expect(screen.queryByText("Would fire")).not.toBeInTheDocument();
     expect(screen.queryByText("Would not fire")).not.toBeInTheDocument();
   });
@@ -859,4 +858,27 @@ describe("AlertFormModal", () => {
       screen.queryByText(/advanced condition preserved/i),
     ).not.toBeInTheDocument();
   });
+});
+
+it("requires acknowledgement when a Findings selection loses filters", async () => {
+  // Given
+  const user = userEvent.setup();
+  mockRecipientsList();
+  renderCreateModal({
+    seededCondition: {
+      op: ALERT_AGGREGATE_OPS.ANY,
+      filter: { severity: ["critical"] },
+    },
+    omissions: [
+      { field: "scan__in", reason: "Only future scans are evaluated." },
+    ],
+  });
+  // When
+  const save = screen.getByRole("button", { name: /^create$/i });
+  expect(save).toBeDisabled();
+  expect(screen.getByRole("dialog")).toHaveAttribute("data-scrollable", "true");
+  expect(screen.getByText("Scan", { selector: "strong" })).toBeVisible();
+  await user.click(screen.getByRole("checkbox", { name: /wider scope/i }));
+  // Then
+  expect(save).toBeEnabled();
 });

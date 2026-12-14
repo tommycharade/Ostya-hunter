@@ -70,10 +70,10 @@ export class AlertsPageHarness extends BrowserHarness<AlertsFixture> {
     this.wireHandlers();
 
     render(await AlertsPage({ searchParams: Promise.resolve(searchParams) }));
-    await this.waitForText(/Get notified when findings match/);
+    await this.waitForText(/Monitor unmuted failures/);
   }
 
-  /** Rules are created from Findings (seed flow), never from the alerts page. */
+  /** Exercise the seeded creation flow from Findings. */
   mountCreateEntry(
     filterBag: AlertsFilterBag = DEFAULT_CREATE_FILTER_BAG,
   ): void {

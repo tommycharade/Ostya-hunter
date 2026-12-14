@@ -22,11 +22,12 @@ export const AddRoleForm = ({ groups }: { groups: RoleGroupOption[] }) => {
     manage_providers: false,
     manage_integrations: false,
     manage_scans: false,
+    manage_alerts: false,
     unlimited_visibility: false,
     groups: [],
     ...(isCloudEnvironment && {
       manage_billing: false,
-      manage_alerts: false,
+
       manage_lighthouse_ai_configuration: false,
       manage_registry: false,
       manage_prowler_realtime: false,
@@ -50,10 +51,10 @@ export const AddRoleForm = ({ groups }: { groups: RoleGroupOption[] }) => {
       String(values.unlimited_visibility),
     );
 
+    formData.append("manage_alerts", String(values.manage_alerts));
     // Conditionally append Prowler Cloud permissions.
     if (isCloudEnvironment) {
       formData.append("manage_billing", String(values.manage_billing));
-      formData.append("manage_alerts", String(values.manage_alerts));
       formData.append(
         "manage_lighthouse_ai_configuration",
         String(values.manage_lighthouse_ai_configuration),

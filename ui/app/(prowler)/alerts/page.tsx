@@ -1,5 +1,5 @@
 import { BellRing } from "lucide-react";
-import { redirect } from "next/navigation";
+import Link from "next/link";
 
 import { getLatestMetadataInfo } from "@/actions/findings";
 import { getAllProviders } from "@/actions/providers";
@@ -7,6 +7,8 @@ import { getScans } from "@/actions/scans";
 import { getAlert, listAlerts } from "@/app/(prowler)/alerts/_actions";
 import { AlertsLighthouseContext } from "@/app/(prowler)/alerts/_components/alerts-lighthouse-context";
 import { AlertsManager } from "@/app/(prowler)/alerts/_components/alerts-manager";
+import { auth } from "@/auth.config";
+import { Button } from "@/components/shadcn";
 import { ContentLayout } from "@/components/shadcn/content-layout";
 import { createScanDetailsMapping } from "@/lib";
 import { isCloud } from "@/lib/shared/env";
@@ -52,8 +54,21 @@ const toAlertsSearchParams = (
 };
 
 export default async function AlertsPage({ searchParams }: AlertsPageProps) {
-  if (!isCloud()) {
-    redirect("/");
+  if (!isCloud() && !(await auth())?.user?.permissions?.manage_alerts) {
+    return (
+      <ContentLayout title="Alerts" icon={<BellRing />}>
+        <div className="flex flex-col items-start gap-4">
+          <h1 className="text-2xl font-semibold">Alerts</h1>
+          <p>
+            You can read your inbox. Ask an administrator for Manage Alerts
+            access to configure rules.
+          </p>
+          <Button asChild>
+            <Link href="/alerts/inbox">Open inbox</Link>
+          </Button>
+        </div>
+      </ContentLayout>
+    );
   }
 
   const resolvedSearchParams = await searchParams;
@@ -103,7 +118,7 @@ export default async function AlertsPage({ searchParams }: AlertsPageProps) {
 
   return (
     <ContentLayout title="Alerts" icon={<BellRing />}>
-      {!hasError ? (
+      {isCloud() && !hasError ? (
         <AlertsLighthouseContext
           totalCount={apiMeta?.pagination?.count ?? alerts.length}
           editingAlert={editingAlert}

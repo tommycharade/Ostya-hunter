@@ -30,6 +30,7 @@ export const toAlertPayload = (values: AlertFormValues): AlertPayload => ({
   name: values.name.trim(),
   description: values.description.trim(),
   enabled: values.enabled,
+  ...(values.source ? { source: values.source } : {}),
   trigger: values.frequency,
   condition: values.condition,
   recipientEmails: normalizeRecipientEmails(values.recipientEmails),
@@ -52,6 +53,7 @@ export const getEmptyAlertFormDefaults = (
 export const getAlertFormDefaults = (alert: AlertRule): AlertFormValues => ({
   name: alert.attributes.name,
   description: alert.attributes.description,
+  ...(alert.attributes.source ? { source: alert.attributes.source } : {}),
   frequency: alert.attributes.trigger,
   condition: alert.attributes.condition,
   recipientEmails: alert.attributes.recipient_emails ?? [],

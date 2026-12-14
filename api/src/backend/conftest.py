@@ -567,6 +567,7 @@ def set_user_admin_roles_fixture(create_test_user, tenants_fixture):
                 manage_billing=True,
                 manage_providers=True,
                 manage_integrations=True,
+                manage_alerts=True,
                 manage_scans=True,
                 unlimited_visibility=True,
             )
@@ -885,6 +886,7 @@ def roles_fixture(tenants_fixture):
         manage_providers=True,
         manage_integrations=True,
         manage_scans=True,
+        manage_alerts=True,
         unlimited_visibility=True,
     )
     role4 = Role.objects.create(

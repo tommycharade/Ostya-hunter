@@ -1,0 +1,615 @@
+Region,Service,Operation,Classification,Queue evidence,Scoped check,Gate result,Owner,Review by
+ap-northeast-1,sts,AssumeRole,activity,Observed,,Verified during pilot,Cloud platform,2027-06-30
+ap-northeast-1,ec2,AuthorizeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,kms,CancelKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,signin,ConsoleLogin,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,rds,CreateDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,ec2,CreateFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,cloudtrail,CreateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,ec2,CreateVolume,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,s3-account,DeleteAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,s3,DeleteBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+ap-northeast-1,s3,DeleteBucketPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,config,DeleteConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,ec2,DeleteFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,s3-account,DeletePublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,cloudtrail,DeleteTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,ec2,DisableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,kms,DisableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,ec2,EnableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,kms,EnableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,sts,GetFederationToken,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,rds,ModifyDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,ec2,ModifySecurityGroupRules,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,s3-account,PutAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,s3,PutBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+ap-northeast-1,s3,PutBucketPublicAccessBlock,check,Observed,s3_bucket_level_public_access_block,Verified during pilot,Cloud platform,2027-06-30
+ap-northeast-1,config,PutConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,s3-account,PutPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,ec2,RevokeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,ec2,RunInstances,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,kms,ScheduleKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,config,StartConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,cloudtrail,StartLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,config,StopConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,cloudtrail,StopLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-1,cloudtrail,UpdateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,sts,AssumeRole,activity,Observed,,Verified during pilot,Cloud platform,2027-06-30
+ap-northeast-2,ec2,AuthorizeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,kms,CancelKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,signin,ConsoleLogin,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,rds,CreateDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,ec2,CreateFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,cloudtrail,CreateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,ec2,CreateVolume,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,s3-account,DeleteAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,s3,DeleteBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+ap-northeast-2,s3,DeleteBucketPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,config,DeleteConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,ec2,DeleteFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,s3-account,DeletePublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,cloudtrail,DeleteTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,ec2,DisableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,kms,DisableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,ec2,EnableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,kms,EnableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,sts,GetFederationToken,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,rds,ModifyDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,ec2,ModifySecurityGroupRules,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,s3-account,PutAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,s3,PutBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+ap-northeast-2,s3,PutBucketPublicAccessBlock,check,Observed,s3_bucket_level_public_access_block,Verified during pilot,Cloud platform,2027-06-30
+ap-northeast-2,config,PutConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,s3-account,PutPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,ec2,RevokeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,ec2,RunInstances,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,kms,ScheduleKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,config,StartConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,cloudtrail,StartLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,config,StopConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,cloudtrail,StopLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-2,cloudtrail,UpdateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,sts,AssumeRole,activity,Observed,,Verified during pilot,Cloud platform,2027-06-30
+ap-northeast-3,ec2,AuthorizeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,kms,CancelKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,signin,ConsoleLogin,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,rds,CreateDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,ec2,CreateFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,cloudtrail,CreateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,ec2,CreateVolume,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,s3-account,DeleteAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,s3,DeleteBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+ap-northeast-3,s3,DeleteBucketPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,config,DeleteConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,ec2,DeleteFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,s3-account,DeletePublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,cloudtrail,DeleteTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,ec2,DisableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,kms,DisableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,ec2,EnableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,kms,EnableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,sts,GetFederationToken,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,rds,ModifyDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,ec2,ModifySecurityGroupRules,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,s3-account,PutAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,s3,PutBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+ap-northeast-3,s3,PutBucketPublicAccessBlock,check,Observed,s3_bucket_level_public_access_block,Verified during pilot,Cloud platform,2027-06-30
+ap-northeast-3,config,PutConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,s3-account,PutPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,ec2,RevokeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,ec2,RunInstances,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,kms,ScheduleKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,config,StartConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,cloudtrail,StartLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,config,StopConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,cloudtrail,StopLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-northeast-3,cloudtrail,UpdateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,sts,AssumeRole,activity,Observed,,Verified during pilot,Cloud platform,2027-06-30
+ap-south-1,ec2,AuthorizeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,kms,CancelKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,signin,ConsoleLogin,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,rds,CreateDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,ec2,CreateFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,cloudtrail,CreateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,ec2,CreateVolume,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,s3-account,DeleteAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,s3,DeleteBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+ap-south-1,s3,DeleteBucketPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,config,DeleteConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,ec2,DeleteFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,s3-account,DeletePublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,cloudtrail,DeleteTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,ec2,DisableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,kms,DisableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,ec2,EnableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,kms,EnableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,sts,GetFederationToken,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,rds,ModifyDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,ec2,ModifySecurityGroupRules,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,s3-account,PutAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,s3,PutBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+ap-south-1,s3,PutBucketPublicAccessBlock,check,Observed,s3_bucket_level_public_access_block,Verified during pilot,Cloud platform,2027-06-30
+ap-south-1,config,PutConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,s3-account,PutPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,ec2,RevokeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,ec2,RunInstances,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,kms,ScheduleKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,config,StartConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,cloudtrail,StartLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,config,StopConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,cloudtrail,StopLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-south-1,cloudtrail,UpdateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,sts,AssumeRole,activity,Observed,,Verified during pilot,Cloud platform,2027-06-30
+ap-southeast-1,ec2,AuthorizeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,kms,CancelKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,signin,ConsoleLogin,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,rds,CreateDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,ec2,CreateFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,cloudtrail,CreateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,ec2,CreateVolume,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,s3-account,DeleteAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,s3,DeleteBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+ap-southeast-1,s3,DeleteBucketPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,config,DeleteConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,ec2,DeleteFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,s3-account,DeletePublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,cloudtrail,DeleteTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,ec2,DisableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,kms,DisableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,ec2,EnableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,kms,EnableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,sts,GetFederationToken,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,rds,ModifyDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,ec2,ModifySecurityGroupRules,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,s3-account,PutAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,s3,PutBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+ap-southeast-1,s3,PutBucketPublicAccessBlock,check,Observed,s3_bucket_level_public_access_block,Verified during pilot,Cloud platform,2027-06-30
+ap-southeast-1,config,PutConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,s3-account,PutPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,ec2,RevokeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,ec2,RunInstances,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,kms,ScheduleKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,config,StartConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,cloudtrail,StartLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,config,StopConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,cloudtrail,StopLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-1,cloudtrail,UpdateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,sts,AssumeRole,activity,Observed,,Verified during pilot,Cloud platform,2027-06-30
+ap-southeast-2,ec2,AuthorizeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,kms,CancelKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,signin,ConsoleLogin,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,rds,CreateDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,ec2,CreateFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,cloudtrail,CreateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,ec2,CreateVolume,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,s3-account,DeleteAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,s3,DeleteBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+ap-southeast-2,s3,DeleteBucketPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,config,DeleteConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,ec2,DeleteFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,s3-account,DeletePublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,cloudtrail,DeleteTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,ec2,DisableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,kms,DisableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,ec2,EnableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,kms,EnableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,sts,GetFederationToken,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,rds,ModifyDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,ec2,ModifySecurityGroupRules,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,s3-account,PutAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,s3,PutBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+ap-southeast-2,s3,PutBucketPublicAccessBlock,check,Observed,s3_bucket_level_public_access_block,Verified during pilot,Cloud platform,2027-06-30
+ap-southeast-2,config,PutConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,s3-account,PutPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,ec2,RevokeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,ec2,RunInstances,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,kms,ScheduleKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,config,StartConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,cloudtrail,StartLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,config,StopConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,cloudtrail,StopLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ap-southeast-2,cloudtrail,UpdateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,sts,AssumeRole,activity,Observed,,Verified during pilot,Cloud platform,2027-06-30
+ca-central-1,ec2,AuthorizeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,kms,CancelKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,signin,ConsoleLogin,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,rds,CreateDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,ec2,CreateFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,cloudtrail,CreateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,ec2,CreateVolume,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,s3-account,DeleteAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,s3,DeleteBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+ca-central-1,s3,DeleteBucketPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,config,DeleteConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,ec2,DeleteFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,s3-account,DeletePublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,cloudtrail,DeleteTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,ec2,DisableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,kms,DisableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,ec2,EnableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,kms,EnableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,sts,GetFederationToken,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,rds,ModifyDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,ec2,ModifySecurityGroupRules,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,s3-account,PutAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,s3,PutBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+ca-central-1,s3,PutBucketPublicAccessBlock,check,Observed,s3_bucket_level_public_access_block,Verified during pilot,Cloud platform,2027-06-30
+ca-central-1,config,PutConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,s3-account,PutPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,ec2,RevokeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,ec2,RunInstances,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,kms,ScheduleKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,config,StartConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,cloudtrail,StartLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,config,StopConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,cloudtrail,StopLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+ca-central-1,cloudtrail,UpdateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,sts,AssumeRole,activity,Observed,,Verified during pilot,Cloud platform,2027-06-30
+eu-central-1,ec2,AuthorizeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,kms,CancelKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,signin,ConsoleLogin,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,rds,CreateDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,ec2,CreateFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,cloudtrail,CreateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,ec2,CreateVolume,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,s3-account,DeleteAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,s3,DeleteBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+eu-central-1,s3,DeleteBucketPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,config,DeleteConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,ec2,DeleteFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,s3-account,DeletePublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,cloudtrail,DeleteTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,ec2,DisableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,kms,DisableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,ec2,EnableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,kms,EnableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,sts,GetFederationToken,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,rds,ModifyDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,ec2,ModifySecurityGroupRules,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,s3-account,PutAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,s3,PutBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+eu-central-1,s3,PutBucketPublicAccessBlock,check,Observed,s3_bucket_level_public_access_block,Verified during pilot,Cloud platform,2027-06-30
+eu-central-1,config,PutConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,s3-account,PutPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,ec2,RevokeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,ec2,RunInstances,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,kms,ScheduleKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,config,StartConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,cloudtrail,StartLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,config,StopConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,cloudtrail,StopLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-central-1,cloudtrail,UpdateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,sts,AssumeRole,activity,Observed,,Verified during pilot,Cloud platform,2027-06-30
+eu-north-1,ec2,AuthorizeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,kms,CancelKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,signin,ConsoleLogin,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,rds,CreateDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,ec2,CreateFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,cloudtrail,CreateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,ec2,CreateVolume,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,s3-account,DeleteAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,s3,DeleteBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+eu-north-1,s3,DeleteBucketPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,config,DeleteConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,ec2,DeleteFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,s3-account,DeletePublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,cloudtrail,DeleteTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,ec2,DisableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,kms,DisableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,ec2,EnableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,kms,EnableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,sts,GetFederationToken,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,rds,ModifyDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,ec2,ModifySecurityGroupRules,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,s3-account,PutAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,s3,PutBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+eu-north-1,s3,PutBucketPublicAccessBlock,check,Observed,s3_bucket_level_public_access_block,Verified during pilot,Cloud platform,2027-06-30
+eu-north-1,config,PutConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,s3-account,PutPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,ec2,RevokeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,ec2,RunInstances,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,kms,ScheduleKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,config,StartConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,cloudtrail,StartLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,config,StopConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,cloudtrail,StopLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-north-1,cloudtrail,UpdateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,sts,AssumeRole,activity,Observed,,Verified during pilot,Cloud platform,2027-06-30
+eu-west-1,ec2,AuthorizeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,kms,CancelKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,signin,ConsoleLogin,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,rds,CreateDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,ec2,CreateFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,cloudtrail,CreateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,ec2,CreateVolume,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,s3-account,DeleteAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,s3,DeleteBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+eu-west-1,s3,DeleteBucketPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,config,DeleteConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,ec2,DeleteFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,s3-account,DeletePublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,cloudtrail,DeleteTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,ec2,DisableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,kms,DisableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,ec2,EnableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,kms,EnableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,sts,GetFederationToken,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,rds,ModifyDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,ec2,ModifySecurityGroupRules,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,s3-account,PutAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,s3,PutBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+eu-west-1,s3,PutBucketPublicAccessBlock,check,Observed,s3_bucket_level_public_access_block,Verified during pilot,Cloud platform,2027-06-30
+eu-west-1,config,PutConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,s3-account,PutPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,ec2,RevokeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,ec2,RunInstances,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,kms,ScheduleKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,config,StartConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,cloudtrail,StartLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,config,StopConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,cloudtrail,StopLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-1,cloudtrail,UpdateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,sts,AssumeRole,activity,Observed,,Verified during pilot,Cloud platform,2027-06-30
+eu-west-2,ec2,AuthorizeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,kms,CancelKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,signin,ConsoleLogin,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,rds,CreateDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,ec2,CreateFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,cloudtrail,CreateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,ec2,CreateVolume,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,s3-account,DeleteAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,s3,DeleteBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+eu-west-2,s3,DeleteBucketPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,config,DeleteConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,ec2,DeleteFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,s3-account,DeletePublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,cloudtrail,DeleteTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,ec2,DisableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,kms,DisableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,ec2,EnableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,kms,EnableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,sts,GetFederationToken,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,rds,ModifyDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,ec2,ModifySecurityGroupRules,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,s3-account,PutAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,s3,PutBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+eu-west-2,s3,PutBucketPublicAccessBlock,check,Observed,s3_bucket_level_public_access_block,Verified during pilot,Cloud platform,2027-06-30
+eu-west-2,config,PutConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,s3-account,PutPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,ec2,RevokeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,ec2,RunInstances,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,kms,ScheduleKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,config,StartConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,cloudtrail,StartLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,config,StopConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,cloudtrail,StopLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-2,cloudtrail,UpdateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,sts,AssumeRole,activity,Observed,,Verified during pilot,Cloud platform,2027-06-30
+eu-west-3,ec2,AuthorizeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,kms,CancelKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,signin,ConsoleLogin,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,rds,CreateDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,ec2,CreateFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,cloudtrail,CreateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,ec2,CreateVolume,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,s3-account,DeleteAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,s3,DeleteBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+eu-west-3,s3,DeleteBucketPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,config,DeleteConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,ec2,DeleteFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,s3-account,DeletePublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,cloudtrail,DeleteTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,ec2,DisableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,kms,DisableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,ec2,EnableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,kms,EnableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,sts,GetFederationToken,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,rds,ModifyDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,ec2,ModifySecurityGroupRules,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,s3-account,PutAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,s3,PutBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+eu-west-3,s3,PutBucketPublicAccessBlock,check,Observed,s3_bucket_level_public_access_block,Verified during pilot,Cloud platform,2027-06-30
+eu-west-3,config,PutConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,s3-account,PutPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,ec2,RevokeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,ec2,RunInstances,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,kms,ScheduleKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,config,StartConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,cloudtrail,StartLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,config,StopConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,cloudtrail,StopLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+eu-west-3,cloudtrail,UpdateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,sts,AssumeRole,activity,Observed,,Verified during pilot,Cloud platform,2027-06-30
+sa-east-1,ec2,AuthorizeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,kms,CancelKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,signin,ConsoleLogin,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,rds,CreateDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,ec2,CreateFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,cloudtrail,CreateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,ec2,CreateVolume,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,s3-account,DeleteAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,s3,DeleteBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+sa-east-1,s3,DeleteBucketPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,config,DeleteConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,ec2,DeleteFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,s3-account,DeletePublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,cloudtrail,DeleteTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,ec2,DisableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,kms,DisableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,ec2,EnableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,kms,EnableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,sts,GetFederationToken,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,rds,ModifyDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,ec2,ModifySecurityGroupRules,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,s3-account,PutAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,s3,PutBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+sa-east-1,s3,PutBucketPublicAccessBlock,check,Observed,s3_bucket_level_public_access_block,Verified during pilot,Cloud platform,2027-06-30
+sa-east-1,config,PutConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,s3-account,PutPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,ec2,RevokeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,ec2,RunInstances,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,kms,ScheduleKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,config,StartConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,cloudtrail,StartLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,config,StopConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,cloudtrail,StopLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+sa-east-1,cloudtrail,UpdateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,sts,AssumeRole,activity,Observed,,Verified during pilot,Cloud platform,2027-06-30
+us-east-1,iam,AttachGroupPolicy,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,organizations,AttachPolicy,unsupported,No pilot proof,,Unsupported,Cloud platform,2027-06-30
+us-east-1,iam,AttachRolePolicy,check,Observed,iam_role_administratoraccess_policy,Verified during pilot,Cloud platform,2027-06-30
+us-east-1,iam,AttachUserPolicy,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,ec2,AuthorizeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,kms,CancelKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,route53,ChangeResourceRecordSets,unsupported,No pilot proof,,Unsupported,Cloud platform,2027-06-30
+us-east-1,signin,ConsoleLogin,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,iam,CreateAccessKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,rds,CreateDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,ec2,CreateFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,iam,CreateRole,unsupported,No pilot proof,,Unsupported,Cloud platform,2027-06-30
+us-east-1,cloudtrail,CreateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,ec2,CreateVolume,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,iam,DeleteAccessKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,s3-account,DeleteAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,s3,DeleteBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+us-east-1,s3,DeleteBucketPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,config,DeleteConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,ec2,DeleteFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,s3-account,DeletePublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,iam,DeleteRole,unsupported,No pilot proof,,Unsupported,Cloud platform,2027-06-30
+us-east-1,iam,DeleteRolePolicy,unsupported,No pilot proof,,Unsupported,Cloud platform,2027-06-30
+us-east-1,cloudtrail,DeleteTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,iam,DetachGroupPolicy,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,organizations,DetachPolicy,unsupported,No pilot proof,,Unsupported,Cloud platform,2027-06-30
+us-east-1,iam,DetachRolePolicy,check,Observed,iam_role_administratoraccess_policy,Verified during pilot,Cloud platform,2027-06-30
+us-east-1,iam,DetachUserPolicy,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,ec2,DisableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,kms,DisableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,ec2,EnableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,kms,EnableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,sts,GetFederationToken,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,rds,ModifyDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,ec2,ModifySecurityGroupRules,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,s3-account,PutAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,s3,PutBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+us-east-1,s3,PutBucketPublicAccessBlock,check,Observed,s3_bucket_level_public_access_block,Verified during pilot,Cloud platform,2027-06-30
+us-east-1,config,PutConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,s3-account,PutPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,iam,PutRolePolicy,check,Observed,iam_inline_policy_no_administrative_privileges,Verified during pilot,Cloud platform,2027-06-30
+us-east-1,ec2,RevokeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,ec2,RunInstances,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,kms,ScheduleKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,config,StartConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,cloudtrail,StartLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,config,StopConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,cloudtrail,StopLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,iam,UpdateAccessKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,cloudfront,UpdateDistribution,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,organizations,UpdatePolicy,unsupported,No pilot proof,,Unsupported,Cloud platform,2027-06-30
+us-east-1,cloudtrail,UpdateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-1,waf-global,UpdateWebACL,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,sts,AssumeRole,activity,Observed,,Verified during pilot,Cloud platform,2027-06-30
+us-east-2,ec2,AuthorizeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,kms,CancelKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,signin,ConsoleLogin,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,rds,CreateDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,ec2,CreateFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,cloudtrail,CreateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,ec2,CreateVolume,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,s3-account,DeleteAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,s3,DeleteBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+us-east-2,s3,DeleteBucketPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,config,DeleteConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,ec2,DeleteFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,s3-account,DeletePublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,cloudtrail,DeleteTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,ec2,DisableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,kms,DisableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,ec2,EnableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,kms,EnableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,sts,GetFederationToken,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,rds,ModifyDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,ec2,ModifySecurityGroupRules,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,s3-account,PutAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,s3,PutBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+us-east-2,s3,PutBucketPublicAccessBlock,check,Observed,s3_bucket_level_public_access_block,Verified during pilot,Cloud platform,2027-06-30
+us-east-2,config,PutConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,s3-account,PutPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,ec2,RevokeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,ec2,RunInstances,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,kms,ScheduleKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,config,StartConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,cloudtrail,StartLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,config,StopConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,cloudtrail,StopLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-east-2,cloudtrail,UpdateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,sts,AssumeRole,activity,Observed,,Verified during pilot,Cloud platform,2027-06-30
+us-west-1,ec2,AuthorizeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,kms,CancelKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,signin,ConsoleLogin,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,rds,CreateDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,ec2,CreateFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,cloudtrail,CreateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,ec2,CreateVolume,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,s3-account,DeleteAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,s3,DeleteBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+us-west-1,s3,DeleteBucketPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,config,DeleteConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,ec2,DeleteFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,s3-account,DeletePublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,cloudtrail,DeleteTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,ec2,DisableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,kms,DisableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,ec2,EnableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,kms,EnableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,sts,GetFederationToken,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,rds,ModifyDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,ec2,ModifySecurityGroupRules,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,s3-account,PutAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,s3,PutBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+us-west-1,s3,PutBucketPublicAccessBlock,check,Observed,s3_bucket_level_public_access_block,Verified during pilot,Cloud platform,2027-06-30
+us-west-1,config,PutConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,s3-account,PutPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,ec2,RevokeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,ec2,RunInstances,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,kms,ScheduleKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,config,StartConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,cloudtrail,StartLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,config,StopConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,cloudtrail,StopLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-1,cloudtrail,UpdateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,sts,AssumeRole,activity,Observed,,Verified during pilot,Cloud platform,2027-06-30
+us-west-2,ec2,AuthorizeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,kms,CancelKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,signin,ConsoleLogin,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,rds,CreateDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,ec2,CreateFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,cloudtrail,CreateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,ec2,CreateVolume,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,s3-account,DeleteAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,s3,DeleteBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+us-west-2,s3,DeleteBucketPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,config,DeleteConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,ec2,DeleteFlowLogs,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,s3-account,DeletePublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,cloudtrail,DeleteTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,ec2,DisableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,kms,DisableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,ec2,EnableEbsEncryptionByDefault,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,kms,EnableKey,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,sts,GetFederationToken,activity,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,rds,ModifyDBInstance,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,ec2,ModifySecurityGroupRules,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,s3-account,PutAccountPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,s3,PutBucketPolicy,check,Observed,s3_bucket_public_access,Verified during pilot,Cloud platform,2027-06-30
+us-west-2,s3,PutBucketPublicAccessBlock,check,Observed,s3_bucket_level_public_access_block,Verified during pilot,Cloud platform,2027-06-30
+us-west-2,config,PutConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,s3-account,PutPublicAccessBlock,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,ec2,RevokeSecurityGroupIngress,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,ec2,RunInstances,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,kms,ScheduleKeyDeletion,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,config,StartConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,cloudtrail,StartLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,config,StopConfigurationRecorder,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,cloudtrail,StopLogging,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30
+us-west-2,cloudtrail,UpdateTrail,check,No pilot proof,,No fresh end-to-end proof,Cloud platform,2027-06-30

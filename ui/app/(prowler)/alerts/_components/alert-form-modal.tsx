@@ -13,12 +13,15 @@ import {
   type AlertPreviewResponse,
   type AlertRecipient,
   type AlertRule,
+  type AlertSource,
   type AlertTriggerKind,
+  type FilterOmission,
 } from "@/app/(prowler)/alerts/_types";
 import type { FilterChip } from "@/components/filters/filter-summary-strip";
 import { FilterSummaryStrip } from "@/components/filters/filter-summary-strip";
 import { FindingsFilterBatchControls } from "@/components/findings/findings-filters";
 import {
+  Checkbox,
   Badge,
   Button,
   Card,
@@ -46,6 +49,7 @@ import {
   MultiSelectValue,
 } from "@/components/shadcn/select/multiselect";
 import { useMountEffect } from "@/hooks/use-mount-effect";
+import { isCloud } from "@/lib/shared/env";
 import type { ScanEntity } from "@/types";
 import type { ProviderProps } from "@/types/providers";
 
@@ -76,6 +80,7 @@ interface AlertFormModalProps {
   uniqueGroups?: string[];
   editingAlert?: AlertRule | null;
   seededCondition?: AlertCondition | null;
+  omissions?: FilterOmission[];
   selectedFindingsFilterChips?: FilterChip[];
   defaultName?: string;
   onOpenChange: (open: boolean) => void;
@@ -152,6 +157,21 @@ const getPreviewSeverityLabel = (severity: string): string =>
 
 const getPreviewMessage = (data: AlertPreviewResponse): string => {
   const totalFindings = data.summary.finding_count_total ?? 0;
+  if (data.coverage?.state === "Degraded")
+    return "Realtime coverage is incomplete. Live delivery is paused for affected accounts.";
+  if (data.coverage?.state === "Ready" && !totalFindings)
+    return "No open issues match this subscription.";
+  if (data.coverage?.state === "not_evaluated")
+    return "Not evaluated. No completed scan covers these filters.";
+  if (data.coverage?.state === "partial")
+    return (
+      "Partial coverage. " +
+      formatPreviewNumber(totalFindings) +
+      (totalFindings === 1 ? " observed failure. " : " observed failures. ") +
+      data.coverage.missing.join(". ")
+    );
+  if (totalFindings === 0 && data.coverage?.state === "evaluated")
+    return "No matches in the evaluated scope.";
   if (totalFindings === 0) {
     return "These filters did not match any findings for the latest scan.";
   }
@@ -205,6 +225,13 @@ const PreviewSummary = ({ preview }: { preview: PreviewState }) => {
         </span>
         <p className="text-text-neutral-secondary text-sm">
           {getPreviewMessage(data)}
+          {data.coverage?.last_completed_at && (
+            <span className="mt-1 block">
+              Last scan{" "}
+              {new Date(data.coverage.last_completed_at).toLocaleString()} ·{" "}
+              {data.coverage.observed} of {data.coverage.providers} providers
+            </span>
+          )}
         </p>
       </CardContent>
     </Card>
@@ -293,7 +320,7 @@ const AlertRecipientsSelect = ({
         <MultiSelectContent
           search={{
             placeholder: "Search recipients...",
-            emptyMessage: "No confirmed recipients found.",
+            emptyMessage: "No matching recipients.",
           }}
           width="wide"
         >
@@ -345,11 +372,14 @@ const AlertFormModalContent = ({
   uniqueGroups = [],
   editingAlert = null,
   seededCondition = null,
+  omissions = [],
   selectedFindingsFilterChips = [],
   defaultName = "Findings filter alert",
   onOpenChange,
   onSubmit,
 }: AlertFormModalProps) => {
+  const [acknowledged, setAcknowledged] = useState(false);
+  const canEditFilters = Boolean(editingAlert || !seededCondition);
   const defaults = editingAlert
     ? getAlertFormDefaults(editingAlert)
     : getEmptyAlertFormDefaults(defaultFrequency, seededCondition ?? undefined);
@@ -360,14 +390,15 @@ const AlertFormModalContent = ({
   // Local state needed: user edits are buffered until the modal form is submitted.
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(defaults.description);
+  const [source, setSource] = useState<AlertSource>(defaults.source ?? "scan");
   const [frequency, setFrequency] = useState<AlertTriggerKind>(
     defaults.frequency,
   );
   const [pendingFilters, setPendingFilters] = useState<
     Record<string, string[]>
   >(
-    editingAlert
-      ? getFindingsFiltersFromAlertCondition(editingAlert.attributes.condition)
+    canEditFilters
+      ? getFindingsFiltersFromAlertCondition(defaults.condition)
       : {},
   );
   const [selectedRecipientEmails, setSelectedRecipientEmails] = useState(
@@ -403,6 +434,7 @@ const AlertFormModalContent = ({
     name,
     description,
     frequency,
+    ...(source !== "scan" || defaults.source ? { source } : {}),
     condition,
     recipientEmails: getRecipientEmails(selectedRecipientEmails),
     slackChannels: selectedSlackChannels,
@@ -410,9 +442,9 @@ const AlertFormModalContent = ({
   });
 
   const handlePreview = async () => {
-    if (!editingAlert) return;
-
-    const seedResult = await seedAlertRule(pendingFilters);
+    const seedResult = canEditFilters
+      ? await seedAlertRule(pendingFilters)
+      : null;
     if (seedResult?.error) {
       setPreview({
         status: "error",
@@ -421,7 +453,11 @@ const AlertFormModalContent = ({
       return;
     }
 
-    const values = buildCurrentValues(seedResult.data.attributes.condition);
+    const previewCondition = {
+      ...(seedResult?.data.attributes.condition ?? defaults.condition),
+    };
+    delete previewCondition.review_token;
+    const values = buildCurrentValues(previewCondition);
     const parsed = alertFormSchema.safeParse(values);
     if (!parsed.success) {
       setPreview({
@@ -433,6 +469,7 @@ const AlertFormModalContent = ({
 
     setPreviewLoading(true);
     const result = await previewAlertCondition({
+      ...(parsed.data.source ? { source: parsed.data.source } : {}),
       condition: parsed.data.condition,
     });
     setPreviewLoading(false);
@@ -455,7 +492,8 @@ const AlertFormModalContent = ({
   };
 
   const handleSubmit = async () => {
-    const seedResult = editingAlert
+    if (omissions.length && !acknowledged) return;
+    const seedResult = canEditFilters
       ? await seedAlertRule(pendingFilters)
       : null;
     if (seedResult?.error) {
@@ -503,17 +541,14 @@ const AlertFormModalContent = ({
       onOpenChange={onOpenChange}
       title={editingAlert ? "Edit Alert" : "Create Alert"}
       description={
-        editingAlert
-          ? "Update recipients, frequency, and finding filters for this alert."
+        canEditFilters
+          ? "Choose recipients, frequency and finding filters."
           : "Create an alert from the current Findings filters."
       }
       onOpenAutoFocus={allowInitialDialogFocus}
-      size={editingAlert ? "5xl" : "xl"}
-      className={
-        editingAlert
-          ? "minimal-scrollbar max-h-[calc(100vh-2rem)] overflow-y-auto"
-          : undefined
-      }
+      size={canEditFilters ? "5xl" : "xl"}
+      scrollable
+      className="minimal-scrollbar"
     >
       <div className="flex flex-col gap-4">
         <FilterSummaryStrip chips={selectedFindingsFilterChips} />
@@ -538,6 +573,36 @@ const AlertFormModalContent = ({
           />
         </Field>
         <Field>
+          <FieldLabel htmlFor="alert-source">Source</FieldLabel>
+          <Select
+            value={source}
+            onValueChange={(value) => {
+              setSource(value as AlertSource);
+              setPreview(null);
+            }}
+          >
+            <SelectTrigger id="alert-source" aria-label="Source">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent width="wide" className="z-[60]">
+              <SelectItem value="scan">Scan</SelectItem>
+              <SelectItem value="realtime">Realtime</SelectItem>
+              <SelectItem value="either">Either</SelectItem>
+            </SelectContent>
+          </Select>
+          {source !== "scan" && (
+            <p className="text-text-neutral-secondary text-sm">
+              Requires an entitled AWS account with verified coverage.{" "}
+              {source === "either"
+                ? "Scan and Realtime share one alert per occurrence."
+                : "Only confirmed Realtime failures trigger alerts."}{" "}
+              <a className="underline" href="/realtime">
+                Check coverage
+              </a>
+            </p>
+          )}
+        </Field>
+        <Field>
           <FieldLabel htmlFor="alert-frequency">Frequency</FieldLabel>
           <Select
             value={frequency}
@@ -552,7 +617,11 @@ const AlertFormModalContent = ({
             <SelectContent width="wide" className="z-[60]">
               {ALERT_FREQUENCY_OPTIONS.map((option) => (
                 <SelectItem key={option.value} value={option.value}>
-                  {option.label}
+                  {source === "scan" || option.value === "daily"
+                    ? option.label
+                    : option.value === "both"
+                      ? "Immediately and daily"
+                      : "Immediately"}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -568,17 +637,25 @@ const AlertFormModalContent = ({
             <FieldError>{errors.recipientEmails}</FieldError>
           )}
         </Field>
-        <Field>
-          <SlackChannelsField
-            selectedChannelIds={selectedSlackChannels}
-            storedChannels={editingAlert?.attributes.slack_channels ?? []}
-            onValuesChange={setSelectedSlackChannels}
-          />
-          {errors.slackChannels && (
-            <FieldError>{errors.slackChannels}</FieldError>
-          )}
-        </Field>
-        {editingAlert && (
+        {isCloud() ? (
+          <Field>
+            <SlackChannelsField
+              selectedChannelIds={selectedSlackChannels}
+              storedChannels={editingAlert?.attributes.slack_channels ?? []}
+              onValuesChange={setSelectedSlackChannels}
+            />
+            {errors.slackChannels && (
+              <FieldError>{errors.slackChannels}</FieldError>
+            )}
+          </Field>
+        ) : (
+          <p className="text-text-neutral-secondary text-sm">
+            Personal rules notify you. Shared rules notify the team and backup
+            owner. Selected members also receive inbox alerts and, when
+            configured, email. Daily digests cover the previous UTC day.
+          </p>
+        )}
+        {canEditFilters && (
           <div className="flex flex-col gap-3">
             <Card variant="inner" padding="sm">
               <CardContent className="flex flex-col gap-3">
@@ -604,23 +681,54 @@ const AlertFormModalContent = ({
                 />
               </CardContent>
             </Card>
-            {(previewLoading || preview) && (
-              <div className="pt-1">
-                {previewLoading ? (
-                  <PreviewSummarySkeleton />
-                ) : (
-                  preview && <PreviewSummary preview={preview} />
-                )}
-              </div>
+          </div>
+        )}
+        {(previewLoading || preview) && (
+          <div className="pt-1">
+            {previewLoading ? (
+              <PreviewSummarySkeleton />
+            ) : (
+              preview && <PreviewSummary preview={preview} />
             )}
           </div>
+        )}
+        {omissions.length > 0 && (
+          <Card variant="inner" padding="sm">
+            <CardContent className="flex flex-col gap-3 text-sm">
+              <h3 className="font-semibold">Review omitted filters</h3>
+              <p>
+                Only unmuted failures count. These filters will be left out of
+                future evaluations.
+              </p>
+              <ul className="flex flex-col gap-1">
+                {omissions.map((item) => (
+                  <li key={item.field} className="wrap-anywhere">
+                    <strong>
+                      {item.field
+                        .split("__")[0]
+                        .replaceAll("_", " ")
+                        .replace(/^./, (c) => c.toUpperCase())}
+                    </strong>{" "}
+                    · {item.reason}
+                  </li>
+                ))}
+              </ul>
+              <label className="flex items-start gap-2">
+                <Checkbox
+                  checked={acknowledged}
+                  onCheckedChange={(value) => setAcknowledged(value === true)}
+                />
+                I accept the wider scope of this alert
+              </label>
+            </CardContent>
+          </Card>
         )}
         {errors.root && (
           <div className="text-text-error-primary text-sm">{errors.root}</div>
         )}
         {/* mt-4 lifts the gap-4 container spacing to 32px so the distance to
             the footer matches the launch scan and triage note modals. */}
-        <div className="mt-4 flex w-full justify-between gap-4">
+        <div className="mt-4 flex w-full flex-wrap justify-between gap-2 sm:gap-4">
           <Button
             variant="outline"
             size="lg"
@@ -628,18 +736,20 @@ const AlertFormModalContent = ({
           >
             Cancel
           </Button>
-          <div className="flex gap-4">
-            {editingAlert && (
-              <Button
-                variant="outline"
-                size="lg"
-                onClick={handlePreview}
-                disabled={previewLoading || saving}
-              >
-                {previewLoading ? "Running..." : "Test"}
-              </Button>
-            )}
-            <Button size="lg" onClick={handleSubmit} disabled={saving}>
+          <div className="ml-auto flex gap-2 sm:gap-4">
+            <Button
+              variant="outline"
+              size="lg"
+              onClick={handlePreview}
+              disabled={previewLoading || saving}
+            >
+              {previewLoading ? "Running..." : "Test"}
+            </Button>
+            <Button
+              size="lg"
+              onClick={handleSubmit}
+              disabled={saving || (omissions.length > 0 && !acknowledged)}
+            >
               {submitLabel}
             </Button>
           </div>
