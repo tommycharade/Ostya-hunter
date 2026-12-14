@@ -256,6 +256,7 @@ def scan_time(row):
             ):
                 return when
         except (ValueError, TypeError):
+            # Malformed provider timestamps fall back to the scan start below.
             pass
     return row.scan.started_at
 

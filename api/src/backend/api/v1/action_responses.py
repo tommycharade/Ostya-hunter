@@ -160,3 +160,68 @@ class MonitorTimelineRead(ActionResource):
 
     class Meta:
         resource_name = "monitor-timelines"
+
+
+class DiscoveryAccessRead(ActionResource):
+    rights = serializers.ListField(child=serializers.CharField())
+    roles = serializers.ListField(child=serializers.DictField(), required=False)
+    rules = serializers.DictField(required=False)
+    frozen = serializers.BooleanField(required=False)
+
+    class Meta:
+        resource_name = "discovery-access"
+
+
+class DiscoveryCandidateRead(ActionResource):
+    name = serializers.CharField()
+    kind = serializers.CharField()
+    account = serializers.CharField()
+    region = serializers.CharField()
+    registered = serializers.BooleanField()
+    reason = serializers.CharField(allow_blank=True)
+    observed = serializers.DateTimeField(allow_null=True)
+
+    class Meta:
+        resource_name = "discovery-candidates"
+
+
+class DiscoveryApprovalRead(ActionResource):
+    digest = serializers.CharField()
+    template = serializers.CharField()
+
+    class Meta:
+        resource_name = "discovery-setup"
+
+
+class DiscoveryPreparationRead(DiscoveryApprovalRead):
+    ticket = serializers.CharField()
+    expires = serializers.DateTimeField()
+    name = serializers.CharField()
+    account = serializers.CharField()
+    region = serializers.CharField()
+    processing = serializers.CharField()
+    retention = serializers.IntegerField()
+    hold = serializers.BooleanField()
+    revision = serializers.IntegerField()
+
+
+class DiscoveryHandoffRead(DiscoveryApprovalRead):
+    source = serializers.UUIDField()
+    runtime = serializers.UUIDField()
+    ticket = serializers.CharField()
+    expires = serializers.DateTimeField()
+    account = serializers.CharField()
+    region = serializers.CharField()
+    stack = serializers.CharField()
+
+
+class DiscoveryStateRead(ActionResource):
+    source = serializers.UUIDField()
+    state = serializers.CharField()
+
+    class Meta:
+        resource_name = "discovery-setup"
+
+
+class DiscoveryCompletionRead(DiscoveryStateRead):
+    runtime = serializers.UUIDField()

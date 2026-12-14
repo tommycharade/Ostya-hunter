@@ -219,6 +219,7 @@ def receive(c, region, source, data, now, ack=None):
     if ack and connection.in_atomic_block:
         raise RuntimeError("outer_transaction")
     receipt = None
+    created = False
     issue = ""
     transit = False
     with rls_transaction(str(c.tenant_id)):

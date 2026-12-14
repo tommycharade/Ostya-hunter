@@ -135,23 +135,21 @@ def test_downgrade_and_legacy(monitor, authenticated_client):
         == "scan"
     )
     for source in ("realtime", "either", "invalid"):
-        assert (
-            write(
-                authenticated_client,
-                BASE,
-                {
-                    "name": "no access",
-                    "trigger": "daily",
-                    "source": source,
-                    "condition": {
-                        "op": "count_gte",
-                        "filter": {"severity": ["high"]},
-                        "value": 1,
-                    },
+        response = write(
+            authenticated_client,
+            BASE,
+            {
+                "name": "no access",
+                "trigger": "daily",
+                "source": source,
+                "condition": {
+                    "op": "count_gte",
+                    "filter": {"severity": ["high"]},
+                    "value": 1,
                 },
-            ).status_code
-            == 400
+            },
         )
+        assert response.status_code == 400
 
 
 @pytest.mark.parametrize(

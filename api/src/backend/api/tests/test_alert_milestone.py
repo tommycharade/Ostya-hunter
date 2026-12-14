@@ -18,7 +18,6 @@ from api.models import (
     UserRoleRelationship,
 )
 from api.tests.test_alerts import BASE, BOX, COND, create, write
-from api.tests.test_alerts import pending as pending
 from django.utils import timezone
 
 pytestmark = pytest.mark.django_db
@@ -261,16 +260,16 @@ def test_transfer_rejects_stale_missing_foreign_and_broader(
         {"backup_id": None},
         {"provider_scope": [str(uuid4())]},
     ):
-        assert write(c, url, {**data, **bad}, patch=True).status_code == 400
+        response = write(c, url, {**data, **bad}, patch=True)
+        assert response.status_code == 400
     saved = attrs(write(c, url, data, patch=True))
     assert saved["team_id"] == data["team_id"]
-    assert write(c, url, data, patch=True).status_code == 400
-    assert (
-        write(
-            c, url, {"backup_id": None, "version": saved["updated_at"]}, patch=True
-        ).status_code
-        == 400
+    response = write(c, url, data, patch=True)
+    assert response.status_code == 400
+    response = write(
+        c, url, {"backup_id": None, "version": saved["updated_at"]}, patch=True
     )
+    assert response.status_code == 400
     assert attrs(c.get(url + "/health"))["revisions"][-1]["team_id"] == data["team_id"]
     with rls_transaction(str(tenant)):
         Membership.objects.filter(tenant_id=tenant, user=b).delete()
@@ -308,7 +307,8 @@ def test_archive_preserves_scoped_match_links_and_expiry(
     tenant, rule, n = pending
     url = f"{BOX}/{n.pk}/matches"
     row, other = findings_fixture
-    assert c.delete(f"{BASE}/{rule.pk}").status_code == 204
+    response = c.delete(f"{BASE}/{rule.pk}")
+    assert response.status_code == 204
     assert c.get(f"{BASE}/{rule.pk}").status_code == 404
     with rls_transaction(str(tenant)):
         Finding.objects.filter(pk=row.pk).update(muted=True)
@@ -431,11 +431,10 @@ def test_two_manager_edits_cannot_overwrite_newer_rule(transfer, authenticated_c
     result = attrs(write(c, url, assignment, patch=True))
     version = result["updated_at"]
     attrs(write(c, url, {"version": version, "name": "Approved"}, patch=True))
-    assert (
-        write(c, url, {"version": version, "name": "Outdated"}, patch=True).status_code
-        == 400
-    )
-    assert c.delete(url, HTTP_IF_MATCH=version).status_code == 400
+    response = write(c, url, {"version": version, "name": "Outdated"}, patch=True)
+    assert response.status_code == 400
+    response = c.delete(url, HTTP_IF_MATCH=version)
+    assert response.status_code == 400
     assert attrs(c.get(url))["name"] == "Approved"
     with rls_transaction(str(tenant)):
         assert AlertRule.objects.filter(

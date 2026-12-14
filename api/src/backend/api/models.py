@@ -3747,8 +3747,8 @@ class AgentSource(RowLevelSecurityProtectedModel):
         resource_name = "agent-sources"
 
 
-# Register tenant-scoped Data Discovery models with the API application.
-from api.alert_models import AlertEvaluation, AlertNotice, AlertRule  # noqa: E402,F401
+# Register tenant-scoped models with the API application.
+from api import alert_models, monitor_models, realtime_models  # noqa: E402
 from api.discovery_models import (  # noqa: E402,F401
     DiscoveryAttempt,
     DiscoveryEvent,
@@ -3760,14 +3760,15 @@ from api.discovery_models import (  # noqa: E402,F401
     DiscoverySource,
     DiscoveryUnit,
 )
-from api.monitor_models import (  # noqa: E402,F401
-    MonitorIssue,
-    MonitorMute,
-    MonitorObservation,
-)
-from api.realtime_models import (  # noqa: E402,F401
-    RealtimeAttempt,
-    RealtimeConnection,
-    RealtimeReceipt,
-    RealtimeWindow,
-)
+
+# Expose the split model definitions through the existing api.models interface.
+AlertEvaluation = alert_models.AlertEvaluation
+AlertNotice = alert_models.AlertNotice
+AlertRule = alert_models.AlertRule
+MonitorIssue = monitor_models.MonitorIssue
+MonitorMute = monitor_models.MonitorMute
+MonitorObservation = monitor_models.MonitorObservation
+RealtimeAttempt = realtime_models.RealtimeAttempt
+RealtimeConnection = realtime_models.RealtimeConnection
+RealtimeReceipt = realtime_models.RealtimeReceipt
+RealtimeWindow = realtime_models.RealtimeWindow

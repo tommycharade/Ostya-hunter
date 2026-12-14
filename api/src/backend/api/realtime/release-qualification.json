@@ -1,7 +1,7 @@
 {
   "format": 1,
   "register": "572565f654886708a5067992a14dd97542b00a6973df7a6416e1e3d90933a45f",
-  "implementation": "eadf5589697cbea7941e126a4ca405742309c1683257780023e549fd74bdb32c",
+  "implementation": "79025b940779fbf805df672417b6898ae3bba2b8efd44abbc7a6262e51b31ac2",
   "regions": [
     "ap-northeast-1",
     "ap-northeast-2",
@@ -21,622 +21,3697 @@
     "us-west-1",
     "us-west-2"
   ],
-  "digest": "824b3b3a7da4e2acdc406b902c2d861f47bd5e01ad05f65e63549fd25c478190",
+  "digest": "3419592749bc917dd6d4abd8b29456d34a995abf08d1bfe1184c7dd64face9dc",
   "results": [
-    ["ap-northeast-1", "AssumeRole", "2", "ACTIVITY"],
-    ["ap-northeast-1", "AuthorizeSecurityGroupIngress", "1", "PASS"],
-    ["ap-northeast-1", "CancelKeyDeletion", "1", "PASS"],
-    ["ap-northeast-1", "ConsoleLogin", "2", "ACTIVITY"],
-    ["ap-northeast-1", "CreateDBInstance", "1", "PASS"],
-    ["ap-northeast-1", "CreateFlowLogs", "1", "PASS"],
-    ["ap-northeast-1", "CreateTrail", "1", "PASS"],
-    ["ap-northeast-1", "CreateVolume", "1", "PASS"],
-    ["ap-northeast-1", "DeleteAccountPublicAccessBlock", "1", "PASS"],
-    ["ap-northeast-1", "DeleteBucketPolicy", "1", "PASS"],
-    ["ap-northeast-1", "DeleteBucketPublicAccessBlock", "1", "PASS"],
-    ["ap-northeast-1", "DeleteConfigurationRecorder", "1", "FAIL"],
-    ["ap-northeast-1", "DeleteFlowLogs", "1", "PASS"],
-    ["ap-northeast-1", "DeletePublicAccessBlock", "1", "PASS"],
-    ["ap-northeast-1", "DeleteTrail", "1", "PASS"],
-    ["ap-northeast-1", "DisableEbsEncryptionByDefault", "1", "PASS"],
-    ["ap-northeast-1", "DisableKey", "2", "FAIL"],
-    ["ap-northeast-1", "EnableEbsEncryptionByDefault", "1", "PASS"],
-    ["ap-northeast-1", "EnableKey", "2", "PASS"],
-    ["ap-northeast-1", "GetFederationToken", "2", "ACTIVITY"],
-    ["ap-northeast-1", "ModifyDBInstance", "1", "PASS"],
-    ["ap-northeast-1", "ModifySecurityGroupRules", "1", "PASS"],
-    ["ap-northeast-1", "PutAccountPublicAccessBlock", "1", "PASS"],
-    ["ap-northeast-1", "PutBucketPolicy", "1", "PASS"],
-    ["ap-northeast-1", "PutBucketPublicAccessBlock", "1", "PASS"],
-    ["ap-northeast-1", "PutConfigurationRecorder", "1", "FAIL"],
-    ["ap-northeast-1", "PutPublicAccessBlock", "1", "PASS"],
-    ["ap-northeast-1", "RevokeSecurityGroupIngress", "1", "PASS"],
-    ["ap-northeast-1", "RunInstances", "1", "PASS"],
-    ["ap-northeast-1", "ScheduleKeyDeletion", "1", "PASS"],
-    ["ap-northeast-1", "StartConfigurationRecorder", "1", "FAIL"],
-    ["ap-northeast-1", "StartLogging", "1", "PASS"],
-    ["ap-northeast-1", "StopConfigurationRecorder", "1", "FAIL"],
-    ["ap-northeast-1", "StopLogging", "1", "PASS"],
-    ["ap-northeast-1", "UpdateTrail", "1", "PASS"],
-    ["ap-northeast-2", "AssumeRole", "2", "ACTIVITY"],
-    ["ap-northeast-2", "AuthorizeSecurityGroupIngress", "1", "PASS"],
-    ["ap-northeast-2", "CancelKeyDeletion", "1", "PASS"],
-    ["ap-northeast-2", "ConsoleLogin", "2", "ACTIVITY"],
-    ["ap-northeast-2", "CreateDBInstance", "1", "PASS"],
-    ["ap-northeast-2", "CreateFlowLogs", "1", "PASS"],
-    ["ap-northeast-2", "CreateTrail", "1", "PASS"],
-    ["ap-northeast-2", "CreateVolume", "1", "PASS"],
-    ["ap-northeast-2", "DeleteAccountPublicAccessBlock", "1", "PASS"],
-    ["ap-northeast-2", "DeleteBucketPolicy", "1", "PASS"],
-    ["ap-northeast-2", "DeleteBucketPublicAccessBlock", "1", "PASS"],
-    ["ap-northeast-2", "DeleteConfigurationRecorder", "1", "FAIL"],
-    ["ap-northeast-2", "DeleteFlowLogs", "1", "PASS"],
-    ["ap-northeast-2", "DeletePublicAccessBlock", "1", "PASS"],
-    ["ap-northeast-2", "DeleteTrail", "1", "PASS"],
-    ["ap-northeast-2", "DisableEbsEncryptionByDefault", "1", "PASS"],
-    ["ap-northeast-2", "DisableKey", "2", "FAIL"],
-    ["ap-northeast-2", "EnableEbsEncryptionByDefault", "1", "PASS"],
-    ["ap-northeast-2", "EnableKey", "2", "PASS"],
-    ["ap-northeast-2", "GetFederationToken", "2", "ACTIVITY"],
-    ["ap-northeast-2", "ModifyDBInstance", "1", "PASS"],
-    ["ap-northeast-2", "ModifySecurityGroupRules", "1", "PASS"],
-    ["ap-northeast-2", "PutAccountPublicAccessBlock", "1", "PASS"],
-    ["ap-northeast-2", "PutBucketPolicy", "1", "PASS"],
-    ["ap-northeast-2", "PutBucketPublicAccessBlock", "1", "PASS"],
-    ["ap-northeast-2", "PutConfigurationRecorder", "1", "FAIL"],
-    ["ap-northeast-2", "PutPublicAccessBlock", "1", "PASS"],
-    ["ap-northeast-2", "RevokeSecurityGroupIngress", "1", "PASS"],
-    ["ap-northeast-2", "RunInstances", "1", "PASS"],
-    ["ap-northeast-2", "ScheduleKeyDeletion", "1", "PASS"],
-    ["ap-northeast-2", "StartConfigurationRecorder", "1", "FAIL"],
-    ["ap-northeast-2", "StartLogging", "1", "PASS"],
-    ["ap-northeast-2", "StopConfigurationRecorder", "1", "FAIL"],
-    ["ap-northeast-2", "StopLogging", "1", "PASS"],
-    ["ap-northeast-2", "UpdateTrail", "1", "PASS"],
-    ["ap-northeast-3", "AssumeRole", "2", "ACTIVITY"],
-    ["ap-northeast-3", "AuthorizeSecurityGroupIngress", "1", "PASS"],
-    ["ap-northeast-3", "CancelKeyDeletion", "1", "PASS"],
-    ["ap-northeast-3", "ConsoleLogin", "2", "ACTIVITY"],
-    ["ap-northeast-3", "CreateDBInstance", "1", "PASS"],
-    ["ap-northeast-3", "CreateFlowLogs", "1", "PASS"],
-    ["ap-northeast-3", "CreateTrail", "1", "PASS"],
-    ["ap-northeast-3", "CreateVolume", "1", "PASS"],
-    ["ap-northeast-3", "DeleteAccountPublicAccessBlock", "1", "PASS"],
-    ["ap-northeast-3", "DeleteBucketPolicy", "1", "PASS"],
-    ["ap-northeast-3", "DeleteBucketPublicAccessBlock", "1", "PASS"],
-    ["ap-northeast-3", "DeleteConfigurationRecorder", "1", "FAIL"],
-    ["ap-northeast-3", "DeleteFlowLogs", "1", "PASS"],
-    ["ap-northeast-3", "DeletePublicAccessBlock", "1", "PASS"],
-    ["ap-northeast-3", "DeleteTrail", "1", "PASS"],
-    ["ap-northeast-3", "DisableEbsEncryptionByDefault", "1", "PASS"],
-    ["ap-northeast-3", "DisableKey", "2", "FAIL"],
-    ["ap-northeast-3", "EnableEbsEncryptionByDefault", "1", "PASS"],
-    ["ap-northeast-3", "EnableKey", "2", "PASS"],
-    ["ap-northeast-3", "GetFederationToken", "2", "ACTIVITY"],
-    ["ap-northeast-3", "ModifyDBInstance", "1", "PASS"],
-    ["ap-northeast-3", "ModifySecurityGroupRules", "1", "PASS"],
-    ["ap-northeast-3", "PutAccountPublicAccessBlock", "1", "PASS"],
-    ["ap-northeast-3", "PutBucketPolicy", "1", "PASS"],
-    ["ap-northeast-3", "PutBucketPublicAccessBlock", "1", "PASS"],
-    ["ap-northeast-3", "PutConfigurationRecorder", "1", "FAIL"],
-    ["ap-northeast-3", "PutPublicAccessBlock", "1", "PASS"],
-    ["ap-northeast-3", "RevokeSecurityGroupIngress", "1", "PASS"],
-    ["ap-northeast-3", "RunInstances", "1", "PASS"],
-    ["ap-northeast-3", "ScheduleKeyDeletion", "1", "PASS"],
-    ["ap-northeast-3", "StartConfigurationRecorder", "1", "FAIL"],
-    ["ap-northeast-3", "StartLogging", "1", "PASS"],
-    ["ap-northeast-3", "StopConfigurationRecorder", "1", "FAIL"],
-    ["ap-northeast-3", "StopLogging", "1", "PASS"],
-    ["ap-northeast-3", "UpdateTrail", "1", "PASS"],
-    ["ap-south-1", "AssumeRole", "2", "ACTIVITY"],
-    ["ap-south-1", "AuthorizeSecurityGroupIngress", "1", "PASS"],
-    ["ap-south-1", "CancelKeyDeletion", "1", "PASS"],
-    ["ap-south-1", "ConsoleLogin", "2", "ACTIVITY"],
-    ["ap-south-1", "CreateDBInstance", "1", "PASS"],
-    ["ap-south-1", "CreateFlowLogs", "1", "PASS"],
-    ["ap-south-1", "CreateTrail", "1", "PASS"],
-    ["ap-south-1", "CreateVolume", "1", "PASS"],
-    ["ap-south-1", "DeleteAccountPublicAccessBlock", "1", "PASS"],
-    ["ap-south-1", "DeleteBucketPolicy", "1", "PASS"],
-    ["ap-south-1", "DeleteBucketPublicAccessBlock", "1", "PASS"],
-    ["ap-south-1", "DeleteConfigurationRecorder", "1", "FAIL"],
-    ["ap-south-1", "DeleteFlowLogs", "1", "PASS"],
-    ["ap-south-1", "DeletePublicAccessBlock", "1", "PASS"],
-    ["ap-south-1", "DeleteTrail", "1", "PASS"],
-    ["ap-south-1", "DisableEbsEncryptionByDefault", "1", "PASS"],
-    ["ap-south-1", "DisableKey", "2", "FAIL"],
-    ["ap-south-1", "EnableEbsEncryptionByDefault", "1", "PASS"],
-    ["ap-south-1", "EnableKey", "2", "PASS"],
-    ["ap-south-1", "GetFederationToken", "2", "ACTIVITY"],
-    ["ap-south-1", "ModifyDBInstance", "1", "PASS"],
-    ["ap-south-1", "ModifySecurityGroupRules", "1", "PASS"],
-    ["ap-south-1", "PutAccountPublicAccessBlock", "1", "PASS"],
-    ["ap-south-1", "PutBucketPolicy", "1", "PASS"],
-    ["ap-south-1", "PutBucketPublicAccessBlock", "1", "PASS"],
-    ["ap-south-1", "PutConfigurationRecorder", "1", "FAIL"],
-    ["ap-south-1", "PutPublicAccessBlock", "1", "PASS"],
-    ["ap-south-1", "RevokeSecurityGroupIngress", "1", "PASS"],
-    ["ap-south-1", "RunInstances", "1", "PASS"],
-    ["ap-south-1", "ScheduleKeyDeletion", "1", "PASS"],
-    ["ap-south-1", "StartConfigurationRecorder", "1", "FAIL"],
-    ["ap-south-1", "StartLogging", "1", "PASS"],
-    ["ap-south-1", "StopConfigurationRecorder", "1", "FAIL"],
-    ["ap-south-1", "StopLogging", "1", "PASS"],
-    ["ap-south-1", "UpdateTrail", "1", "PASS"],
-    ["ap-southeast-1", "AssumeRole", "2", "ACTIVITY"],
-    ["ap-southeast-1", "AuthorizeSecurityGroupIngress", "1", "PASS"],
-    ["ap-southeast-1", "CancelKeyDeletion", "1", "PASS"],
-    ["ap-southeast-1", "ConsoleLogin", "2", "ACTIVITY"],
-    ["ap-southeast-1", "CreateDBInstance", "1", "PASS"],
-    ["ap-southeast-1", "CreateFlowLogs", "1", "PASS"],
-    ["ap-southeast-1", "CreateTrail", "1", "PASS"],
-    ["ap-southeast-1", "CreateVolume", "1", "PASS"],
-    ["ap-southeast-1", "DeleteAccountPublicAccessBlock", "1", "PASS"],
-    ["ap-southeast-1", "DeleteBucketPolicy", "1", "PASS"],
-    ["ap-southeast-1", "DeleteBucketPublicAccessBlock", "1", "PASS"],
-    ["ap-southeast-1", "DeleteConfigurationRecorder", "1", "FAIL"],
-    ["ap-southeast-1", "DeleteFlowLogs", "1", "PASS"],
-    ["ap-southeast-1", "DeletePublicAccessBlock", "1", "PASS"],
-    ["ap-southeast-1", "DeleteTrail", "1", "PASS"],
-    ["ap-southeast-1", "DisableEbsEncryptionByDefault", "1", "PASS"],
-    ["ap-southeast-1", "DisableKey", "2", "FAIL"],
-    ["ap-southeast-1", "EnableEbsEncryptionByDefault", "1", "PASS"],
-    ["ap-southeast-1", "EnableKey", "2", "PASS"],
-    ["ap-southeast-1", "GetFederationToken", "2", "ACTIVITY"],
-    ["ap-southeast-1", "ModifyDBInstance", "1", "PASS"],
-    ["ap-southeast-1", "ModifySecurityGroupRules", "1", "PASS"],
-    ["ap-southeast-1", "PutAccountPublicAccessBlock", "1", "PASS"],
-    ["ap-southeast-1", "PutBucketPolicy", "1", "PASS"],
-    ["ap-southeast-1", "PutBucketPublicAccessBlock", "1", "PASS"],
-    ["ap-southeast-1", "PutConfigurationRecorder", "1", "FAIL"],
-    ["ap-southeast-1", "PutPublicAccessBlock", "1", "PASS"],
-    ["ap-southeast-1", "RevokeSecurityGroupIngress", "1", "PASS"],
-    ["ap-southeast-1", "RunInstances", "1", "PASS"],
-    ["ap-southeast-1", "ScheduleKeyDeletion", "1", "PASS"],
-    ["ap-southeast-1", "StartConfigurationRecorder", "1", "FAIL"],
-    ["ap-southeast-1", "StartLogging", "1", "PASS"],
-    ["ap-southeast-1", "StopConfigurationRecorder", "1", "FAIL"],
-    ["ap-southeast-1", "StopLogging", "1", "PASS"],
-    ["ap-southeast-1", "UpdateTrail", "1", "PASS"],
-    ["ap-southeast-2", "AssumeRole", "2", "ACTIVITY"],
-    ["ap-southeast-2", "AuthorizeSecurityGroupIngress", "1", "PASS"],
-    ["ap-southeast-2", "CancelKeyDeletion", "1", "PASS"],
-    ["ap-southeast-2", "ConsoleLogin", "2", "ACTIVITY"],
-    ["ap-southeast-2", "CreateDBInstance", "1", "PASS"],
-    ["ap-southeast-2", "CreateFlowLogs", "1", "PASS"],
-    ["ap-southeast-2", "CreateTrail", "1", "PASS"],
-    ["ap-southeast-2", "CreateVolume", "1", "PASS"],
-    ["ap-southeast-2", "DeleteAccountPublicAccessBlock", "1", "PASS"],
-    ["ap-southeast-2", "DeleteBucketPolicy", "1", "PASS"],
-    ["ap-southeast-2", "DeleteBucketPublicAccessBlock", "1", "PASS"],
-    ["ap-southeast-2", "DeleteConfigurationRecorder", "1", "FAIL"],
-    ["ap-southeast-2", "DeleteFlowLogs", "1", "PASS"],
-    ["ap-southeast-2", "DeletePublicAccessBlock", "1", "PASS"],
-    ["ap-southeast-2", "DeleteTrail", "1", "PASS"],
-    ["ap-southeast-2", "DisableEbsEncryptionByDefault", "1", "PASS"],
-    ["ap-southeast-2", "DisableKey", "2", "FAIL"],
-    ["ap-southeast-2", "EnableEbsEncryptionByDefault", "1", "PASS"],
-    ["ap-southeast-2", "EnableKey", "2", "PASS"],
-    ["ap-southeast-2", "GetFederationToken", "2", "ACTIVITY"],
-    ["ap-southeast-2", "ModifyDBInstance", "1", "PASS"],
-    ["ap-southeast-2", "ModifySecurityGroupRules", "1", "PASS"],
-    ["ap-southeast-2", "PutAccountPublicAccessBlock", "1", "PASS"],
-    ["ap-southeast-2", "PutBucketPolicy", "1", "PASS"],
-    ["ap-southeast-2", "PutBucketPublicAccessBlock", "1", "PASS"],
-    ["ap-southeast-2", "PutConfigurationRecorder", "1", "FAIL"],
-    ["ap-southeast-2", "PutPublicAccessBlock", "1", "PASS"],
-    ["ap-southeast-2", "RevokeSecurityGroupIngress", "1", "PASS"],
-    ["ap-southeast-2", "RunInstances", "1", "PASS"],
-    ["ap-southeast-2", "ScheduleKeyDeletion", "1", "PASS"],
-    ["ap-southeast-2", "StartConfigurationRecorder", "1", "FAIL"],
-    ["ap-southeast-2", "StartLogging", "1", "PASS"],
-    ["ap-southeast-2", "StopConfigurationRecorder", "1", "FAIL"],
-    ["ap-southeast-2", "StopLogging", "1", "PASS"],
-    ["ap-southeast-2", "UpdateTrail", "1", "PASS"],
-    ["ca-central-1", "AssumeRole", "2", "ACTIVITY"],
-    ["ca-central-1", "AuthorizeSecurityGroupIngress", "1", "PASS"],
-    ["ca-central-1", "CancelKeyDeletion", "1", "PASS"],
-    ["ca-central-1", "ConsoleLogin", "2", "ACTIVITY"],
-    ["ca-central-1", "CreateDBInstance", "1", "PASS"],
-    ["ca-central-1", "CreateFlowLogs", "1", "PASS"],
-    ["ca-central-1", "CreateTrail", "1", "PASS"],
-    ["ca-central-1", "CreateVolume", "1", "PASS"],
-    ["ca-central-1", "DeleteAccountPublicAccessBlock", "1", "PASS"],
-    ["ca-central-1", "DeleteBucketPolicy", "1", "PASS"],
-    ["ca-central-1", "DeleteBucketPublicAccessBlock", "1", "PASS"],
-    ["ca-central-1", "DeleteConfigurationRecorder", "1", "FAIL"],
-    ["ca-central-1", "DeleteFlowLogs", "1", "PASS"],
-    ["ca-central-1", "DeletePublicAccessBlock", "1", "PASS"],
-    ["ca-central-1", "DeleteTrail", "1", "PASS"],
-    ["ca-central-1", "DisableEbsEncryptionByDefault", "1", "PASS"],
-    ["ca-central-1", "DisableKey", "2", "FAIL"],
-    ["ca-central-1", "EnableEbsEncryptionByDefault", "1", "PASS"],
-    ["ca-central-1", "EnableKey", "2", "PASS"],
-    ["ca-central-1", "GetFederationToken", "2", "ACTIVITY"],
-    ["ca-central-1", "ModifyDBInstance", "1", "PASS"],
-    ["ca-central-1", "ModifySecurityGroupRules", "1", "PASS"],
-    ["ca-central-1", "PutAccountPublicAccessBlock", "1", "PASS"],
-    ["ca-central-1", "PutBucketPolicy", "1", "PASS"],
-    ["ca-central-1", "PutBucketPublicAccessBlock", "1", "PASS"],
-    ["ca-central-1", "PutConfigurationRecorder", "1", "FAIL"],
-    ["ca-central-1", "PutPublicAccessBlock", "1", "PASS"],
-    ["ca-central-1", "RevokeSecurityGroupIngress", "1", "PASS"],
-    ["ca-central-1", "RunInstances", "1", "PASS"],
-    ["ca-central-1", "ScheduleKeyDeletion", "1", "PASS"],
-    ["ca-central-1", "StartConfigurationRecorder", "1", "FAIL"],
-    ["ca-central-1", "StartLogging", "1", "PASS"],
-    ["ca-central-1", "StopConfigurationRecorder", "1", "FAIL"],
-    ["ca-central-1", "StopLogging", "1", "PASS"],
-    ["ca-central-1", "UpdateTrail", "1", "PASS"],
-    ["eu-central-1", "AssumeRole", "2", "ACTIVITY"],
-    ["eu-central-1", "AuthorizeSecurityGroupIngress", "1", "PASS"],
-    ["eu-central-1", "CancelKeyDeletion", "1", "PASS"],
-    ["eu-central-1", "ConsoleLogin", "2", "ACTIVITY"],
-    ["eu-central-1", "CreateDBInstance", "1", "PASS"],
-    ["eu-central-1", "CreateFlowLogs", "1", "PASS"],
-    ["eu-central-1", "CreateTrail", "1", "PASS"],
-    ["eu-central-1", "CreateVolume", "1", "PASS"],
-    ["eu-central-1", "DeleteAccountPublicAccessBlock", "1", "PASS"],
-    ["eu-central-1", "DeleteBucketPolicy", "1", "PASS"],
-    ["eu-central-1", "DeleteBucketPublicAccessBlock", "1", "PASS"],
-    ["eu-central-1", "DeleteConfigurationRecorder", "1", "FAIL"],
-    ["eu-central-1", "DeleteFlowLogs", "1", "PASS"],
-    ["eu-central-1", "DeletePublicAccessBlock", "1", "PASS"],
-    ["eu-central-1", "DeleteTrail", "1", "PASS"],
-    ["eu-central-1", "DisableEbsEncryptionByDefault", "1", "PASS"],
-    ["eu-central-1", "DisableKey", "2", "FAIL"],
-    ["eu-central-1", "EnableEbsEncryptionByDefault", "1", "PASS"],
-    ["eu-central-1", "EnableKey", "2", "PASS"],
-    ["eu-central-1", "GetFederationToken", "2", "ACTIVITY"],
-    ["eu-central-1", "ModifyDBInstance", "1", "PASS"],
-    ["eu-central-1", "ModifySecurityGroupRules", "1", "PASS"],
-    ["eu-central-1", "PutAccountPublicAccessBlock", "1", "PASS"],
-    ["eu-central-1", "PutBucketPolicy", "1", "PASS"],
-    ["eu-central-1", "PutBucketPublicAccessBlock", "1", "PASS"],
-    ["eu-central-1", "PutConfigurationRecorder", "1", "FAIL"],
-    ["eu-central-1", "PutPublicAccessBlock", "1", "PASS"],
-    ["eu-central-1", "RevokeSecurityGroupIngress", "1", "PASS"],
-    ["eu-central-1", "RunInstances", "1", "PASS"],
-    ["eu-central-1", "ScheduleKeyDeletion", "1", "PASS"],
-    ["eu-central-1", "StartConfigurationRecorder", "1", "FAIL"],
-    ["eu-central-1", "StartLogging", "1", "PASS"],
-    ["eu-central-1", "StopConfigurationRecorder", "1", "FAIL"],
-    ["eu-central-1", "StopLogging", "1", "PASS"],
-    ["eu-central-1", "UpdateTrail", "1", "PASS"],
-    ["eu-north-1", "AssumeRole", "2", "ACTIVITY"],
-    ["eu-north-1", "AuthorizeSecurityGroupIngress", "1", "PASS"],
-    ["eu-north-1", "CancelKeyDeletion", "1", "PASS"],
-    ["eu-north-1", "ConsoleLogin", "2", "ACTIVITY"],
-    ["eu-north-1", "CreateDBInstance", "1", "PASS"],
-    ["eu-north-1", "CreateFlowLogs", "1", "PASS"],
-    ["eu-north-1", "CreateTrail", "1", "PASS"],
-    ["eu-north-1", "CreateVolume", "1", "PASS"],
-    ["eu-north-1", "DeleteAccountPublicAccessBlock", "1", "PASS"],
-    ["eu-north-1", "DeleteBucketPolicy", "1", "PASS"],
-    ["eu-north-1", "DeleteBucketPublicAccessBlock", "1", "PASS"],
-    ["eu-north-1", "DeleteConfigurationRecorder", "1", "FAIL"],
-    ["eu-north-1", "DeleteFlowLogs", "1", "PASS"],
-    ["eu-north-1", "DeletePublicAccessBlock", "1", "PASS"],
-    ["eu-north-1", "DeleteTrail", "1", "PASS"],
-    ["eu-north-1", "DisableEbsEncryptionByDefault", "1", "PASS"],
-    ["eu-north-1", "DisableKey", "2", "FAIL"],
-    ["eu-north-1", "EnableEbsEncryptionByDefault", "1", "PASS"],
-    ["eu-north-1", "EnableKey", "2", "PASS"],
-    ["eu-north-1", "GetFederationToken", "2", "ACTIVITY"],
-    ["eu-north-1", "ModifyDBInstance", "1", "PASS"],
-    ["eu-north-1", "ModifySecurityGroupRules", "1", "PASS"],
-    ["eu-north-1", "PutAccountPublicAccessBlock", "1", "PASS"],
-    ["eu-north-1", "PutBucketPolicy", "1", "PASS"],
-    ["eu-north-1", "PutBucketPublicAccessBlock", "1", "PASS"],
-    ["eu-north-1", "PutConfigurationRecorder", "1", "FAIL"],
-    ["eu-north-1", "PutPublicAccessBlock", "1", "PASS"],
-    ["eu-north-1", "RevokeSecurityGroupIngress", "1", "PASS"],
-    ["eu-north-1", "RunInstances", "1", "PASS"],
-    ["eu-north-1", "ScheduleKeyDeletion", "1", "PASS"],
-    ["eu-north-1", "StartConfigurationRecorder", "1", "FAIL"],
-    ["eu-north-1", "StartLogging", "1", "PASS"],
-    ["eu-north-1", "StopConfigurationRecorder", "1", "FAIL"],
-    ["eu-north-1", "StopLogging", "1", "PASS"],
-    ["eu-north-1", "UpdateTrail", "1", "PASS"],
-    ["eu-west-1", "AssumeRole", "2", "ACTIVITY"],
-    ["eu-west-1", "AuthorizeSecurityGroupIngress", "1", "PASS"],
-    ["eu-west-1", "CancelKeyDeletion", "1", "PASS"],
-    ["eu-west-1", "ConsoleLogin", "2", "ACTIVITY"],
-    ["eu-west-1", "CreateDBInstance", "1", "PASS"],
-    ["eu-west-1", "CreateFlowLogs", "1", "PASS"],
-    ["eu-west-1", "CreateTrail", "1", "PASS"],
-    ["eu-west-1", "CreateVolume", "1", "PASS"],
-    ["eu-west-1", "DeleteAccountPublicAccessBlock", "1", "PASS"],
-    ["eu-west-1", "DeleteBucketPolicy", "1", "PASS"],
-    ["eu-west-1", "DeleteBucketPublicAccessBlock", "1", "PASS"],
-    ["eu-west-1", "DeleteConfigurationRecorder", "1", "FAIL"],
-    ["eu-west-1", "DeleteFlowLogs", "1", "PASS"],
-    ["eu-west-1", "DeletePublicAccessBlock", "1", "PASS"],
-    ["eu-west-1", "DeleteTrail", "1", "PASS"],
-    ["eu-west-1", "DisableEbsEncryptionByDefault", "1", "PASS"],
-    ["eu-west-1", "DisableKey", "2", "FAIL"],
-    ["eu-west-1", "EnableEbsEncryptionByDefault", "1", "PASS"],
-    ["eu-west-1", "EnableKey", "2", "PASS"],
-    ["eu-west-1", "GetFederationToken", "2", "ACTIVITY"],
-    ["eu-west-1", "ModifyDBInstance", "1", "PASS"],
-    ["eu-west-1", "ModifySecurityGroupRules", "1", "PASS"],
-    ["eu-west-1", "PutAccountPublicAccessBlock", "1", "PASS"],
-    ["eu-west-1", "PutBucketPolicy", "1", "PASS"],
-    ["eu-west-1", "PutBucketPublicAccessBlock", "1", "PASS"],
-    ["eu-west-1", "PutConfigurationRecorder", "1", "FAIL"],
-    ["eu-west-1", "PutPublicAccessBlock", "1", "PASS"],
-    ["eu-west-1", "RevokeSecurityGroupIngress", "1", "PASS"],
-    ["eu-west-1", "RunInstances", "1", "PASS"],
-    ["eu-west-1", "ScheduleKeyDeletion", "1", "PASS"],
-    ["eu-west-1", "StartConfigurationRecorder", "1", "FAIL"],
-    ["eu-west-1", "StartLogging", "1", "PASS"],
-    ["eu-west-1", "StopConfigurationRecorder", "1", "FAIL"],
-    ["eu-west-1", "StopLogging", "1", "PASS"],
-    ["eu-west-1", "UpdateTrail", "1", "PASS"],
-    ["eu-west-2", "AssumeRole", "2", "ACTIVITY"],
-    ["eu-west-2", "AuthorizeSecurityGroupIngress", "1", "PASS"],
-    ["eu-west-2", "CancelKeyDeletion", "1", "PASS"],
-    ["eu-west-2", "ConsoleLogin", "2", "ACTIVITY"],
-    ["eu-west-2", "CreateDBInstance", "1", "PASS"],
-    ["eu-west-2", "CreateFlowLogs", "1", "PASS"],
-    ["eu-west-2", "CreateTrail", "1", "PASS"],
-    ["eu-west-2", "CreateVolume", "1", "PASS"],
-    ["eu-west-2", "DeleteAccountPublicAccessBlock", "1", "PASS"],
-    ["eu-west-2", "DeleteBucketPolicy", "1", "PASS"],
-    ["eu-west-2", "DeleteBucketPublicAccessBlock", "1", "PASS"],
-    ["eu-west-2", "DeleteConfigurationRecorder", "1", "FAIL"],
-    ["eu-west-2", "DeleteFlowLogs", "1", "PASS"],
-    ["eu-west-2", "DeletePublicAccessBlock", "1", "PASS"],
-    ["eu-west-2", "DeleteTrail", "1", "PASS"],
-    ["eu-west-2", "DisableEbsEncryptionByDefault", "1", "PASS"],
-    ["eu-west-2", "DisableKey", "2", "FAIL"],
-    ["eu-west-2", "EnableEbsEncryptionByDefault", "1", "PASS"],
-    ["eu-west-2", "EnableKey", "2", "PASS"],
-    ["eu-west-2", "GetFederationToken", "2", "ACTIVITY"],
-    ["eu-west-2", "ModifyDBInstance", "1", "PASS"],
-    ["eu-west-2", "ModifySecurityGroupRules", "1", "PASS"],
-    ["eu-west-2", "PutAccountPublicAccessBlock", "1", "PASS"],
-    ["eu-west-2", "PutBucketPolicy", "1", "PASS"],
-    ["eu-west-2", "PutBucketPublicAccessBlock", "1", "PASS"],
-    ["eu-west-2", "PutConfigurationRecorder", "1", "FAIL"],
-    ["eu-west-2", "PutPublicAccessBlock", "1", "PASS"],
-    ["eu-west-2", "RevokeSecurityGroupIngress", "1", "PASS"],
-    ["eu-west-2", "RunInstances", "1", "PASS"],
-    ["eu-west-2", "ScheduleKeyDeletion", "1", "PASS"],
-    ["eu-west-2", "StartConfigurationRecorder", "1", "FAIL"],
-    ["eu-west-2", "StartLogging", "1", "PASS"],
-    ["eu-west-2", "StopConfigurationRecorder", "1", "FAIL"],
-    ["eu-west-2", "StopLogging", "1", "PASS"],
-    ["eu-west-2", "UpdateTrail", "1", "PASS"],
-    ["eu-west-3", "AssumeRole", "2", "ACTIVITY"],
-    ["eu-west-3", "AuthorizeSecurityGroupIngress", "1", "PASS"],
-    ["eu-west-3", "CancelKeyDeletion", "1", "PASS"],
-    ["eu-west-3", "ConsoleLogin", "2", "ACTIVITY"],
-    ["eu-west-3", "CreateDBInstance", "1", "PASS"],
-    ["eu-west-3", "CreateFlowLogs", "1", "PASS"],
-    ["eu-west-3", "CreateTrail", "1", "PASS"],
-    ["eu-west-3", "CreateVolume", "1", "PASS"],
-    ["eu-west-3", "DeleteAccountPublicAccessBlock", "1", "PASS"],
-    ["eu-west-3", "DeleteBucketPolicy", "1", "PASS"],
-    ["eu-west-3", "DeleteBucketPublicAccessBlock", "1", "PASS"],
-    ["eu-west-3", "DeleteConfigurationRecorder", "1", "FAIL"],
-    ["eu-west-3", "DeleteFlowLogs", "1", "PASS"],
-    ["eu-west-3", "DeletePublicAccessBlock", "1", "PASS"],
-    ["eu-west-3", "DeleteTrail", "1", "PASS"],
-    ["eu-west-3", "DisableEbsEncryptionByDefault", "1", "PASS"],
-    ["eu-west-3", "DisableKey", "2", "FAIL"],
-    ["eu-west-3", "EnableEbsEncryptionByDefault", "1", "PASS"],
-    ["eu-west-3", "EnableKey", "2", "PASS"],
-    ["eu-west-3", "GetFederationToken", "2", "ACTIVITY"],
-    ["eu-west-3", "ModifyDBInstance", "1", "PASS"],
-    ["eu-west-3", "ModifySecurityGroupRules", "1", "PASS"],
-    ["eu-west-3", "PutAccountPublicAccessBlock", "1", "PASS"],
-    ["eu-west-3", "PutBucketPolicy", "1", "PASS"],
-    ["eu-west-3", "PutBucketPublicAccessBlock", "1", "PASS"],
-    ["eu-west-3", "PutConfigurationRecorder", "1", "FAIL"],
-    ["eu-west-3", "PutPublicAccessBlock", "1", "PASS"],
-    ["eu-west-3", "RevokeSecurityGroupIngress", "1", "PASS"],
-    ["eu-west-3", "RunInstances", "1", "PASS"],
-    ["eu-west-3", "ScheduleKeyDeletion", "1", "PASS"],
-    ["eu-west-3", "StartConfigurationRecorder", "1", "FAIL"],
-    ["eu-west-3", "StartLogging", "1", "PASS"],
-    ["eu-west-3", "StopConfigurationRecorder", "1", "FAIL"],
-    ["eu-west-3", "StopLogging", "1", "PASS"],
-    ["eu-west-3", "UpdateTrail", "1", "PASS"],
-    ["sa-east-1", "AssumeRole", "2", "ACTIVITY"],
-    ["sa-east-1", "AuthorizeSecurityGroupIngress", "1", "PASS"],
-    ["sa-east-1", "CancelKeyDeletion", "1", "PASS"],
-    ["sa-east-1", "ConsoleLogin", "2", "ACTIVITY"],
-    ["sa-east-1", "CreateDBInstance", "1", "PASS"],
-    ["sa-east-1", "CreateFlowLogs", "1", "PASS"],
-    ["sa-east-1", "CreateTrail", "1", "PASS"],
-    ["sa-east-1", "CreateVolume", "1", "PASS"],
-    ["sa-east-1", "DeleteAccountPublicAccessBlock", "1", "PASS"],
-    ["sa-east-1", "DeleteBucketPolicy", "1", "PASS"],
-    ["sa-east-1", "DeleteBucketPublicAccessBlock", "1", "PASS"],
-    ["sa-east-1", "DeleteConfigurationRecorder", "1", "FAIL"],
-    ["sa-east-1", "DeleteFlowLogs", "1", "PASS"],
-    ["sa-east-1", "DeletePublicAccessBlock", "1", "PASS"],
-    ["sa-east-1", "DeleteTrail", "1", "PASS"],
-    ["sa-east-1", "DisableEbsEncryptionByDefault", "1", "PASS"],
-    ["sa-east-1", "DisableKey", "2", "FAIL"],
-    ["sa-east-1", "EnableEbsEncryptionByDefault", "1", "PASS"],
-    ["sa-east-1", "EnableKey", "2", "PASS"],
-    ["sa-east-1", "GetFederationToken", "2", "ACTIVITY"],
-    ["sa-east-1", "ModifyDBInstance", "1", "PASS"],
-    ["sa-east-1", "ModifySecurityGroupRules", "1", "PASS"],
-    ["sa-east-1", "PutAccountPublicAccessBlock", "1", "PASS"],
-    ["sa-east-1", "PutBucketPolicy", "1", "PASS"],
-    ["sa-east-1", "PutBucketPublicAccessBlock", "1", "PASS"],
-    ["sa-east-1", "PutConfigurationRecorder", "1", "FAIL"],
-    ["sa-east-1", "PutPublicAccessBlock", "1", "PASS"],
-    ["sa-east-1", "RevokeSecurityGroupIngress", "1", "PASS"],
-    ["sa-east-1", "RunInstances", "1", "PASS"],
-    ["sa-east-1", "ScheduleKeyDeletion", "1", "PASS"],
-    ["sa-east-1", "StartConfigurationRecorder", "1", "FAIL"],
-    ["sa-east-1", "StartLogging", "1", "PASS"],
-    ["sa-east-1", "StopConfigurationRecorder", "1", "FAIL"],
-    ["sa-east-1", "StopLogging", "1", "PASS"],
-    ["sa-east-1", "UpdateTrail", "1", "PASS"],
-    ["us-east-1", "AssumeRole", "2", "ACTIVITY"],
-    ["us-east-1", "AttachGroupPolicy", "1", "PASS"],
-    ["us-east-1", "AttachPolicy", "3", "PASS"],
-    ["us-east-1", "AttachRolePolicy", "1", "PASS"],
-    ["us-east-1", "AttachUserPolicy", "1", "PASS"],
-    ["us-east-1", "AuthorizeSecurityGroupIngress", "1", "PASS"],
-    ["us-east-1", "CancelKeyDeletion", "1", "PASS"],
-    ["us-east-1", "ChangeResourceRecordSets", "3", "PASS"],
-    ["us-east-1", "ConsoleLogin", "2", "ACTIVITY"],
-    ["us-east-1", "CreateAccessKey", "1", "PASS"],
-    ["us-east-1", "CreateDBInstance", "1", "PASS"],
-    ["us-east-1", "CreateFlowLogs", "1", "PASS"],
-    ["us-east-1", "CreatePolicy", "3", "PASS"],
-    ["us-east-1", "CreateRole", "3", "FAIL"],
-    ["us-east-1", "CreateTrail", "1", "PASS"],
-    ["us-east-1", "CreateVolume", "1", "PASS"],
-    ["us-east-1", "DeleteAccessKey", "1", "PASS"],
-    ["us-east-1", "DeleteAccountPublicAccessBlock", "1", "PASS"],
-    ["us-east-1", "DeleteBucketPolicy", "1", "PASS"],
-    ["us-east-1", "DeleteBucketPublicAccessBlock", "1", "PASS"],
-    ["us-east-1", "DeleteConfigurationRecorder", "1", "FAIL"],
-    ["us-east-1", "DeleteFlowLogs", "1", "PASS"],
-    ["us-east-1", "DeletePublicAccessBlock", "1", "PASS"],
-    ["us-east-1", "DeleteRole", "3", "PASS"],
-    ["us-east-1", "DeleteRolePolicy", "3", "PASS"],
-    ["us-east-1", "DeleteTrail", "1", "PASS"],
-    ["us-east-1", "DetachGroupPolicy", "1", "PASS"],
-    ["us-east-1", "DetachPolicy", "3", "PASS"],
-    ["us-east-1", "DetachRolePolicy", "1", "PASS"],
-    ["us-east-1", "DetachUserPolicy", "1", "PASS"],
-    ["us-east-1", "DisableEbsEncryptionByDefault", "1", "PASS"],
-    ["us-east-1", "DisableKey", "2", "FAIL"],
-    ["us-east-1", "EnableEbsEncryptionByDefault", "1", "PASS"],
-    ["us-east-1", "EnableKey", "2", "PASS"],
-    ["us-east-1", "GetFederationToken", "2", "ACTIVITY"],
-    ["us-east-1", "ModifyDBInstance", "1", "PASS"],
-    ["us-east-1", "ModifySecurityGroupRules", "1", "PASS"],
-    ["us-east-1", "PutAccountPublicAccessBlock", "1", "PASS"],
-    ["us-east-1", "PutBucketPolicy", "1", "PASS"],
-    ["us-east-1", "PutBucketPublicAccessBlock", "1", "PASS"],
-    ["us-east-1", "PutConfigurationRecorder", "1", "FAIL"],
-    ["us-east-1", "PutPublicAccessBlock", "1", "PASS"],
-    ["us-east-1", "PutRolePolicy", "2", "PASS"],
-    ["us-east-1", "RevokeSecurityGroupIngress", "1", "PASS"],
-    ["us-east-1", "RunInstances", "1", "PASS"],
-    ["us-east-1", "ScheduleKeyDeletion", "1", "PASS"],
-    ["us-east-1", "StartConfigurationRecorder", "1", "FAIL"],
-    ["us-east-1", "StartLogging", "1", "PASS"],
-    ["us-east-1", "StopConfigurationRecorder", "1", "FAIL"],
-    ["us-east-1", "StopLogging", "1", "PASS"],
-    ["us-east-1", "UpdateAccessKey", "1", "PASS"],
-    ["us-east-1", "UpdateDistribution", "1", "PASS"],
-    ["us-east-1", "UpdatePolicy", "3", "PASS"],
-    ["us-east-1", "UpdateTrail", "1", "PASS"],
-    ["us-east-1", "UpdateWebACL", "2", "PASS"],
-    ["us-east-2", "AssumeRole", "2", "ACTIVITY"],
-    ["us-east-2", "AuthorizeSecurityGroupIngress", "1", "PASS"],
-    ["us-east-2", "CancelKeyDeletion", "1", "PASS"],
-    ["us-east-2", "ConsoleLogin", "2", "ACTIVITY"],
-    ["us-east-2", "CreateDBInstance", "1", "PASS"],
-    ["us-east-2", "CreateFlowLogs", "1", "PASS"],
-    ["us-east-2", "CreateTrail", "1", "PASS"],
-    ["us-east-2", "CreateVolume", "1", "PASS"],
-    ["us-east-2", "DeleteAccountPublicAccessBlock", "1", "PASS"],
-    ["us-east-2", "DeleteBucketPolicy", "1", "PASS"],
-    ["us-east-2", "DeleteBucketPublicAccessBlock", "1", "PASS"],
-    ["us-east-2", "DeleteConfigurationRecorder", "1", "FAIL"],
-    ["us-east-2", "DeleteFlowLogs", "1", "PASS"],
-    ["us-east-2", "DeletePublicAccessBlock", "1", "PASS"],
-    ["us-east-2", "DeleteTrail", "1", "PASS"],
-    ["us-east-2", "DisableEbsEncryptionByDefault", "1", "PASS"],
-    ["us-east-2", "DisableKey", "2", "FAIL"],
-    ["us-east-2", "EnableEbsEncryptionByDefault", "1", "PASS"],
-    ["us-east-2", "EnableKey", "2", "PASS"],
-    ["us-east-2", "GetFederationToken", "2", "ACTIVITY"],
-    ["us-east-2", "ModifyDBInstance", "1", "PASS"],
-    ["us-east-2", "ModifySecurityGroupRules", "1", "PASS"],
-    ["us-east-2", "PutAccountPublicAccessBlock", "1", "PASS"],
-    ["us-east-2", "PutBucketPolicy", "1", "PASS"],
-    ["us-east-2", "PutBucketPublicAccessBlock", "1", "PASS"],
-    ["us-east-2", "PutConfigurationRecorder", "1", "FAIL"],
-    ["us-east-2", "PutPublicAccessBlock", "1", "PASS"],
-    ["us-east-2", "RevokeSecurityGroupIngress", "1", "PASS"],
-    ["us-east-2", "RunInstances", "1", "PASS"],
-    ["us-east-2", "ScheduleKeyDeletion", "1", "PASS"],
-    ["us-east-2", "StartConfigurationRecorder", "1", "FAIL"],
-    ["us-east-2", "StartLogging", "1", "PASS"],
-    ["us-east-2", "StopConfigurationRecorder", "1", "FAIL"],
-    ["us-east-2", "StopLogging", "1", "PASS"],
-    ["us-east-2", "UpdateTrail", "1", "PASS"],
-    ["us-west-1", "AssumeRole", "2", "ACTIVITY"],
-    ["us-west-1", "AuthorizeSecurityGroupIngress", "1", "PASS"],
-    ["us-west-1", "CancelKeyDeletion", "1", "PASS"],
-    ["us-west-1", "ConsoleLogin", "2", "ACTIVITY"],
-    ["us-west-1", "CreateDBInstance", "1", "PASS"],
-    ["us-west-1", "CreateFlowLogs", "1", "PASS"],
-    ["us-west-1", "CreateTrail", "1", "PASS"],
-    ["us-west-1", "CreateVolume", "1", "PASS"],
-    ["us-west-1", "DeleteAccountPublicAccessBlock", "1", "PASS"],
-    ["us-west-1", "DeleteBucketPolicy", "1", "PASS"],
-    ["us-west-1", "DeleteBucketPublicAccessBlock", "1", "PASS"],
-    ["us-west-1", "DeleteConfigurationRecorder", "1", "FAIL"],
-    ["us-west-1", "DeleteFlowLogs", "1", "PASS"],
-    ["us-west-1", "DeletePublicAccessBlock", "1", "PASS"],
-    ["us-west-1", "DeleteTrail", "1", "PASS"],
-    ["us-west-1", "DisableEbsEncryptionByDefault", "1", "PASS"],
-    ["us-west-1", "DisableKey", "2", "FAIL"],
-    ["us-west-1", "EnableEbsEncryptionByDefault", "1", "PASS"],
-    ["us-west-1", "EnableKey", "2", "PASS"],
-    ["us-west-1", "GetFederationToken", "2", "ACTIVITY"],
-    ["us-west-1", "ModifyDBInstance", "1", "PASS"],
-    ["us-west-1", "ModifySecurityGroupRules", "1", "PASS"],
-    ["us-west-1", "PutAccountPublicAccessBlock", "1", "PASS"],
-    ["us-west-1", "PutBucketPolicy", "1", "PASS"],
-    ["us-west-1", "PutBucketPublicAccessBlock", "1", "PASS"],
-    ["us-west-1", "PutConfigurationRecorder", "1", "FAIL"],
-    ["us-west-1", "PutPublicAccessBlock", "1", "PASS"],
-    ["us-west-1", "RevokeSecurityGroupIngress", "1", "PASS"],
-    ["us-west-1", "RunInstances", "1", "PASS"],
-    ["us-west-1", "ScheduleKeyDeletion", "1", "PASS"],
-    ["us-west-1", "StartConfigurationRecorder", "1", "FAIL"],
-    ["us-west-1", "StartLogging", "1", "PASS"],
-    ["us-west-1", "StopConfigurationRecorder", "1", "FAIL"],
-    ["us-west-1", "StopLogging", "1", "PASS"],
-    ["us-west-1", "UpdateTrail", "1", "PASS"],
-    ["us-west-2", "AssumeRole", "2", "ACTIVITY"],
-    ["us-west-2", "AuthorizeSecurityGroupIngress", "1", "PASS"],
-    ["us-west-2", "CancelKeyDeletion", "1", "PASS"],
-    ["us-west-2", "ConsoleLogin", "2", "ACTIVITY"],
-    ["us-west-2", "CreateDBInstance", "1", "PASS"],
-    ["us-west-2", "CreateFlowLogs", "1", "PASS"],
-    ["us-west-2", "CreateTrail", "1", "PASS"],
-    ["us-west-2", "CreateVolume", "1", "PASS"],
-    ["us-west-2", "DeleteAccountPublicAccessBlock", "1", "PASS"],
-    ["us-west-2", "DeleteBucketPolicy", "1", "PASS"],
-    ["us-west-2", "DeleteBucketPublicAccessBlock", "1", "PASS"],
-    ["us-west-2", "DeleteConfigurationRecorder", "1", "FAIL"],
-    ["us-west-2", "DeleteFlowLogs", "1", "PASS"],
-    ["us-west-2", "DeletePublicAccessBlock", "1", "PASS"],
-    ["us-west-2", "DeleteTrail", "1", "PASS"],
-    ["us-west-2", "DisableEbsEncryptionByDefault", "1", "PASS"],
-    ["us-west-2", "DisableKey", "2", "FAIL"],
-    ["us-west-2", "EnableEbsEncryptionByDefault", "1", "PASS"],
-    ["us-west-2", "EnableKey", "2", "PASS"],
-    ["us-west-2", "GetFederationToken", "2", "ACTIVITY"],
-    ["us-west-2", "ModifyDBInstance", "1", "PASS"],
-    ["us-west-2", "ModifySecurityGroupRules", "1", "PASS"],
-    ["us-west-2", "PutAccountPublicAccessBlock", "1", "PASS"],
-    ["us-west-2", "PutBucketPolicy", "1", "PASS"],
-    ["us-west-2", "PutBucketPublicAccessBlock", "1", "PASS"],
-    ["us-west-2", "PutConfigurationRecorder", "1", "FAIL"],
-    ["us-west-2", "PutPublicAccessBlock", "1", "PASS"],
-    ["us-west-2", "RevokeSecurityGroupIngress", "1", "PASS"],
-    ["us-west-2", "RunInstances", "1", "PASS"],
-    ["us-west-2", "ScheduleKeyDeletion", "1", "PASS"],
-    ["us-west-2", "StartConfigurationRecorder", "1", "FAIL"],
-    ["us-west-2", "StartLogging", "1", "PASS"],
-    ["us-west-2", "StopConfigurationRecorder", "1", "FAIL"],
-    ["us-west-2", "StopLogging", "1", "PASS"],
-    ["us-west-2", "UpdateTrail", "1", "PASS"]
+    [
+      "ap-northeast-1",
+      "AssumeRole",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ap-northeast-1",
+      "AuthorizeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "CancelKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "ConsoleLogin",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ap-northeast-1",
+      "CreateDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "CreateFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "CreateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "CreateVolume",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "DeleteAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "DeleteBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "DeleteBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "DeleteConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-northeast-1",
+      "DeleteFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "DeletePublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "DeleteTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "DisableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "DisableKey",
+      "2",
+      "FAIL"
+    ],
+    [
+      "ap-northeast-1",
+      "EnableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "EnableKey",
+      "2",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "GetFederationToken",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ap-northeast-1",
+      "ModifyDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "ModifySecurityGroupRules",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "PutAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "PutBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "PutBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "PutConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-northeast-1",
+      "PutPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "RevokeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "RunInstances",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "ScheduleKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "StartConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-northeast-1",
+      "StartLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "StopConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-northeast-1",
+      "StopLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-1",
+      "UpdateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "AssumeRole",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ap-northeast-2",
+      "AuthorizeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "CancelKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "ConsoleLogin",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ap-northeast-2",
+      "CreateDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "CreateFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "CreateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "CreateVolume",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "DeleteAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "DeleteBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "DeleteBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "DeleteConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-northeast-2",
+      "DeleteFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "DeletePublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "DeleteTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "DisableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "DisableKey",
+      "2",
+      "FAIL"
+    ],
+    [
+      "ap-northeast-2",
+      "EnableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "EnableKey",
+      "2",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "GetFederationToken",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ap-northeast-2",
+      "ModifyDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "ModifySecurityGroupRules",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "PutAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "PutBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "PutBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "PutConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-northeast-2",
+      "PutPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "RevokeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "RunInstances",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "ScheduleKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "StartConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-northeast-2",
+      "StartLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "StopConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-northeast-2",
+      "StopLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-2",
+      "UpdateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "AssumeRole",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ap-northeast-3",
+      "AuthorizeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "CancelKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "ConsoleLogin",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ap-northeast-3",
+      "CreateDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "CreateFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "CreateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "CreateVolume",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "DeleteAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "DeleteBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "DeleteBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "DeleteConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-northeast-3",
+      "DeleteFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "DeletePublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "DeleteTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "DisableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "DisableKey",
+      "2",
+      "FAIL"
+    ],
+    [
+      "ap-northeast-3",
+      "EnableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "EnableKey",
+      "2",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "GetFederationToken",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ap-northeast-3",
+      "ModifyDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "ModifySecurityGroupRules",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "PutAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "PutBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "PutBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "PutConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-northeast-3",
+      "PutPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "RevokeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "RunInstances",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "ScheduleKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "StartConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-northeast-3",
+      "StartLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "StopConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-northeast-3",
+      "StopLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-northeast-3",
+      "UpdateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "AssumeRole",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ap-south-1",
+      "AuthorizeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "CancelKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "ConsoleLogin",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ap-south-1",
+      "CreateDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "CreateFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "CreateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "CreateVolume",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "DeleteAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "DeleteBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "DeleteBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "DeleteConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-south-1",
+      "DeleteFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "DeletePublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "DeleteTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "DisableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "DisableKey",
+      "2",
+      "FAIL"
+    ],
+    [
+      "ap-south-1",
+      "EnableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "EnableKey",
+      "2",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "GetFederationToken",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ap-south-1",
+      "ModifyDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "ModifySecurityGroupRules",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "PutAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "PutBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "PutBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "PutConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-south-1",
+      "PutPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "RevokeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "RunInstances",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "ScheduleKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "StartConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-south-1",
+      "StartLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "StopConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-south-1",
+      "StopLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-south-1",
+      "UpdateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "AssumeRole",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ap-southeast-1",
+      "AuthorizeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "CancelKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "ConsoleLogin",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ap-southeast-1",
+      "CreateDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "CreateFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "CreateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "CreateVolume",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "DeleteAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "DeleteBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "DeleteBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "DeleteConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-southeast-1",
+      "DeleteFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "DeletePublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "DeleteTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "DisableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "DisableKey",
+      "2",
+      "FAIL"
+    ],
+    [
+      "ap-southeast-1",
+      "EnableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "EnableKey",
+      "2",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "GetFederationToken",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ap-southeast-1",
+      "ModifyDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "ModifySecurityGroupRules",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "PutAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "PutBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "PutBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "PutConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-southeast-1",
+      "PutPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "RevokeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "RunInstances",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "ScheduleKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "StartConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-southeast-1",
+      "StartLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "StopConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-southeast-1",
+      "StopLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-1",
+      "UpdateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "AssumeRole",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ap-southeast-2",
+      "AuthorizeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "CancelKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "ConsoleLogin",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ap-southeast-2",
+      "CreateDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "CreateFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "CreateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "CreateVolume",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "DeleteAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "DeleteBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "DeleteBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "DeleteConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-southeast-2",
+      "DeleteFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "DeletePublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "DeleteTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "DisableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "DisableKey",
+      "2",
+      "FAIL"
+    ],
+    [
+      "ap-southeast-2",
+      "EnableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "EnableKey",
+      "2",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "GetFederationToken",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ap-southeast-2",
+      "ModifyDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "ModifySecurityGroupRules",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "PutAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "PutBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "PutBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "PutConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-southeast-2",
+      "PutPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "RevokeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "RunInstances",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "ScheduleKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "StartConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-southeast-2",
+      "StartLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "StopConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ap-southeast-2",
+      "StopLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "ap-southeast-2",
+      "UpdateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "AssumeRole",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ca-central-1",
+      "AuthorizeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "CancelKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "ConsoleLogin",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ca-central-1",
+      "CreateDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "CreateFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "CreateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "CreateVolume",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "DeleteAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "DeleteBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "DeleteBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "DeleteConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ca-central-1",
+      "DeleteFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "DeletePublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "DeleteTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "DisableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "DisableKey",
+      "2",
+      "FAIL"
+    ],
+    [
+      "ca-central-1",
+      "EnableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "EnableKey",
+      "2",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "GetFederationToken",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "ca-central-1",
+      "ModifyDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "ModifySecurityGroupRules",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "PutAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "PutBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "PutBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "PutConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ca-central-1",
+      "PutPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "RevokeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "RunInstances",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "ScheduleKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "StartConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ca-central-1",
+      "StartLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "StopConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "ca-central-1",
+      "StopLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "ca-central-1",
+      "UpdateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "AssumeRole",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "eu-central-1",
+      "AuthorizeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "CancelKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "ConsoleLogin",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "eu-central-1",
+      "CreateDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "CreateFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "CreateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "CreateVolume",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "DeleteAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "DeleteBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "DeleteBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "DeleteConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "eu-central-1",
+      "DeleteFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "DeletePublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "DeleteTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "DisableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "DisableKey",
+      "2",
+      "FAIL"
+    ],
+    [
+      "eu-central-1",
+      "EnableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "EnableKey",
+      "2",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "GetFederationToken",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "eu-central-1",
+      "ModifyDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "ModifySecurityGroupRules",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "PutAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "PutBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "PutBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "PutConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "eu-central-1",
+      "PutPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "RevokeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "RunInstances",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "ScheduleKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "StartConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "eu-central-1",
+      "StartLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "StopConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "eu-central-1",
+      "StopLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-central-1",
+      "UpdateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "AssumeRole",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "eu-north-1",
+      "AuthorizeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "CancelKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "ConsoleLogin",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "eu-north-1",
+      "CreateDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "CreateFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "CreateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "CreateVolume",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "DeleteAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "DeleteBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "DeleteBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "DeleteConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "eu-north-1",
+      "DeleteFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "DeletePublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "DeleteTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "DisableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "DisableKey",
+      "2",
+      "FAIL"
+    ],
+    [
+      "eu-north-1",
+      "EnableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "EnableKey",
+      "2",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "GetFederationToken",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "eu-north-1",
+      "ModifyDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "ModifySecurityGroupRules",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "PutAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "PutBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "PutBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "PutConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "eu-north-1",
+      "PutPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "RevokeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "RunInstances",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "ScheduleKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "StartConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "eu-north-1",
+      "StartLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "StopConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "eu-north-1",
+      "StopLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-north-1",
+      "UpdateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "AssumeRole",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "eu-west-1",
+      "AuthorizeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "CancelKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "ConsoleLogin",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "eu-west-1",
+      "CreateDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "CreateFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "CreateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "CreateVolume",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "DeleteAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "DeleteBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "DeleteBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "DeleteConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "eu-west-1",
+      "DeleteFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "DeletePublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "DeleteTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "DisableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "DisableKey",
+      "2",
+      "FAIL"
+    ],
+    [
+      "eu-west-1",
+      "EnableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "EnableKey",
+      "2",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "GetFederationToken",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "eu-west-1",
+      "ModifyDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "ModifySecurityGroupRules",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "PutAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "PutBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "PutBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "PutConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "eu-west-1",
+      "PutPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "RevokeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "RunInstances",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "ScheduleKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "StartConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "eu-west-1",
+      "StartLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "StopConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "eu-west-1",
+      "StopLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-1",
+      "UpdateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "AssumeRole",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "eu-west-2",
+      "AuthorizeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "CancelKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "ConsoleLogin",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "eu-west-2",
+      "CreateDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "CreateFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "CreateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "CreateVolume",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "DeleteAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "DeleteBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "DeleteBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "DeleteConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "eu-west-2",
+      "DeleteFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "DeletePublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "DeleteTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "DisableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "DisableKey",
+      "2",
+      "FAIL"
+    ],
+    [
+      "eu-west-2",
+      "EnableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "EnableKey",
+      "2",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "GetFederationToken",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "eu-west-2",
+      "ModifyDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "ModifySecurityGroupRules",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "PutAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "PutBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "PutBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "PutConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "eu-west-2",
+      "PutPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "RevokeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "RunInstances",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "ScheduleKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "StartConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "eu-west-2",
+      "StartLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "StopConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "eu-west-2",
+      "StopLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-2",
+      "UpdateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "AssumeRole",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "eu-west-3",
+      "AuthorizeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "CancelKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "ConsoleLogin",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "eu-west-3",
+      "CreateDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "CreateFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "CreateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "CreateVolume",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "DeleteAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "DeleteBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "DeleteBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "DeleteConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "eu-west-3",
+      "DeleteFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "DeletePublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "DeleteTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "DisableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "DisableKey",
+      "2",
+      "FAIL"
+    ],
+    [
+      "eu-west-3",
+      "EnableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "EnableKey",
+      "2",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "GetFederationToken",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "eu-west-3",
+      "ModifyDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "ModifySecurityGroupRules",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "PutAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "PutBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "PutBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "PutConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "eu-west-3",
+      "PutPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "RevokeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "RunInstances",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "ScheduleKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "StartConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "eu-west-3",
+      "StartLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "StopConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "eu-west-3",
+      "StopLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "eu-west-3",
+      "UpdateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "AssumeRole",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "sa-east-1",
+      "AuthorizeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "CancelKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "ConsoleLogin",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "sa-east-1",
+      "CreateDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "CreateFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "CreateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "CreateVolume",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "DeleteAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "DeleteBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "DeleteBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "DeleteConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "sa-east-1",
+      "DeleteFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "DeletePublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "DeleteTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "DisableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "DisableKey",
+      "2",
+      "FAIL"
+    ],
+    [
+      "sa-east-1",
+      "EnableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "EnableKey",
+      "2",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "GetFederationToken",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "sa-east-1",
+      "ModifyDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "ModifySecurityGroupRules",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "PutAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "PutBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "PutBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "PutConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "sa-east-1",
+      "PutPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "RevokeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "RunInstances",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "ScheduleKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "StartConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "sa-east-1",
+      "StartLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "StopConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "sa-east-1",
+      "StopLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "sa-east-1",
+      "UpdateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "AssumeRole",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "us-east-1",
+      "AttachGroupPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "AttachPolicy",
+      "3",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "AttachRolePolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "AttachUserPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "AuthorizeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "CancelKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "ChangeResourceRecordSets",
+      "3",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "ConsoleLogin",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "us-east-1",
+      "CreateAccessKey",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "CreateDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "CreateFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "CreatePolicy",
+      "3",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "CreateRole",
+      "3",
+      "FAIL"
+    ],
+    [
+      "us-east-1",
+      "CreateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "CreateVolume",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "DeleteAccessKey",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "DeleteAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "DeleteBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "DeleteBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "DeleteConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "us-east-1",
+      "DeleteFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "DeletePublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "DeleteRole",
+      "3",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "DeleteRolePolicy",
+      "3",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "DeleteTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "DetachGroupPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "DetachPolicy",
+      "3",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "DetachRolePolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "DetachUserPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "DisableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "DisableKey",
+      "2",
+      "FAIL"
+    ],
+    [
+      "us-east-1",
+      "EnableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "EnableKey",
+      "2",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "GetFederationToken",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "us-east-1",
+      "ModifyDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "ModifySecurityGroupRules",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "PutAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "PutBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "PutBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "PutConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "us-east-1",
+      "PutPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "PutRolePolicy",
+      "2",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "RevokeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "RunInstances",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "ScheduleKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "StartConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "us-east-1",
+      "StartLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "StopConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "us-east-1",
+      "StopLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "UpdateAccessKey",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "UpdateDistribution",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "UpdatePolicy",
+      "3",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "UpdateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-1",
+      "UpdateWebACL",
+      "2",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "AssumeRole",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "us-east-2",
+      "AuthorizeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "CancelKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "ConsoleLogin",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "us-east-2",
+      "CreateDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "CreateFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "CreateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "CreateVolume",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "DeleteAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "DeleteBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "DeleteBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "DeleteConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "us-east-2",
+      "DeleteFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "DeletePublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "DeleteTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "DisableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "DisableKey",
+      "2",
+      "FAIL"
+    ],
+    [
+      "us-east-2",
+      "EnableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "EnableKey",
+      "2",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "GetFederationToken",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "us-east-2",
+      "ModifyDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "ModifySecurityGroupRules",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "PutAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "PutBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "PutBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "PutConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "us-east-2",
+      "PutPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "RevokeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "RunInstances",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "ScheduleKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "StartConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "us-east-2",
+      "StartLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "StopConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "us-east-2",
+      "StopLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-east-2",
+      "UpdateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "AssumeRole",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "us-west-1",
+      "AuthorizeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "CancelKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "ConsoleLogin",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "us-west-1",
+      "CreateDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "CreateFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "CreateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "CreateVolume",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "DeleteAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "DeleteBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "DeleteBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "DeleteConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "us-west-1",
+      "DeleteFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "DeletePublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "DeleteTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "DisableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "DisableKey",
+      "2",
+      "FAIL"
+    ],
+    [
+      "us-west-1",
+      "EnableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "EnableKey",
+      "2",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "GetFederationToken",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "us-west-1",
+      "ModifyDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "ModifySecurityGroupRules",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "PutAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "PutBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "PutBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "PutConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "us-west-1",
+      "PutPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "RevokeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "RunInstances",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "ScheduleKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "StartConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "us-west-1",
+      "StartLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "StopConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "us-west-1",
+      "StopLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-1",
+      "UpdateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "AssumeRole",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "us-west-2",
+      "AuthorizeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "CancelKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "ConsoleLogin",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "us-west-2",
+      "CreateDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "CreateFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "CreateTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "CreateVolume",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "DeleteAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "DeleteBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "DeleteBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "DeleteConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "us-west-2",
+      "DeleteFlowLogs",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "DeletePublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "DeleteTrail",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "DisableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "DisableKey",
+      "2",
+      "FAIL"
+    ],
+    [
+      "us-west-2",
+      "EnableEbsEncryptionByDefault",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "EnableKey",
+      "2",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "GetFederationToken",
+      "2",
+      "ACTIVITY"
+    ],
+    [
+      "us-west-2",
+      "ModifyDBInstance",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "ModifySecurityGroupRules",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "PutAccountPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "PutBucketPolicy",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "PutBucketPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "PutConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "us-west-2",
+      "PutPublicAccessBlock",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "RevokeSecurityGroupIngress",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "RunInstances",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "ScheduleKeyDeletion",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "StartConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "us-west-2",
+      "StartLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "StopConfigurationRecorder",
+      "1",
+      "FAIL"
+    ],
+    [
+      "us-west-2",
+      "StopLogging",
+      "1",
+      "PASS"
+    ],
+    [
+      "us-west-2",
+      "UpdateTrail",
+      "1",
+      "PASS"
+    ]
   ]
 }

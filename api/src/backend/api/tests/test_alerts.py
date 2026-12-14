@@ -35,7 +35,8 @@ def test_rule_api(authenticated_client, tenants_fixture):
     c = authenticated_client
     key = create(c)
     assert c.get(BASE).json()["data"][0]["id"] == key
-    assert write(c, BASE + "/" + key, {"enabled": False}, patch=True).status_code == 200
+    response = write(c, BASE + "/" + key, {"enabled": False}, patch=True)
+    assert response.status_code == 200
     with rls_transaction(str(tenants_fixture[1].pk)):
         other = AlertRule.objects.create(
             tenant_id=tenants_fixture[1].pk,
@@ -45,8 +46,10 @@ def test_rule_api(authenticated_client, tenants_fixture):
             condition=COND,
         )
     assert c.get(BASE + "/" + str(other.id)).status_code == 404
-    assert c.delete(BASE + "/" + str(other.id)).status_code == 404
-    assert c.delete(BASE + "/" + key).status_code == 204
+    response = c.delete(BASE + "/" + str(other.id))
+    assert response.status_code == 404
+    response = c.delete(BASE + "/" + key)
+    assert response.status_code == 204
 
 
 def test_unsupported_and_foreign(authenticated_client):
@@ -58,14 +61,12 @@ def test_unsupported_and_foreign(authenticated_client):
         {"condition": {"op": "any", "filter": {"status": ["PASS"]}}},
         {"condition": {"op": "any", "filter": {"provider_id": [str(uuid4())]}}},
     ):
-        assert (
-            write(
-                c,
-                BASE,
-                {**{"name": "Test", "trigger": "both", "condition": COND}, **extra},
-            ).status_code
-            == 400
+        response = write(
+            c,
+            BASE,
+            {**{"name": "Test", "trigger": "both", "condition": COND}, **extra},
         )
+        assert response.status_code == 400
 
 
 def test_no_permission(authenticated_client_no_permissions_rbac):
@@ -134,29 +135,6 @@ def test_flow(authenticated_client, findings_fixture, create_test_user):
         == 200
     )
     assert c.get(BOX).json()["data"][0]["attributes"]["read_at"]
-
-
-@pytest.fixture
-def pending(authenticated_client, findings_fixture, create_test_user):
-    from api.alerting import on_scan
-    from api.models import AlertNotice, AlertRule, Scan
-
-    row = findings_fixture[0]
-    tenant = row.tenant_id
-    c = authenticated_client
-    key = create(c, recipient_emails=[create_test_user.email], trigger="after_scan")
-    with rls_transaction(str(tenant)):
-        Scan.objects.filter(tenant_id=tenant).exclude(pk=row.scan_id).update(
-            completed_at=None
-        )
-        Scan.objects.filter(pk=row.scan_id).update(completed_at=timezone.now())
-    assert on_scan(tenant, row.scan_id) == 1
-    with rls_transaction(str(tenant)):
-        return (
-            tenant,
-            AlertRule.objects.get(pk=key),
-            AlertNotice.objects.get(tenant_id=tenant),
-        )
 
 
 def test_rls_all_tables(pending, tenants_fixture):
@@ -392,14 +370,12 @@ def test_disabled_rule_and_foreign_provider(authenticated_client, findings_fixtu
 
     row = findings_fixture[0]
     condition = {**COND, "filter": {"provider_id": [str(uuid4())]}}
-    assert (
-        write(
-            authenticated_client,
-            BASE,
-            {"name": "Out of scope", "condition": condition, "trigger": "both"},
-        ).status_code
-        == 400
+    response = write(
+        authenticated_client,
+        BASE,
+        {"name": "Out of scope", "condition": condition, "trigger": "both"},
     )
+    assert response.status_code == 400
     create(authenticated_client, enabled=False)
     with rls_transaction(str(row.tenant_id)):
         Scan.objects.filter(pk=row.scan_id).update(completed_at=timezone.now())

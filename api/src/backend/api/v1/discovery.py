@@ -3,6 +3,7 @@ from api.db_router import MainRouter
 from api.discovery_models import ACTIVE
 from api.models import DiscoveryFinding, DiscoverySource, DiscoveryUnit, Role
 from api.rbac.permissions import Permissions
+from api.v1 import action_responses as output
 from api.v1.mixins import ProviderVisibilityMixin
 from api.v1.serializers import BaseSerializerV1, RLSSerializer
 from architecture_evidence.agent_access import actor_role, policy_for
@@ -314,7 +315,7 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
 
         self.rights = access.capabilities(policy_for(request.tenant_id), self.user_role)
 
-    @extend_schema(request=Grants, responses={200: dict})
+    @extend_schema(request=Grants, responses={200: output.DiscoveryAccessRead()})
     @action(detail=False, methods=["get", "post"])
     def access(self, request):
         tenant = request.tenant_id
@@ -396,7 +397,7 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             "units": UnitSerializer,
         }.get(self.action, SourceSerializer)
 
-    @extend_schema(responses={200: dict})
+    @extend_schema(responses={200: output.DiscoveryCandidateRead(many=True)})
     @action(detail=False, methods=["get"])
     def candidates(self, request):
         return private(
@@ -405,7 +406,7 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             )
         )
 
-    @extend_schema(request=Prepare, responses={200: dict})
+    @extend_schema(request=Prepare, responses={200: output.DiscoveryPreparationRead()})
     @action(detail=False, methods=["post"])
     def prepare(self, request):
         data = onboarding.prepare(
@@ -416,7 +417,7 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         )
         return setup_response(request.tenant_id, data)
 
-    @extend_schema(request=Approve, responses={200: dict})
+    @extend_schema(request=Approve, responses={200: output.DiscoveryStateRead()})
     @action(detail=False, methods=["post"])
     @transaction.atomic
     def approve(self, request):
@@ -428,14 +429,14 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         )
         return setup_response(request.tenant_id, data)
 
-    @extend_schema(responses={200: dict})
+    @extend_schema(responses={200: output.DiscoveryApprovalRead()})
     @action(detail=True, methods=["get"])
     def approval(self, request, pk=None):
         return setup_response(
             request.tenant_id, onboarding.approval(self.get_object(), request.user.pk)
         )
 
-    @extend_schema(request=Handoff, responses={200: dict})
+    @extend_schema(request=Handoff, responses={200: output.DiscoveryHandoffRead()})
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def handoff(self, request, pk=None):
@@ -444,7 +445,7 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             onboarding.handoff(self.get_object(), request.user.pk, self.command()),
         )
 
-    @extend_schema(request=Complete, responses={200: dict})
+    @extend_schema(request=Complete, responses={200: output.DiscoveryCompletionRead()})
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def complete(self, request, pk=None):
@@ -453,7 +454,7 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             onboarding.handoff(self.get_object(), request.user.pk, self.command()),
         )
 
-    @extend_schema(request=Disconnect, responses={200: dict})
+    @extend_schema(request=Disconnect, responses={200: output.DiscoveryStateRead()})
     @action(detail=False, methods=["post"])
     @transaction.atomic
     def disconnect(self, request):

@@ -1,6 +1,6 @@
 # Realtime readiness for AWS
 
-**13 December 2026 · EC2 · Monitor only**
+13 December 2026 · EC2 · Monitor only
 
 **p1 is Degraded.** All 615 operation and region pairs passed isolated qualification. The read-only check found no current Ostya pilot rules in the 17 enabled regions. No regional queue or global route received live delivery credit. Keep customer delivery blocked. MT-012 live acceptance remains pending.
 
@@ -67,9 +67,9 @@ log = (folder / "run.log").read_text()
 assert log.count("QUALIFIED_RESULT ") == 1
 doc = json.loads(log.split("QUALIFIED_RESULT ")[1].splitlines()[0])
 assert len(validate(doc)) == 615
-rows = doc.pop("results")
-text = json.dumps(doc, indent=2)[:-2] + ',\n  "results": [\n'
-text += ",\n".join("    " + json.dumps(row) for row in rows) + "\n  ]\n}\n"
+# Use the same key order and formatting as the project's JSON hook.
+doc["results"] = doc.pop("results")
+text = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
 candidate = folder / EVIDENCE.name
 candidate.write_text(text)
 print(candidate)

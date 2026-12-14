@@ -8,7 +8,6 @@ from api import alert_delivery, alerting
 from api.db_utils import rls_transaction
 from api.models import AlertEvaluation, AlertRule, Finding, Scan
 from api.tests.test_alerts import BASE, BOX, COND, create, write
-from api.tests.test_alerts import pending as pending
 from django.utils import timezone
 
 pytestmark = pytest.mark.django_db
@@ -52,14 +51,12 @@ def test_seeding_requires_scope_review(authenticated_client):
     result = r.json()["data"]["attributes"]
     assert result["condition"]["filter"] == COND["filter"]
     assert len(result["omissions"]) == 3
-    assert (
-        write(
-            authenticated_client,
-            BASE,
-            {"name": "Draft", "trigger": "both", "condition": result["condition"]},
-        ).status_code
-        == 400
+    response = write(
+        authenticated_client,
+        BASE,
+        {"name": "Draft", "trigger": "both", "condition": result["condition"]},
     )
+    assert response.status_code == 400
 
 
 def test_no_scan_differs_from_pass_only(authenticated_client, findings_fixture):
@@ -103,14 +100,13 @@ def test_latest_scoped_scan_preserves_prior_failure_in_test_and_digest(
 
 def test_disabled_and_archive_preserve_notices(pending, authenticated_client):
     tenant, r, n = pending
-    assert (
-        write(
-            authenticated_client, BASE + "/" + str(r.pk), {"enabled": False}, patch=True
-        ).status_code
-        == 200
+    response = write(
+        authenticated_client, BASE + "/" + str(r.pk), {"enabled": False}, patch=True
     )
+    assert response.status_code == 200
     assert len(authenticated_client.get(BOX).json()["data"]) == 1
-    assert authenticated_client.delete(BASE + "/" + str(r.pk)).status_code == 204
+    response = authenticated_client.delete(BASE + "/" + str(r.pk))
+    assert response.status_code == 204
     assert authenticated_client.get(BOX).json()["data"]
     with rls_transaction(str(tenant)):
         assert AlertEvaluation.objects.filter(rule_id=r.pk).exists()
@@ -133,15 +129,13 @@ def test_changing_description_preserves_queued_email(
     pending, authenticated_client, monkeypatch
 ):
     tenant, r, n = pending
-    assert (
-        write(
-            authenticated_client,
-            BASE + "/" + str(r.pk),
-            {"description": "Documentation change"},
-            patch=True,
-        ).status_code
-        == 200
+    response = write(
+        authenticated_client,
+        BASE + "/" + str(r.pk),
+        {"description": "Documentation change"},
+        patch=True,
     )
+    assert response.status_code == 200
     monkeypatch.setenv("OSTYA_ALERT_EMAIL_MODE", "ses")
     monkeypatch.setattr(alert_delivery, "verified", lambda *a: True)
     sender = Mock(return_value="test")
