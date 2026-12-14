@@ -124,72 +124,20 @@ describe("SeedFromFindingsButton", () => {
     ).not.toHaveLength(0);
   });
 
-  it("should enable creation from the first real filter, including unsupported backend filters", () => {
+  it("requires a supported filter before creating a recurring rule", () => {
     // Given / When
     render(
       <SeedFromFindingsButton
         filterBag={{
           "filter[status__in]": "FAIL",
-          "filter[muted]": "false",
-          "filter[scan__in]": "11111111-1111-1111-1111-111111111111",
+          "filter[scan__in]": "older",
         }}
       />,
     );
-
     // Then
     expect(
       screen.getByRole("button", { name: /Create Alert/i }),
-    ).not.toBeDisabled();
-    expect(screen.getByRole("button", { name: /Create Alert/i })).toHaveClass(
-      "h-10",
-    );
-  });
-
-  it("should add all severities when Findings only has non-portable default filters", async () => {
-    // Given
-    const user = userEvent.setup();
-    const seededCondition: AlertCondition = {
-      op: "any",
-      filter: {
-        severity: ["critical", "high", "medium", "low", "informational"],
-      },
-    };
-    actionMocks.seedAlertRule.mockResolvedValue({
-      data: {
-        attributes: {
-          condition: seededCondition,
-          schema_version: 1,
-          warnings: [],
-        },
-      },
-    });
-    const filterBag = {
-      "filter[status__in]": "FAIL",
-      "filter[muted]": "false",
-      "filter[scan__in]": "11111111-1111-1111-1111-111111111111",
-    };
-    render(<SeedFromFindingsButton filterBag={filterBag} />);
-
-    // When
-    await user.click(screen.getByRole("button", { name: /Create Alert/i }));
-
-    // Then
-    await waitFor(() =>
-      expect(actionMocks.seedAlertRule).toHaveBeenCalledWith({
-        ...filterBag,
-        "filter[severity__in]": [
-          "critical",
-          "high",
-          "medium",
-          "low",
-          "informational",
-        ],
-      }),
-    );
-    expect(screen.getByRole("dialog", { name: /create alert/i })).toBeVisible();
-    expect(screen.getByTestId("seeded-condition")).toHaveTextContent(
-      "severity",
-    );
+    ).toBeDisabled();
   });
 
   it("should seed from the full Findings filter bag before opening the modal", async () => {

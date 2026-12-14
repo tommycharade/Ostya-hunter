@@ -1,6 +1,6 @@
 "use client";
 
-import { BellRing, ExternalLink } from "lucide-react";
+import { Newspaper, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -67,7 +67,7 @@ export function FeedsClient({ feedData, error }: FeedsClientProps) {
                   : "Check for updates"
               }
             >
-              <BellRing
+              <Newspaper
                 className={cn(
                   "size-5",
                   hasFeeds &&
@@ -113,7 +113,7 @@ export function FeedsClient({ feedData, error }: FeedsClientProps) {
 
           {!error && items.length === 0 && (
             <div className="px-3 py-8 text-center">
-              <BellRing className="mx-auto mb-2 h-8 w-8 text-slate-400" />
+              <Newspaper className="mx-auto mb-2 h-8 w-8 text-slate-400" />
               <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
                 No updates available
               </p>

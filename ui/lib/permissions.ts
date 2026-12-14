@@ -60,13 +60,13 @@ export const getRolePermissions = (attributes: RolePermissionAttributes) => {
       label: "Manage Integrations",
       enabled: attributes.manage_integrations,
     },
+    {
+      key: "manage_alerts",
+      label: "Manage Alerts",
+      enabled: attributes.manage_alerts ?? false,
+    },
     ...(isCloudEnvironment
       ? [
-          {
-            key: "manage_alerts",
-            label: "Manage Alerts",
-            enabled: attributes.manage_alerts ?? false,
-          },
           {
             key: "manage_lighthouse_ai_configuration",
             label: "Manage Lighthouse AI",

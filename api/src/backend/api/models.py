@@ -1937,6 +1937,7 @@ class Role(RowLevelSecurityProtectedModel):
     manage_providers = models.BooleanField(default=False)
     manage_integrations = models.BooleanField(default=False)
     manage_scans = models.BooleanField(default=False)
+    manage_alerts = models.BooleanField(default=False)
     unlimited_visibility = models.BooleanField(default=False)
     inserted_at = models.DateTimeField(auto_now_add=True, editable=False)
     updated_at = models.DateTimeField(auto_now=True, editable=False)
@@ -1958,6 +1959,7 @@ class Role(RowLevelSecurityProtectedModel):
         "manage_providers",
         "manage_integrations",
         "manage_scans",
+        "manage_alerts",
     ]
 
     @property
@@ -3746,6 +3748,7 @@ class AgentSource(RowLevelSecurityProtectedModel):
 
 
 # Register tenant-scoped Data Discovery models with the API application.
+from api.alert_models import AlertEvaluation, AlertNotice, AlertRule  # noqa: E402,F401
 from api.discovery_models import (  # noqa: E402,F401
     DiscoveryAttempt,
     DiscoveryEvent,
@@ -3756,4 +3759,15 @@ from api.discovery_models import (  # noqa: E402,F401
     DiscoveryRuntime,
     DiscoverySource,
     DiscoveryUnit,
+)
+from api.monitor_models import (  # noqa: E402,F401
+    MonitorIssue,
+    MonitorMute,
+    MonitorObservation,
+)
+from api.realtime_models import (  # noqa: E402,F401
+    RealtimeAttempt,
+    RealtimeConnection,
+    RealtimeReceipt,
+    RealtimeWindow,
 )

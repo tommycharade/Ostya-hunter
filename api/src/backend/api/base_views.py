@@ -141,6 +141,7 @@ class BaseTenantViewset(BaseViewSet):
             manage_billing=True,
             manage_providers=True,
             manage_integrations=True,
+            manage_alerts=True,
             manage_scans=True,
             unlimited_visibility=True,
         )

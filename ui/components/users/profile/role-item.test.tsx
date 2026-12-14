@@ -44,7 +44,7 @@ describe("RoleItem", () => {
     expect(screen.getByText("Manage Alerts")).toBeInTheDocument();
   });
 
-  it("hides Manage Alerts outside Prowler Cloud role details", () => {
+  it("shows Manage Alerts outside Prowler Cloud role details", () => {
     // Given
     vi.stubEnv("UI_CLOUD_ENABLED", "false");
 
@@ -52,7 +52,7 @@ describe("RoleItem", () => {
     render(<RoleItem role={role} roleDetail={roleDetail} />);
 
     // Then
-    expect(screen.queryByText("Manage Alerts")).not.toBeInTheDocument();
+    expect(screen.getByText("Manage Alerts")).toBeInTheDocument();
   });
 
   it("shows Manage Lighthouse AI in Prowler Cloud role details", () => {

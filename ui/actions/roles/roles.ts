@@ -108,12 +108,12 @@ export const addRole = async (formData: FormData) => {
     },
   };
 
+  payload.data.attributes.manage_alerts =
+    formData.get("manage_alerts") === "true";
   // Conditionally include Prowler Cloud permissions.
   if (isCloud()) {
     payload.data.attributes.manage_billing =
       formData.get("manage_billing") === "true";
-    payload.data.attributes.manage_alerts =
-      formData.get("manage_alerts") === "true";
     payload.data.attributes.manage_lighthouse_ai_configuration =
       formData.get("manage_lighthouse_ai_configuration") === "true";
     payload.data.attributes.manage_registry =
@@ -171,12 +171,12 @@ export const updateRole = async (formData: FormData, roleId: string) => {
     },
   };
 
+  payload.data.attributes.manage_alerts =
+    formData.get("manage_alerts") === "true";
   // Conditionally include Prowler Cloud permissions.
   if (isCloud()) {
     payload.data.attributes.manage_billing =
       formData.get("manage_billing") === "true";
-    payload.data.attributes.manage_alerts =
-      formData.get("manage_alerts") === "true";
     payload.data.attributes.manage_lighthouse_ai_configuration =
       formData.get("manage_lighthouse_ai_configuration") === "true";
     payload.data.attributes.manage_registry =

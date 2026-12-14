@@ -218,7 +218,7 @@ describe("AlertsTable", () => {
     await user.click(
       screen.getByRole("button", { name: /actions for critical findings/i }),
     );
-    await user.click(screen.getByRole("menuitem", { name: /delete/i }));
+    await user.click(screen.getByRole("menuitem", { name: /archive/i }));
 
     // Then
     expect(onEdit).toHaveBeenCalledWith(alert);
@@ -248,6 +248,27 @@ describe("AlertsTable", () => {
     expect(onEdit).toHaveBeenCalledWith(alert);
     expect(screen.queryByRole("menuitem", { name: /edit/i })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: /disable/i })).toBeNull();
-    expect(screen.queryByRole("menuitem", { name: /delete/i })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /archive/i })).toBeNull();
   });
+});
+
+it("identifies the team and backup as destinations for a shared rule", () => {
+  // Given
+  const rule = makeRule({
+    attributes: { team_id: "team-one", recipient_emails: [] },
+  });
+  // When
+  render(
+    <AlertsTable
+      alerts={[rule]}
+      meta={{ pagination: { page: 1, pages: 1, count: 1 }, version: "1" }}
+      mutatingId={null}
+      onEdit={vi.fn()}
+      onToggleEnabled={vi.fn()}
+      onDelete={vi.fn()}
+    />,
+  );
+  // Then
+  expect(screen.getByText("Team and backup")).toBeVisible();
+  expect(screen.queryByText("Your inbox")).not.toBeInTheDocument();
 });

@@ -12,7 +12,7 @@ import {
   toAlertPayload,
 } from "@/app/(prowler)/alerts/_lib/alert-adapter";
 import {
-  ALERT_SEVERITY_VALUES,
+  type FilterOmission,
   ALERT_TRIGGER_KINDS,
   type AlertCondition,
   type AlertsFilterBag,
@@ -37,10 +37,9 @@ import { CLOUD_UPGRADE_FEATURE } from "@/types/cloud-upgrade";
 import type { ProviderProps } from "@/types/providers";
 
 const DISABLED_FILTER_TOOLTIP =
-  "Apply at least one Findings filter to create an alert from filters.";
+  "Apply at least one Findings filter that can recur, such as severity or service.";
 const ALERT_SEED_ERROR = "Apply at least one alert-compatible Findings filter.";
 
-const NON_FILTER_QUERY_KEYS = new Set(["sort", "page", "pageSize"]);
 const ALERT_COMPATIBLE_FILTER_KEYS = new Set([
   "filter[provider_type__in]",
   "filter[provider_id__in]",
@@ -86,21 +85,6 @@ const toChipFilterMap = (
       .filter(([, values]) => values.length > 0),
   );
 
-const hasFindingFilterValue = (filterBag: AlertsFilterBag): boolean =>
-  Object.entries(filterBag).some(([rawKey, value]) => {
-    if (!rawKey.startsWith("filter[") || NON_FILTER_QUERY_KEYS.has(rawKey)) {
-      return false;
-    }
-
-    const values = Array.isArray(value) ? value : [value];
-    return values.some((entry) =>
-      entry
-        .split(",")
-        .map((part) => part.trim())
-        .some(Boolean),
-    );
-  });
-
 const hasAlertCompatibleFilterValue = (filterBag: AlertsFilterBag): boolean =>
   Object.entries(filterBag).some(([rawKey, value]) => {
     if (!ALERT_COMPATIBLE_FILTER_KEYS.has(rawKey)) return false;
@@ -113,17 +97,6 @@ const hasAlertCompatibleFilterValue = (filterBag: AlertsFilterBag): boolean =>
         .some(Boolean),
     );
   });
-
-const withDefaultAlertSeedFilters = (
-  filterBag: AlertsFilterBag,
-): AlertsFilterBag => {
-  if (hasAlertCompatibleFilterValue(filterBag)) return filterBag;
-
-  return {
-    ...filterBag,
-    "filter[severity__in]": [...ALERT_SEVERITY_VALUES],
-  };
-};
 
 export const SeedFromFindingsButton = ({
   filterBag,
@@ -144,6 +117,7 @@ export const SeedFromFindingsButton = ({
   const openCloudUpgrade = useCloudUpgradeStore(
     (state) => state.openCloudUpgrade,
   );
+  const [omissions, setOmissions] = useState<FilterOmission[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [seededCondition, setSeededCondition] = useState<AlertCondition | null>(
@@ -157,7 +131,7 @@ export const SeedFromFindingsButton = ({
       }),
     );
 
-  const canSeedFromFilters = hasFindingFilterValue(filterBag);
+  const canSeedFromFilters = hasAlertCompatibleFilterValue(filterBag);
 
   const handleClick = async () => {
     if (!isCloudEnabled) {
@@ -166,7 +140,7 @@ export const SeedFromFindingsButton = ({
     }
     if (!canSeedFromFilters) return;
     setSeeding(true);
-    const result = await seedAlertRule(withDefaultAlertSeedFilters(filterBag));
+    const result = await seedAlertRule(filterBag);
     setSeeding(false);
     if (result?.error) {
       toast({
@@ -178,6 +152,7 @@ export const SeedFromFindingsButton = ({
     }
 
     const condition = result.data.attributes.condition as AlertCondition;
+    setOmissions(result.data.attributes.omissions ?? []);
     setSeededCondition(condition);
     setSelectedFindingsFilterChips(
       buildFindingsFilterChips(
@@ -191,7 +166,10 @@ export const SeedFromFindingsButton = ({
   const submitAlert = async (
     values: AlertFormValues,
   ): Promise<AlertFormSubmitResult> => {
-    const result = await createAlert(toAlertPayload(values));
+    const result = await createAlert({
+      ...toAlertPayload(values),
+      ...(omissions.length ? { acknowledgeOmissions: true } : {}),
+    });
     if (result?.error) return { ok: false, error: result.error };
     toast({
       title: "Alert created",
@@ -233,6 +211,7 @@ export const SeedFromFindingsButton = ({
             uniqueResourceTypes={uniqueResourceTypes}
             uniqueCategories={uniqueCategories}
             uniqueGroups={uniqueGroups}
+            omissions={omissions}
             seededCondition={seededCondition}
             selectedFindingsFilterChips={selectedFindingsFilterChips}
             defaultName={defaultName}
