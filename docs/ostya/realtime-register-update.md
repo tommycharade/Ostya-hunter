@@ -1,6 +1,6 @@
 # AWS Realtime coverage and acceptance
 
-**13 December 2026 · Monitor only · Live acceptance pending**
+> **Historical pilot** · The [revised readiness model](realtime-readiness.md) supersedes the live per-operation gate described below. Live acceptance remains pending.
 
 [Milestone 2](alerts-realtime-backlog.md#milestone-2--prove-aws-coverage) separates the implementation of the register from proof that the service receives and checks every operation. Neither the operator nor Alerts can mark a partially covered account ready.
 

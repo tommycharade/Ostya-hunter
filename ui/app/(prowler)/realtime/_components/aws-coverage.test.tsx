@@ -50,3 +50,48 @@ it("shows unproved operations and recovery gaps without promoting a history look
   expect(screen.getByText("AttachRolePolicy")).toBeVisible();
   expect(screen.getByText(/Unresolved interval/)).toBeVisible();
 });
+
+it("distinguishes release qualification from a missing queue signal", async () => {
+  vi.mocked(getRealtimeCoverage).mockResolvedValueOnce([
+    {
+      label: "Atlas",
+      state: "Degraded",
+      entitled: true,
+      team: "Cloud platform",
+      revision: 3,
+      refreshed: 1750000000,
+      reasons: [],
+      qualification: { release: "abc123", qualified: 1, required: 1 },
+      globals: [
+        {
+          service: "iam",
+          required: 1,
+          missing: 0,
+          regions: ["us-east-1"],
+          feed: false,
+        },
+      ],
+      regions: [
+        {
+          region: "us-east-1",
+          state: "Degraded",
+          required: 1,
+          missing: [],
+          history: null,
+          lag: null,
+          gap: null,
+          probe_at: null,
+          feed: false,
+          reasons: ["Queue delivery probe missing or expired"],
+        },
+      ],
+    },
+  ]);
+  render(await Coverage());
+  expect(screen.getByText(/0 of 1 regional feeds verified/)).toBeVisible();
+  expect(
+    screen.getByText(/1 of 1 operation and region pairs qualified/),
+  ).toBeVisible();
+  expect(screen.getByText(/Waiting for complete coverage/)).toBeVisible();
+  expect(screen.queryByText(/Delivery available/)).toBeNull();
+});

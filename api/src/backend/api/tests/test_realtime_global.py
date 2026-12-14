@@ -122,7 +122,7 @@ def test_exact_scope_and_epoch_recover_gap_without_queue_credit(
         c.refresh_from_db()
         assert not c.feeds[REGION].get("gap")
         assert all(
-            r["required"] == len(r["missing"])
+            not r["feed"] and "Queue delivery probe missing or expired" in r["reasons"]
             for r in service.report(c, NOW)["regions"]
         )
 

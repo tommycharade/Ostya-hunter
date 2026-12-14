@@ -13,6 +13,7 @@ from botocore.exceptions import ClientError
 
 from . import service
 from .contracts import STATE, pattern, policy, trust
+from .coverage import HEARTBEAT
 
 CONFIG = Config(connect_timeout=4, read_timeout=15, retries={"total_max_attempts": 1})
 
@@ -35,12 +36,18 @@ def assumed(spec, role, region):
     ):
         raise ValueError("invalid_role")
     name = "ostya-" + str(UUID(spec["binding"]))
-    token = boto3.client("sts", region_name=region, config=CONFIG).assume_role(
+    response = boto3.client(
+        "sts",
+        region_name=region,
+        config=CONFIG,
+        endpoint_url=f"https://sts.{region}.amazonaws.com",
+    ).assume_role(
         RoleArn=role["arn"],
         RoleSessionName=name,
         ExternalId=spec["external_id"],
         DurationSeconds=900,
-    )["Credentials"]
+    )
+    token = response["Credentials"]
     session = boto3.Session(
         aws_access_key_id=token["AccessKeyId"],
         aws_secret_access_key=token["SecretAccessKey"],
@@ -49,7 +56,10 @@ def assumed(spec, role, region):
     )
     identity = session.client("sts", config=CONFIG).get_caller_identity()
     validate_identity(identity, role, account, name)
-    return session, identity
+    return session, {
+        **identity,
+        "probe_request": response["ResponseMetadata"]["RequestId"],
+    }
 
 
 def canonical(value):
@@ -88,6 +98,40 @@ def check_feed(account, region, binding, reader, attrs, rule, targets):
         raise ValueError("feed_mismatch")
 
 
+def verified_trail(monitor, account, region, cache):
+    """Verify logging and selectors on the home trail, including regional shadows."""
+    trail_api = monitor.client("cloudtrail", region_name=region, config=CONFIG)
+    trails = trail_api.describe_trails(includeShadowTrails=True)["trailList"]
+    for trail in trails:
+        home = trail.get("HomeRegion")
+        arn = trail.get("TrailARN", "")
+        if (
+            not isinstance(home, str)
+            or not re.fullmatch(r"[a-z]{2}(-[a-z]+)+-[0-9]+", home)
+            or not arn.startswith(f"arn:aws:cloudtrail:{home}:{account}:trail/")
+            or (home != region and trail.get("IsMultiRegionTrail") is not True)
+            or trail.get("IncludeGlobalServiceEvents") is not True
+        ):
+            continue
+        if arn not in cache:
+            client = monitor.client("cloudtrail", region_name=home, config=CONFIG)
+            status = client.get_trail_status(Name=arn)
+            selectors = client.get_event_selectors(TrailName=arn)
+            cache[arn] = (
+                status.get("IsLogging") is True
+                and selectors.get("TrailARN") == arn
+                and any(
+                    s.get("ReadWriteType") == "All"
+                    and s.get("IncludeManagementEvents") is True
+                    and not s.get("ExcludeManagementEventSources")
+                    for s in selectors.get("EventSelectors", [])
+                )
+            )
+        if cache[arn]:
+            return True
+    return False
+
+
 def poll(c, spec, region, monitor):
     role = spec["readers"][region]
     actual = monitor.client("iam", config=CONFIG).get_role(
@@ -101,7 +145,8 @@ def poll(c, spec, region, monitor):
         != canonical(trust(spec["principal"], spec["external_id"]))
     ):
         raise ValueError("trust_changed")
-    reader, _ = assumed(spec, role, region)
+    issued = int(time.time())
+    reader, identity = assumed(spec, role, region)
     name = f"ostya-{c.binding}-events"
     url = f"https://sqs.{region}.amazonaws.com/{c.account}/{name}"
     sqs = reader.client("sqs", config=CONFIG)
@@ -117,6 +162,7 @@ def poll(c, spec, region, monitor):
     check_feed(
         c.account, region, c.binding, role["arn"], attrs, rule, targets["Targets"]
     )
+    service.expect_probe(c, region, identity["probe_request"], identity["Arn"], issued)
     for message in sqs.receive_message(
         QueueUrl=url, WaitTimeSeconds=1, MaxNumberOfMessages=10
     ).get("Messages", []):
@@ -187,6 +233,7 @@ def collect(spec):
     if c.inventory.get("error"):
         return False
     ok = True
+    trail_cache = {}
     for region in c.inventory["regions"]:
         reason = None
         if region not in spec["readers"]:
@@ -196,12 +243,25 @@ def collect(spec):
                 poll(c, spec, region, monitor)
             except Exception:
                 reason = "Cannot verify reader, rule or queue"
+            if not reason:
+                try:
+                    if not verified_trail(monitor, c.account, region, trail_cache):
+                        reason = "CloudTrail management or global events unverified"
+                except Exception:
+                    reason = "Cannot verify CloudTrail logging and selectors"
         now = int(time.time())
         previous = c.feeds.get(region, {})
+        # Use the last completed round trip, not simply successful polling,
+        # to start gap recovery when an otherwise valid feed goes silent.
+        stale = (
+            now - previous.get("probe_at", previous.get("watch_since", now))
+            >= HEARTBEAT
+        )
         recovering = bool(
-            reason
+            stale
+            or reason
             or previous.get("recovering")
-            or now - previous.get("observed", now) >= 900
+            or now - previous.get("observed", now) >= HEARTBEAT
         )
         status = {
             "healthy": not reason,
@@ -209,8 +269,8 @@ def collect(spec):
             "reason": reason,
             "recovering": recovering,
         }
-        if not recovering:
-            status["last_healthy"] = now
+        if not recovering and previous.get("probe_at"):
+            status["last_healthy"] = previous["probe_at"]
         service.feed_status(c, region, now, status)
         if recovering:
             ok = False
@@ -229,13 +289,7 @@ def collect(spec):
                     and not state.get("gap")
                 )
                 service.feed_status(
-                    c,
-                    region,
-                    now,
-                    {
-                        "recovering": not caught_up or bool(reason),
-                        **({"last_healthy": now} if caught_up and not reason else {}),
-                    },
+                    c, region, now, {"recovering": not caught_up or bool(reason)}
                 )
             except Exception:
                 service.feed_status(

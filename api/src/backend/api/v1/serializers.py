@@ -90,6 +90,7 @@ from jwt.exceptions import InvalidKeyError
 from prowler.lib.mutelist.mutelist import Mutelist
 from prowler.providers.oraclecloud.config import OCI_REGIONS
 from rest_framework.reverse import reverse
+from rest_framework.serializers import ListSerializer
 from rest_framework.validators import UniqueTogetherValidator
 from rest_framework_json_api import serializers
 from rest_framework_json_api.relations import SerializerMethodResourceRelatedField
@@ -259,7 +260,41 @@ class ArchitectureDesignCreateSerializer(BaseSerializerV1):
         resource_name = "architecture-designs"
 
 
+# Revision changes are inline attributes, without separate JSON:API resource wrappers.
+@extend_schema_field(
+    {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+            "type": "object",
+            "required": ["operation", "resourceId", "value"],
+            "properties": {
+                "operation": {"type": "string", "enum": ["detail", "confirm"]},
+                "resourceId": {"type": "string", "maxLength": 96},
+                "field": {
+                    "type": "string",
+                    "enum": [
+                        "purpose",
+                        "capacity",
+                        "runtime",
+                        "network",
+                        "security",
+                        "notes",
+                    ],
+                },
+                "value": {"type": "string", "maxLength": 1500},
+            },
+        },
+    }
+)
+class ArchitectureChangeList(ListSerializer):
+    pass
+
+
 class ArchitectureDesignChangeSerializer(BaseSerializerV1):
+    class Meta:
+        list_serializer_class = ArchitectureChangeList
+
     operation = serializers.ChoiceField(choices=["detail", "confirm"])
     resourceId = serializers.CharField(max_length=96)
     field = serializers.ChoiceField(

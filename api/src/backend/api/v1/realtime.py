@@ -16,6 +16,7 @@ class CoverageSerializer(serializers.Serializer):
     class Meta:
         resource_name = "realtime-coverage"
 
+    qualification = serializers.DictField()
     state = serializers.CharField()
     entitled = serializers.BooleanField()
     label = serializers.CharField()
@@ -25,6 +26,8 @@ class CoverageSerializer(serializers.Serializer):
     regions = serializers.ListField()
     reasons = serializers.ListField()
     globals = serializers.ListField()
+    register = serializers.CharField()
+    unclassified = serializers.ListField(child=serializers.CharField())
 
 
 class RealtimeCoverageViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
@@ -46,7 +49,7 @@ class RealtimeCoverageViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             .order_by("id")
         )
 
-    @extend_schema(responses=CoverageSerializer(many=True))
+    @extend_schema(filters=False, responses=CoverageSerializer(many=True))
     def list(self, request, *args, **kwargs):
         now = int(time.time())
         rows = {c.provider_id: c for c in self.get_queryset()}

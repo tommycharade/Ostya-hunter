@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { it, expect, vi } from "vitest";
 
@@ -62,7 +62,9 @@ it("preserves the exact finding and requires a mute reason", async () => {
     "mute",
     "Investigating",
   );
-  expect(screen.getByRole("status")).toHaveTextContent("Update failed");
+  await waitFor(() => {
+    expect(screen.getByRole("status")).toHaveTextContent("Update failed");
+  });
 });
 it("keeps expired evidence local and hides administrative controls for readers", () => {
   render(

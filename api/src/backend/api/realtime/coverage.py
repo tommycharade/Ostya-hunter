@@ -5,6 +5,7 @@ import json
 import re
 from datetime import UTC, datetime
 
+from . import qualification
 from .catalog import GLOBAL, OPERATIONS, OWNER, REVISION, expected
 
 DAY = 86400
@@ -70,6 +71,7 @@ def epoch(inventory, binding, policy):
                 str(binding),
                 policy,
                 REVISION,
+                "bound-queue-probe-v1",
             ],
             sort_keys=True,
         ).encode()
@@ -77,6 +79,7 @@ def epoch(inventory, binding, policy):
 
 
 def matrix(inventory, feeds, proofs, now, *, binding="", policy=None):
+    """The legacy proofs argument is ignored. Only packaged test evidence qualifies a pair."""
     policy = policy or {}
     approvals = policy.get("activity", [])
     if not isinstance(approvals, list) or not all(
@@ -109,36 +112,20 @@ def matrix(inventory, feeds, proofs, now, *, binding="", policy=None):
             "Unclassified global activity in " + ", ".join(inventory["unclassified"])
         )
     generation = epoch(inventory, binding, policy) if regions else None
-    verified = set()
-    for p in proofs:
-        if (
-            not binding
-            or not p.get("epoch")
-            or p["epoch"] != generation
-            or not p.get("via_queue")
-            or not p.get("attributed")
-        ):
-            continue
-        if not 0 <= now - p["occurred"] < DAY or p["occurred"] < inventory["changed"]:
-            continue
-        name = p["operation"]
-        spec = OPERATIONS.get(name)
-        if not spec or p.get("decision") != spec["decision"]:
-            continue
-        if spec["decision"] == "activity" and name in approvals:
-            verified.add((p["region"], name))
-        if (
-            spec["decision"] == "check"
-            and p.get("targets")
-            and p.get("check") == spec["check"]
-            and p.get("version") == spec["version"]
-            and p.get("outcome") in {"PASS", "FAIL"}
-            and set(p.get("checked_targets", [])) == set(p["targets"])
-            and p["occurred"] <= p.get("checked_at", 0) <= now
-        ):
-            verified.add((p["region"], name))
+    # Old receipt history remains available for audit. It has no authority
+    # over release qualification or the health of the current queue route.
+    verified, release_id = qualification.release()
+    if not release_id:
+        reasons.append("Release qualification missing or stale")
+    qualified = 0
     services = {
-        k: {"service": k, "regions": GLOBAL[k] or regions, "missing": 0, "required": 0}
+        k: {
+            "service": k,
+            "regions": GLOBAL[k] or regions,
+            "missing": 0,
+            "required": 0,
+            "feed": bool(regions) and not bool(set(GLOBAL[k]) - set(regions)),
+        }
         for k in GLOBAL
     }
     for region in regions:
@@ -151,6 +138,13 @@ def matrix(inventory, feeds, proofs, now, *, binding="", policy=None):
             or not 0 <= now - f.get("observed", 0) < HEARTBEAT
         ):
             gaps.append(f.get("reason") or "Feed unverified")
+        probe = f.get("probe_at")
+        if (
+            type(probe) is not int
+            or not 0 <= now - probe < HEARTBEAT
+            or probe < inventory.get("changed", 0)
+        ):
+            gaps.append("Queue delivery probe missing or expired")
         if f.get("recovering"):
             gaps.append("History reconciliation pending")
         if f.get("gap"):
@@ -170,12 +164,15 @@ def matrix(inventory, feeds, proofs, now, *, binding="", policy=None):
             elif op["decision"] == "activity" and name not in approvals:
                 reason = "Activity approval required"
             elif (region, name) not in verified:
-                reason = "No fresh end-to-end proof"
+                reason = "Release qualification missing"
+            if (region, name) in verified and op["expires"] >= review:
+                qualified += 1
             if reason:
                 missing.append({"operation": name, "reason": reason})
             if service in services:
                 services[service]["required"] += 1
-                services[service]["missing"] += int(bool(reason or gaps))
+                services[service]["missing"] += int(bool(reason))
+                services[service]["feed"] &= not bool(gaps)
         rows.append(
             {
                 "region": region,
@@ -184,6 +181,7 @@ def matrix(inventory, feeds, proofs, now, *, binding="", policy=None):
                 "reasons": gaps,
                 "feed": not gaps,
                 "observed": f.get("observed"),
+                "probe_at": probe if type(probe) is int else None,
                 "history": f.get("history"),
                 "gap": f.get("gap"),
                 "lag": max(0, now - f["through"]) if f.get("through") else None,
@@ -205,6 +203,11 @@ def matrix(inventory, feeds, proofs, now, *, binding="", policy=None):
         "revision": inventory.get("revision", 0),
         "refreshed": inventory.get("success"),
         "register": REVISION,
+        "qualification": {
+            "release": release_id,
+            "qualified": qualified,
+            "required": sum(r["required"] for r in rows),
+        },
         "reasons": reasons,
         "regions": rows,
         "globals": list(services.values()),

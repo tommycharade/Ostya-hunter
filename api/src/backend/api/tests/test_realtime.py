@@ -363,72 +363,38 @@ def test_cursor_repair_is_durable_and_scoped(provider_factory, tenants_fixture):
     assert service.repair(c, REGION, NOW + 20, page, 1, data_events=True)["gap"]
 
 
-def test_gate_with_reference_set(monkeypatch):
+def test_account_policy_and_inventory_gate(monkeypatch):
+    from api.realtime import qualification
     from api.realtime.coverage import epoch
 
-    # Reduce the register only inside this test to prove both sides of the gate.
-    for k in list(OPERATIONS):
-        if k not in ("RunInstances", "ConsoleLogin"):
-            monkeypatch.delitem(OPERATIONS, k)
-    for k in list(GLOBAL):
-        if k != "signin":
-            monkeypatch.delitem(GLOBAL, k)
     inventory = inv(now=NOW - 30)
-    policy = {"activity": ["ConsoleLogin"]}
+    policy = {"activity": ["AssumeRole", "GetFederationToken", "ConsoleLogin"]}
     current = epoch(inventory, "one", policy)
     feeds = {
-        r: {"healthy": True, "epoch": current, "observed": NOW}
+        r: {"healthy": True, "epoch": current, "observed": NOW, "probe_at": NOW - 4}
         for r in inventory["regions"]
     }
-    events = [
-        {
-            "epoch": current,
-            "region": r,
-            "occurred": NOW - 2,
-            "via_queue": True,
-            "attributed": True,
-            "operation": k,
-            "decision": spec["decision"],
-            "targets": ["i-1"],
-            "checked_targets": ["i-1"],
-            "checked_at": NOW,
-            "check": spec["check"],
-            "version": "1",
-            "outcome": "PASS",
-        }
-        for r in feeds
-        for k, spec in OPERATIONS.items()
-    ]
 
-    def gate(proofs=events, binding="one", now=NOW, config=policy, scope=inventory):
-        return matrix(scope, feeds, proofs, now, binding=binding, policy=config)[
-            "state"
-        ]
+    def gate(binding="one", config=policy, scope=inventory):
+        return matrix(scope, feeds, [], NOW, binding=binding, policy=config)["state"]
 
     assert gate() == "Ready"
-    for change in (
-        {"version": "2"},
-        {"epoch": "wrong"},
-        {"attributed": False},
-        {"via_queue": False},
-        {"occurred": NOW - 86401},
-        {"outcome": "unknown"},
-        {"checked_targets": []},
-    ):
-        assert gate([{**events[0], **change}, *events[1:]]) == "Degraded"
-    for kwargs in (
+    for changes in (
         {"binding": "other"},
-        {"now": NOW + 901},
         {"config": {}},
-        {"proofs": events[:-1]},
         {"scope": inv([REGION, GLOBAL_HOME, "eu-west-3"], inventory)},
         {"scope": {**inventory, "unclassified": ["unknown"]}},
     ):
-        assert gate(**kwargs) == "Degraded"
-    feeds[REGION]["healthy"] = False
+        assert gate(**changes) == "Degraded"
+    pairs, release = qualification.release()
+    monkeypatch.setattr(
+        qualification,
+        "release",
+        lambda: (pairs - {(GLOBAL_HOME, "ChangeResourceRecordSets")}, release),
+    )
     assert gate() == "Degraded"
-    feeds[REGION]["healthy"] = True
-    assert gate() == "Ready"
+    monkeypatch.setattr(qualification, "release", lambda: (frozenset(), None))
+    assert gate() == "Degraded"
 
 
 @pytest.mark.parametrize(
@@ -644,6 +610,7 @@ def test_fault_isolated_and_restored(provider_factory, tenants_fixture, monkeypa
         if r == REGION:
             raise ValueError
 
+    monkeypatch.setattr(collector, "verified_trail", lambda *args: True)
     monkeypatch.setattr(collector, "poll", fault)
     session.client.return_value.lookup_events.return_value = {
         "Events": [history(event)]
@@ -670,7 +637,7 @@ def test_fault_isolated_and_restored(provider_factory, tenants_fixture, monkeypa
         assert service.report(c, NOW)["state"] != "Ready"
 
 
-def test_full_register_blocks_missing_proofs_even_with_healthy_queues():
+def test_configured_queues_cannot_replace_delivery_probes():
     from api.realtime.coverage import epoch
 
     scope = inv()
@@ -679,18 +646,15 @@ def test_full_register_blocks_missing_proofs_even_with_healthy_queues():
         for r in scope["regions"]
     }
     table = matrix(scope, feeds, [], NOW, binding="test")
-    assert table["state"] == "Degraded" and all(row["feed"] for row in table["regions"])
+    assert table["state"] == "Degraded" and table["regions"]
     for row in table["regions"]:
-        assert row["required"] == len(row["missing"]) == len(expected(row["region"]))
-        assert {
-            "operation": "DisableKey",
-            "reason": "No fresh end-to-end proof",
-        } in row["missing"]
-        if row["region"] == GLOBAL_HOME:
-            assert {
-                "operation": "UpdatePolicy",
-                "reason": "No fresh end-to-end proof",
-            } in row["missing"]
+        assert not row["feed"]
+        assert "Queue delivery probe missing or expired" in row["reasons"]
+        assert {v["operation"] for v in row["missing"]} == {
+            "AssumeRole",
+            "GetFederationToken",
+            "ConsoleLogin",
+        }
     assert len(table["globals"]) == len(GLOBAL)
 
 
@@ -1112,7 +1076,11 @@ def test_current_register_keeps_every_operation_and_requires_new_proof():
         {"checked_at": NOW - 90},
     ):
         report = matrix(inventory, {}, [{**proof, **change}], NOW, binding="bound")
-        assert sum(len(r["missing"]) for r in report["regions"]) == 615
+        assert report["state"] == "Degraded"
+        assert not any(row["feed"] for row in report["regions"])
+        assert report["qualification"]["required"] == 615
+        assert report["qualification"]["qualified"] == 55 + 35
+        assert sum(len(r["missing"]) for r in report["regions"]) == 615 - 90 + 6
 
 
 def test_scoped_waf_empty_rules_can_only_support_failure():

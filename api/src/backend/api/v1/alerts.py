@@ -7,6 +7,7 @@ from api.base_views import BaseRLSViewSet
 from api.models import AlertNotice, AlertRule
 from api.rbac.permissions import Permissions
 from api.realtime import dispatch, timeline
+from api.v1 import action_responses as output
 from api.v1.serializers import BaseSerializerV1, RLSSerializer
 from django.db.models import Q
 from django.http import JsonResponse
@@ -228,7 +229,7 @@ class AlertRuleViewSet(BaseRLSViewSet):
         alert_ownership.archive(rule, request.user.pk)
         return Response(status=204)
 
-    @extend_schema(responses=dict)
+    @extend_schema(responses={200: output.AlertHealthRead()})
     @action(methods=["get"], detail=True)
     def health(self, request, pk=None):
         return result(
@@ -240,7 +241,7 @@ class AlertRuleViewSet(BaseRLSViewSet):
             )
         )
 
-    @extend_schema(request=Backfill, responses=dict)
+    @extend_schema(request=Backfill, responses={200: output.AlertBackfillRead()})
     @action(methods=["post"], detail=True)
     def backfill(self, request, pk=None):
         return result(
@@ -252,15 +253,15 @@ class AlertRuleViewSet(BaseRLSViewSet):
             )
         )
 
-    @extend_schema(request=RuleCreate, responses={201: RuleRead})
+    @extend_schema(request=RuleCreate, responses={201: RuleRead()})
     def create(self, request):
         return self.save_rule()
 
-    @extend_schema(request=RuleUpdate, responses=RuleRead)
+    @extend_schema(request=RuleUpdate, responses=RuleRead())
     def partial_update(self, request, pk=None):
         return self.save_rule(self.get_object())
 
-    @extend_schema(request=Seed, responses=dict)
+    @extend_schema(request=Seed, responses={200: output.AlertSeedRead()})
     @action(methods=["post"], detail=False)
     def seed(self, request):
         data = alerting.seed(
@@ -271,7 +272,7 @@ class AlertRuleViewSet(BaseRLSViewSet):
         )
         return result(resource("alert-rule-seedings", data))
 
-    @extend_schema(request=Preview, responses=dict)
+    @extend_schema(request=Preview, responses={200: output.AlertPreviewRead()})
     @action(methods=["post"], detail=False)
     def preview(self, request):
         data = self.inputs()
@@ -295,7 +296,7 @@ class AlertRecipientViewSet(BaseRLSViewSet):
     def get_queryset(self):
         return AlertRule.objects.none()
 
-    @extend_schema(responses=dict)
+    @extend_schema(filters=False, responses={200: output.AlertRecipientRead(many=True)})
     def list(self, request):
         if not alerting.access(request.tenant_id, request.user.pk, manage=True):
             raise PermissionDenied()
@@ -365,12 +366,13 @@ class AlertInboxViewSet(BaseRLSViewSet):
             self.request.tenant_id, self.request.user
         ).select_related("evaluation")
 
+    @extend_schema(exclude=True)
     def create(self, request):
         from rest_framework.exceptions import MethodNotAllowed
 
         raise MethodNotAllowed("POST")
 
-    @extend_schema(responses=dict)
+    @extend_schema(responses={200: output.AlertMatchesRead()})
     @action(methods=["get"], detail=True)
     def matches(self, request, pk=None):
         notice = self.get_object()
@@ -383,7 +385,7 @@ class AlertInboxViewSet(BaseRLSViewSet):
             )
         )
 
-    @extend_schema(request=None, responses=NoticeRead)
+    @extend_schema(request=None, responses=NoticeRead())
     @action(detail=True, methods=["post"])
     def read(self, request, pk=None):
         notice = self.get_object()
@@ -392,7 +394,7 @@ class AlertInboxViewSet(BaseRLSViewSet):
             notice.save(update_fields=["read_at", "updated_at"])
         return Response(self.get_serializer(notice).data)
 
-    @extend_schema(responses=dict)
+    @extend_schema(responses={200: output.MonitorTimelineRead()})
     @action(methods=["get"], detail=True)
     def timeline(self, request, pk=None):
         return result(
@@ -404,7 +406,7 @@ class AlertInboxViewSet(BaseRLSViewSet):
     def get_serializer_class(self):
         return IssueAction if self.action == "operate" else NoticeRead
 
-    @extend_schema(request=IssueAction, responses=dict)
+    @extend_schema(request=IssueAction, responses={200: output.MonitorTimelineRead()})
     @action(methods=["post"], detail=True)
     def operate(self, request, pk=None):
         notice = self.get_object()

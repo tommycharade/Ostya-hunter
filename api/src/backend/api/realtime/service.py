@@ -16,7 +16,7 @@ from api.models import (
 from django.db import connection, transaction
 
 from .catalog import GLOBAL, OPERATIONS, classify, envelope
-from .coverage import DAY, discovery, epoch, matrix, merge_gap, recover
+from .coverage import DAY, HEARTBEAT, discovery, epoch, matrix, merge_gap, recover
 from .global_checks import CHECKS, assess
 from .scoped import SCOPED_CHANGES, verify_observation
 
@@ -141,11 +141,70 @@ def active(c, region, now):
     return current
 
 
+def probe_digest(request_id, role):
+    return hashlib.sha256(json.dumps([request_id, role]).encode()).hexdigest()
+
+
+def expect_probe(c, region, request_id, role, now):
+    """Keep a bounded window for the reader sessions this collector actually issued."""
+    if not request_id or not role:
+        raise ValueError("missing_probe_identity")
+    with rls_transaction(str(c.tenant_id)):
+        row = active(c, region, now)
+        feed = row.feeds.setdefault(region, {})
+        if feed.get("epoch") not in (None, generation(row)):
+            feed = row.feeds[region] = {}
+        feed["epoch"] = generation(row)
+        pending = {
+            key: stamp
+            for key, stamp in feed.get("pending", {}).items()
+            if 0 <= now - stamp < HEARTBEAT
+        }
+        pending[probe_digest(request_id, role)] = now
+        feed["pending"] = dict(sorted(pending.items(), key=lambda item: item[1])[-64:])
+        feed.setdefault("watch_since", now)
+        row.save(update_fields=["feeds", "updated_at"])
+
+
+def confirm_probe(row, region, data, receipt, now):
+    """Only a successful, bound STS response delivered on SQS proves this route."""
+    feed = row.feeds.get(region, {})
+    if (
+        receipt.decision != "activity"
+        or receipt.operation != "AssumeRole"
+        or not receipt.via_queue
+        or receipt.epoch != generation(row)
+        or feed.get("epoch") != receipt.epoch
+    ):
+        return
+    detail = json.loads(data)["detail"]
+    arn = detail["responseElements"]["assumedRoleUser"]["arn"]
+    pending = feed.get("pending", {})
+    key = probe_digest(detail.get("requestID"), arn)
+    issued = pending.get(key)
+    if (
+        issued is None
+        or not 0 <= now - issued < HEARTBEAT
+        or not issued - 5 <= receipt.occurred <= now + 5
+    ):
+        return
+    del pending[key]
+    feed["probe_at"] = max(issued, feed.get("probe_at", 0))
+    row.save(update_fields=["feeds", "updated_at"])
+
+
 def feed_status(c, region, now, status):
     with rls_transaction(str(c.tenant_id)):
         row = active(c, region, now)
         previous = row.feeds.get(region, {})
+        if any(key in status for key in ("probe_at", "pending", "watch_since")):
+            raise ValueError("probe_requires_queue")
+        if previous.get("epoch") not in (None, generation(row)):
+            previous = {}
         row.feeds[region] = {**previous, **status, "epoch": generation(row)}
+        if status.get("healthy") is False:
+            row.feeds[region].pop("probe_at", None)
+            row.feeds[region].pop("pending", None)
         if previous.get("gap"):
             row.feeds[region]["gap"] = merge_gap(
                 previous["gap"], status.get("gap") or previous["gap"]
@@ -225,6 +284,8 @@ def receive(c, region, source, data, now, ack=None):
             ):
                 receipt.via_queue = True
                 receipt.save(update_fields=["via_queue"])
+            if receipt and source == "queue":
+                confirm_probe(row, region, data, receipt, now)
         if issue:
             row.feeds[region] = {
                 **row.feeds.get(region, {}),
@@ -323,27 +384,6 @@ def report(c, now):
         c.inventory["account"] != c.account or c.inventory["partition"] != c.partition
     ):
         return matrix({"error": "Inventory identity mismatch"}, {}, [], now)
-    if c.inventory.get("regions"):
-        accepted = RealtimeReceipt.objects.filter(
-            tenant_id=c.tenant_id,
-            connection=c,
-            account=c.account,
-            epoch=generation(c),
-            via_queue=True,
-            occurred__gte=now - DAY,
-        )
-        for event in accepted.values(
-            "operation",
-            "decision",
-            "region",
-            "occurred",
-            "targets",
-            "outcome",
-            "epoch",
-            "via_queue",
-        ).iterator():
-            proof = event.pop("outcome") or {}
-            proofs.append({**proof, **event, "attributed": True})
     return matrix(
         c.inventory, c.feeds, proofs, now, binding=scope_key(c), policy=c.policy
     )

@@ -731,6 +731,13 @@ export const getRealtimeDemo = async <K extends RealtimeDemoKind>(
 };
 
 const coverageSchema = z.object({
+  qualification: z
+    .object({
+      release: z.string().nullable(),
+      qualified: z.number().int().nonnegative(),
+      required: z.number().int().nonnegative(),
+    })
+    .optional(),
   entitled: z.boolean().optional(),
   label: z.string(),
   state: z.enum(["Ready", "Degraded", "Pending"]),
@@ -741,6 +748,7 @@ const coverageSchema = z.object({
   globals: z.array(
     z.object({
       service: z.string(),
+      feed: z.boolean().optional(),
       regions: z.array(z.string()),
       required: z.number(),
       missing: z.number(),
@@ -749,6 +757,8 @@ const coverageSchema = z.object({
   regions: z.array(
     z.object({
       region: z.string(),
+      feed: z.boolean().optional(),
+      probe_at: z.number().nullable().optional(),
       state: z.string(),
       required: z.number(),
       reasons: z.array(z.string()),

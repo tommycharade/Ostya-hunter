@@ -8,6 +8,7 @@ import pytest
 from api.db_utils import rls_transaction
 from api.models import AlertNotice, AlertRule, MonitorIssue, MonitorObservation
 from api.realtime import dispatch, journey, worker
+from api.tests.realtime_register import capture_send, full_register
 from api.tests.test_alerts import BASE, BOX, create, write
 from api.tests.test_realtime import REGION, connection_for
 from django.utils import timezone
@@ -17,12 +18,11 @@ CHECK = "s3_bucket_level_public_access_block"
 
 
 @pytest.fixture
-def monitor(tenants_fixture, provider_factory, authenticated_client, monkeypatch):
+def subscriptions(tenants_fixture, provider_factory, authenticated_client):
     c = connection_for(provider_factory, tenants_fixture[0])
     c.policy = {"mode": "monitor", "entitled": True}
     with rls_transaction(str(c.tenant_id)):
         c.save()
-    monkeypatch.setattr(dispatch, "ready", lambda row: True)
     create(authenticated_client, source="either", trigger="both")
     create(
         authenticated_client,
@@ -39,6 +39,14 @@ def monitor(tenants_fixture, provider_factory, authenticated_client, monkeypatch
             policy_changed_at=timezone.now() - timedelta(days=3)
         )
     return c
+
+
+@pytest.fixture
+def monitor(subscriptions, monkeypatch):
+    # Fast unit scenarios exercise individual state transitions. The combined
+    # queue/scan journey below exercises real readiness with the full register.
+    monkeypatch.setattr(dispatch, "ready", lambda row: True)
+    return subscriptions
 
 
 def observe(
@@ -308,7 +316,7 @@ def test_no_delivery_when_not_ready(monitor, monkeypatch):
 
 @pytest.mark.parametrize("event_first", [True, False])
 def test_queue_scan_handoff_with_two_subscribers(
-    monitor,
+    subscriptions,
     create_test_user_rbac_no_roles,
     authenticated_client,
     authenticated_client_for_tenant_factory,
@@ -332,14 +340,14 @@ def test_queue_scan_handoff_with_two_subscribers(
     from api.tests.test_realtime import history, pack, raw
 
     create_test_user_rbac = create_test_user_rbac_no_roles
-    t = monitor.tenant_id
+    c = full_register(subscriptions)
+    t = c.tenant_id
     with rls_transaction(str(t)):
         UserRoleRelationship.objects.create(
             user=create_test_user_rbac,
             role=Role.objects.get(tenant_id=t, name="admin"),
             tenant_id=t,
         )
-    c = monitor
     now = timezone.now()
     ts = int(now.timestamp())
     with rls_transaction(str(t)):
@@ -413,12 +421,12 @@ def test_queue_scan_handoff_with_two_subscribers(
     assert alerting.on_scan(t, scan.pk) == 0
     with rls_transaction(str(t)):
         assert (
-            RealtimeAttempt.objects.count() == 2
-            and RealtimeReceipt.objects.count() == 1
+            RealtimeAttempt.objects.count() == 1232
+            and RealtimeReceipt.objects.count() == 616
         )
         assert (
-            MonitorIssue.objects.count() == 2
-            and MonitorObservation.objects.count() == 3
+            MonitorIssue.objects.filter(control=CHECK).count() == 2
+            and MonitorObservation.objects.filter(issue__control=CHECK).count() == 3
         )
         assert AlertNotice.objects.count() == 4
         n = AlertNotice.objects.get(recipient=create_test_user_rbac.pk)
@@ -438,12 +446,16 @@ def test_queue_scan_handoff_with_two_subscribers(
     (issue,) = payload["issues"]
     assert issue["target"].endswith("alpha") and len(issue["events"]) == 2
     assert all(not e["expired"] for e in issue["events"])
-    sender = Mock(return_value="sink")
+    transport, sender = capture_send(monkeypatch, alert_delivery)
     monkeypatch.setenv("OSTYA_ALERT_EMAIL_MODE", "simulator")
-    monkeypatch.setattr(alert_delivery, "send", sender)
+
     alert_delivery.deliver(t, n.pk)
     alert_delivery.deliver(t, n.pk)
     sender.assert_called_once()
+    transport.send_email.assert_called_once()
+    message = transport.send_email.call_args.kwargs
+    assert message["Destination"]["ToAddresses"] == [alert_delivery.SIMULATOR]
+    assert "bucket-alpha" not in str(message)
     assert sender.call_args.args[0] == alert_delivery.SIMULATOR
     assert sender.call_args.args[2]["finding_count_total"] == 1
     with rls_transaction(str(t)):
@@ -500,6 +512,7 @@ def test_queue_scan_handoff_with_two_subscribers(
         Membership.objects.filter(tenant_id=t, user=create_test_user_rbac).delete()
     alert_delivery.deliver(t, queued.pk)
     sender.assert_called_once()
+    transport.send_email.assert_called_once()
     with rls_transaction(str(t)):
         queued.refresh_from_db()
         assert queued.email_status == "suppressed"

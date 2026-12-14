@@ -42,7 +42,15 @@ export async function Coverage() {
           (sum, row) => sum + row.missing.length,
           0,
         );
-        const ready = account.state === "Ready";
+        const feeds = account.regions.filter((row) => row.feed === true).length;
+        const qualified = account.qualification;
+        const ready =
+          account.state === "Ready" &&
+          Boolean(qualified?.release) &&
+          qualified?.qualified === total &&
+          feeds === account.regions.length &&
+          total > 0 &&
+          !missing;
         const Icon = ready ? CheckCircle2 : AlertTriangle;
         return (
           <section
@@ -61,7 +69,9 @@ export async function Coverage() {
                 }
               >
                 <Icon aria-hidden className="mr-1 inline size-4" />
-                {account.state}
+                {account.state === "Ready" && !ready
+                  ? "Degraded"
+                  : account.state}
               </span>
             </header>
             {account.entitled && (
@@ -80,9 +90,9 @@ export async function Coverage() {
             </p>
             {!ready && (
               <p className="mt-4 text-sm">
-                Monitoring is blocked until every required feed and operation
-                has current evidence. CloudTrail history alone cannot confirm
-                delivery.
+                Delivery requires a recent queue probe in every region, coverage
+                for all global services and a qualified release. History lookups
+                cannot confirm queue delivery.
               </p>
             )}
             {account.reasons.map((reason) => (
@@ -92,6 +102,30 @@ export async function Coverage() {
             ))}
             {account.regions.length > 0 && (
               <>
+                <dl className="border-border-neutral-primary mt-5 grid gap-4 border-y py-4 text-sm sm:grid-cols-2">
+                  <div>
+                    <dt className="font-semibold">Live delivery</dt>
+                    <dd className="mt-1">
+                      {feeds} of {account.regions.length} regional feeds
+                      verified
+                    </dd>
+                    <dd className="text-text-neutral-secondary">
+                      Queue probes expire after 15 minutes.
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold">Release qualification</dt>
+                    <dd className="mt-1">
+                      {qualified?.qualified ?? 0} of {total} operation and
+                      region pairs qualified
+                    </dd>
+                    <dd className="text-text-neutral-secondary">
+                      {qualified?.release
+                        ? "Isolated tests · " + qualified.release.slice(0, 12)
+                        : "Test evidence unavailable"}
+                    </dd>
+                  </div>
+                </dl>
                 <h3 className="mt-6 mb-2 font-semibold">Global services</h3>
                 <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                   {account.globals.map((service) => (
@@ -106,8 +140,12 @@ export async function Coverage() {
                         {service.regions.length > 1
                           ? service.regions.length + " regions"
                           : service.regions[0]}{" "}
-                        · {service.required - service.missing}/
-                        {service.required} verified
+                        · {service.feed ? "Feed verified" : "Feed pending"}
+                        {service.missing > 0 && (
+                          <span className="block">
+                            {service.missing} operations blocked
+                          </span>
+                        )}
                       </div>
                     </li>
                   ))}
@@ -116,8 +154,8 @@ export async function Coverage() {
                   Enabled regions ({account.regions.length})
                 </h3>
                 <p className="text-text-neutral-secondary mt-1 mb-3 text-sm">
-                  {total - missing} of {total} operation and region pairs
-                  verified. Expand a region to see missing evidence.
+                  Expand a region to review delivery, recovery and blocked
+                  operations.
                 </p>
                 {account.regions.map((row) => (
                   <details
@@ -132,10 +170,16 @@ export async function Coverage() {
                       <span className="min-w-28 font-medium">{row.region}</span>
                       <span>{row.state}</span>
                       <span className="text-text-neutral-secondary w-full pl-7 sm:ml-auto sm:w-auto">
-                        {row.missing.length} missing
+                        {row.feed ? "Feed verified" : "Feed pending"} ·{" "}
+                        {row.missing.length} blocked
                       </span>
                     </summary>
                     <div className="pb-4 pl-2 sm:pl-7">
+                      <p className="mb-1">
+                        {row.probe_at
+                          ? "Last queue probe " + stamp(row.probe_at)
+                          : "No confirmed queue probe"}
+                      </p>
                       {row.reasons.map((reason) => (
                         <p key={reason} className="mb-1 font-medium">
                           {reason}

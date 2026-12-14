@@ -6,6 +6,7 @@ from api.base_views import BaseRLSViewSet
 from api.exceptions import ConflictException
 from api.models import AgentEvent, AgentJob, ArchitectureDesignRevision, Role
 from api.rbac.permissions import HasPermissions, Permissions
+from api.v1 import action_responses as output
 from api.v1.mixins import ProviderVisibilityMixin
 from api.v1.serializers import BaseSerializerV1, RLSSerializer
 from architecture_evidence import agent_access as access
@@ -66,6 +67,9 @@ from rest_framework_json_api import serializers
 
 
 class AgentPolicyUpdateSerializer(serializers.Serializer):
+    class Meta:
+        resource_name = "agent-jobs"
+
     agent_key = serializers.ChoiceField(choices=access.AGENTS)
     enabled = serializers.BooleanField()
     monthly_limit = serializers.IntegerField(min_value=0, max_value=access.MAX_LIMIT)
@@ -84,6 +88,9 @@ class AgentScopeSerializer(serializers.Serializer):
 
 
 class BillingOnboardingSerializer(serializers.Serializer):
+    class Meta:
+        resource_name = "agent-jobs"
+
     provider_id = serializers.UUIDField()
     operation = serializers.ChoiceField(
         choices=["status", "prepare", "verify", "disable"]
@@ -193,14 +200,17 @@ class AgentJobsFilter(filters.FilterSet):
 
 
 class AgentCatalogueViewSet(BaseRLSViewSet):
+    serializer_class = output.AgentEntry
     http_method_names = ["get"]
     filterset_class = None
     resource_name = "agents"
 
     def get_queryset(self):
-        return ()
+        return (
+            AgentJob.objects.none() if getattr(self, "swagger_fake_view", False) else ()
+        )
 
-    @extend_schema(responses={200: dict})
+    @extend_schema(filters=False, responses={200: output.AgentEntry(many=True)})
     def list(self, request):
         available = enabled_for(request.tenant_id) and access.grants(
             request.tenant_id, self.user_role, AGENT_KEY
@@ -253,7 +263,9 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
     def _allowed(self, key, action="read"):
         return access.grants(self.request.tenant_id, self.user_role, key, action)
 
-    @extend_schema(request=AgentPolicyUpdateSerializer, responses={200: dict})
+    @extend_schema(
+        request=AgentPolicyUpdateSerializer, responses={200: output.AgentPolicyRead()}
+    )
     @action(detail=False, methods=["get", "post"])
     def policy(self, request):
         if not self.user_role.manage_account:
@@ -291,7 +303,7 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             content_type="application/vnd.api+json",
         )
 
-    @extend_schema(responses={200: dict})
+    @extend_schema(responses={200: output.AgentEventRead(many=True)})
     @action(detail=False, methods=["get"])
     def audit(self, request):
         if not self.user_role.manage_account:
@@ -331,6 +343,8 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         return visible_connections(self.request.tenant_id, self.get_provider_queryset())
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return AgentJob.objects.none()
         providers = self.get_provider_queryset()
         tenant = self.request.tenant_id
         visible_design = Q(
@@ -398,7 +412,7 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         return Response(self.get_serializer(job).data, status=status.HTTP_202_ACCEPTED)
 
     @extend_schema(
-        request=AgentJobCreateSerializer, responses={202: AgentJobSerializer}
+        request=AgentJobCreateSerializer, responses={202: AgentJobSerializer()}
     )
     def create(self, request, *args, **kwargs):
         serializer = AgentJobCreateSerializer(data=request.data)
@@ -481,7 +495,9 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             raise ValidationError(str(error)) from None
         return Response(self.get_serializer(job).data, status=status.HTTP_202_ACCEPTED)
 
-    @extend_schema(request=BillingOnboardingSerializer, responses={200: dict})
+    @extend_schema(
+        request=BillingOnboardingSerializer, responses={200: output.CostSetupRead()}
+    )
     @action(detail=False, methods=["post"], url_path="cost-onboarding")
     def cost_onboarding(self, request):
         if not cost_enabled():
@@ -515,7 +531,7 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             content_type="application/vnd.api+json",
         )
 
-    @extend_schema(responses={200: dict})
+    @extend_schema(responses={200: output.CostConnectionRead(many=True)})
     @action(detail=False, methods=["get"], url_path="cost-connections")
     def cost_connections(self, request):
         if not cost_enabled() or not self._allowed(COST_KEY):
@@ -543,7 +559,7 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             content_type="application/vnd.api+json",
         )
 
-    @extend_schema(responses={200: dict})
+    @extend_schema(responses={200: output.RemediationInputRead()})
     @action(detail=False, methods=["get"], url_path="remediation-input")
     def remediation_input(self, request):
         if not self._allowed(REMEDIATION_KEY):
@@ -587,7 +603,7 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             headers={"Cache-Control": "private, no-store"},
         )
 
-    @extend_schema(request=None, responses={200: AgentJobSerializer})
+    @extend_schema(request=None, responses={200: AgentJobSerializer()})
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
         job = self.get_object()
@@ -608,7 +624,7 @@ class AgentJobViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             self.get_serializer(cancel_threat_job(request.tenant_id, job.pk)).data
         )
 
-    @extend_schema(responses={200: bytes})
+    @extend_schema(responses={(200, "application/json"): dict})
     @action(detail=True, methods=["get"], url_path="artifact")
     def artifact(self, request, pk=None):
         job = self.get_object()

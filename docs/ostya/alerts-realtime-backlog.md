@@ -12,7 +12,7 @@ The upgrade requires migrations 0121 through 0125. Pause sending, review pending
 
 ## Milestone 2 delivery
 
-AR-201 through AR-206 are on [draft PR #34](https://github.com/tommycharade/Ostya-hunter/pull/34). The two historical pilots proved 19 and 71 of the earlier 614 operation and region pairs respectively. The [current register](realtime-register-update.md) covers 55 operations and requires 615 fresh proofs across all 17 regions, including global services. The new register has no live delivery credit. Require complete same-version evidence before activation.
+AR-201 through AR-206 are on [draft PR #34](https://github.com/tommycharade/Ostya-hunter/pull/34). The historical pilots covered 19 and 71 of the earlier 614 operation and region pairs. The [revised readiness model](realtime-readiness.md) requires release tests for all 615 current pairs, current delivery on all 17 regional feeds and coverage of every registered global service. Live acceptance is pending.
 
 ## Milestone 3 delivery
 
@@ -29,7 +29,7 @@ AR-201 through AR-206 are on [draft PR #34](https://github.com/tommycharade/Osty
 | Milestone | Accountable team | Stories | Exit evidence |
 | --- | --- | --- | --- |
 | 1 · Correct Alerts | Alerts engineering | AR-101 – AR-108 | Run the 15 review scenarios with corrected expectations. Prove the same rule in preview, worker, inbox and email across two synthetic organisations, an owner departure and a narrower follow-up scan. |
-| 2 · Prove AWS coverage | Cloud platform | AR-201 – AR-206 | Every enabled region and global service has current evidence for its required mappings. Show the account losing and regaining readiness when a region is enabled. No partial account goes live. |
+| 2 · Prove AWS coverage | Cloud platform | AR-201 – AR-206 | Require current regional delivery across the full account, including global routes, and release qualification of every applicable mapping. Show blockers per region and service. |
 | 3 · Connect Realtime and Alerts | Realtime and Alerts engineering | AR-301 – AR-308 | Trace one resource from event through a targeted check, linked scan and recipient-specific notification to recovery and recurrence. Both source orders must agree. |
 | 4 · Prove isolation and operations | Platform and security | AR-401 – AR-406 | Verify cross-organisation denials, resilience, replay controls and rollback on the release build. Independent live acceptance is a separate pending gate under MT-012. |
 | 5 · Review writes separately | Security and account owner | AR-501 – AR-506 | Require action-specific approval, verified isolation, safe execution, independent validation and a tested reversal. Keep all customers in monitor-only mode until their own gates pass. |
@@ -272,13 +272,13 @@ As a customer owner, I want an account-level view that identifies every missing 
 
 **Acceptance criteria**
 
-1. Track a fresh receipt, attribution and expected outcome per required mapping. Activity-only evidence qualifies only under an agreed classification. A live check requires a recorded, scoped check result.
+1. Require a current release record for every applicable operation and location, fresh inventory, verified regional feeds and correlated queue delivery in every enabled region. Check global routes and activity approvals. Retain genuine receipts and scoped results independently.
 2. Use Pending, Degraded and Ready with reasons and a responsible team. A healthy queue alone cannot pass the gate. Expire stale evidence and reevaluate after policy, inventory or mapping changes.
 
 **Testing strategy**
 
 1. Build a coverage matrix with one missing global service, one disabled feed, a stale proof and an unsupported mapping. Verify each independently blocks Ready. Reject copied evidence from another account.
-2. Use a safe, authorised end-to-end receipt for every required mapping. Simulate regional expansion and loss of the telemetry source. Preserve the proof register and record any operation that could not be verified.
+2. Exercise every mapping in an isolated release test. For each live region, match the collector’s harmless reader request to its bound queue. Simulate regional expansion, lost telemetry, stale qualification and recovery. Lookup alone must never restore readiness.
 
 ## Milestone 3 · Connect Realtime and Alerts
 
@@ -410,7 +410,7 @@ As a release owner, I need a repeatable two-resource demonstration that both ser
 **Testing strategy**
 
 1. Run the state sequence on a clean PostgreSQL database with a controlled clock and mocked delivery. Assert exact receipts, issues, occurrences, notices and rejection reasons after every step.
-2. Repeat on an authorised monitor-only environment with a test sink. Save redacted timelines and UI captures. A successful example cannot replace the all-region gate or independent tenant acceptance.
+2. Repeat on an authorised monitor-only environment with a test sink. Save redacted timelines and UI captures. A successful example cannot replace [account readiness](realtime-readiness.md) or independent tenant acceptance.
 
 ## Milestone 4 · Prove isolation and operations
 
