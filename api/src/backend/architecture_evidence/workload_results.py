@@ -1,7 +1,7 @@
 """Project only authorised evidence. Never return raw check or discovery payloads."""
 
 from collections import defaultdict
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from api.models import (
     ArchitectureSnapshot,
@@ -32,7 +32,10 @@ def discovery_runs(tenant, resources, *, discovery_read):
 
 def results(tenant, nodes, at=None, *, discovery_read=False):
     by_id = {node["resource"]: node for node in nodes if node["resource"]}
+    tables = defaultdict(list)
     for node in nodes:
+        if node.get("discoverySource"):
+            tables[node["discoverySource"]].append(node)
         node.update(findings=[], assessed=None, inspections=[], securityGap=True)
     if not by_id:
         return
@@ -169,29 +172,44 @@ def results(tenant, nodes, at=None, *, discovery_read=False):
             continue
         data = row["summary"]
         timestamp = row["finished"]
-        node = by_id[str(row["source__resource_id"])]
-        node["data"] = True
-        node["inspections"].append(
-            {
-                "source": str(row["source_id"]),
-                "run": str(row["id"]),
-                "label": scope.get("label", "Approved source"),
-                "selection": scope.get("selection", "Selected scope"),
-                "hours": settings.get("hours") if scope.get("kind") == "logs" else None,
-                "windowStart": row["context__start"],
-                "windowEnd": row["context__end"],
-                "coverage": row["coverage"],
-                "state": row["state"],
-                "at": timestamp.isoformat(),
-                "stale": timestamp < (at or timezone.now()) - timedelta(days=1),
-                "previous": trace in attempts,
-                "selected": data.get("selected", 0),
-                "categories": sorted(data.get("matches", {}))
-                if row["state"] == "COMPLETED"
-                else [],
-                "rule": settings.get("rule"),
-            }
+        is_table = scope.get("kind") == "supabase"
+        targets = (
+            tables[str(row["source_id"])]
+            if is_table
+            else [by_id[str(row["source__resource_id"])]]
         )
+        for node in targets:
+            node["data"] = True
+            node["inspections"].append(
+                {
+                    **(
+                        {"columns": data["columns"]}
+                        if is_table
+                        and row["state"] == "COMPLETED"
+                        and "columns" in data
+                        else {}
+                    ),
+                    "source": str(row["source_id"]),
+                    "run": str(row["id"]),
+                    "label": scope.get("label", "Approved source"),
+                    "selection": scope.get("selection", "Selected scope"),
+                    "hours": settings.get("hours")
+                    if scope.get("kind") == "logs"
+                    else None,
+                    "windowStart": row["context__start"],
+                    "windowEnd": row["context__end"],
+                    "coverage": row["coverage"],
+                    "state": row["state"],
+                    "at": timestamp.isoformat(),
+                    "stale": timestamp < (at or timezone.now()) - timedelta(days=1),
+                    "previous": trace in attempts,
+                    "selected": data.get("selected", 0),
+                    "categories": sorted(data.get("matches", {}))
+                    if row["state"] == "COMPLETED"
+                    else [],
+                    "rule": settings.get("rule"),
+                }
+            )
         attempts.add(trace)
 
 
@@ -208,6 +226,11 @@ def history(catalogue, keys, *, discovery_read=False):
         scan__state=StateChoices.COMPLETED,
     ).values_list("inserted_at", flat=True):
         times[timestamp] = "Architecture scan"
+    if discovery_read:
+        for key in keys:
+            node = catalogue.nodes[key]
+            if node.get("discoverySource"):
+                times[datetime.fromisoformat(node["at"])] = "Database connection"
     if not times:
         return []
     first = min(times)
@@ -246,6 +269,8 @@ def public_node(cat, key):
     node = cat.nodes[key]
     allowed = (
         "key",
+        "discoverySource",
+        "discoveryAsset",
         "service",
         "name",
         "account",
@@ -323,8 +348,10 @@ def projection(
             "partial": partial,
             "uncertain": sum(bool(rows[k].get("uncertain")) for k in keys),
             "unassessed": sum(rows[k]["securityGap"] for k in keys),
-            "editable": bool(manager and not partial and not at),
-            "revision": None if partial else revision(g, cat.facts),
+            "editable": bool(manager and not partial and not at and not g.get("bound")),
+            "revision": None
+            if partial or g.get("bound")
+            else g.get("base_revision") or revision(g, cat.facts),
             "updated": max(rows[k]["at"] for k in keys),
             "review": 0 if partial else len(g["review"]),
             "match": next(

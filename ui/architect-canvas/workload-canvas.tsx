@@ -1,5 +1,7 @@
 import {
   Database,
+  Table2,
+  Triangle,
   DatabaseZap,
   Share2,
   Maximize2,
@@ -47,6 +49,17 @@ function ResourceBadges({
       data-suggested={item.suggested}
       style={{ fontSize: 16 * scale }}
     >
+      {(item.service === "supabase" || item.service === "vercel") && (
+        <span className="workload-platform" data-provider={item.service}>
+          {item.service === "vercel" ? (
+            <Triangle fill="currentColor" />
+          ) : item.kind === "table" ? (
+            <Table2 />
+          ) : (
+            <Database />
+          )}
+        </span>
+      )}
       {badge && (
         <span
           className="workload-count"

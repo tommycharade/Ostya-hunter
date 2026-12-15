@@ -490,6 +490,29 @@ def repair(c, region, now, lookup, limit=2, data_events=False):
     )
 
 
+def verified_rescan_result(item):
+    """An enumerated empty target set cannot certify an account-wide control."""
+    result = item.get("outcome")
+    if "targets" not in item and "failures" not in item:
+        return result in ("PASS", "FAIL")
+    count = item.get("targets")
+    failures = item.get("failures")
+    if (
+        type(count) is not int
+        or type(failures) is not int
+        or not 0 <= failures <= count
+    ):
+        return False
+    if count:
+        return result == ("FAIL" if failures else "PASS")
+    return result == "EMPTY" and item.get("check") not in {
+        "cloudtrail_multi_region_enabled_logging_management_events",
+        "config_recorder_all_regions_enabled",
+        "s3_account_level_public_access_blocks",
+        "ec2_ebs_default_encryption",
+    }
+
+
 def resolve_gap(c, region, interval, now, observations):
     """Close only an unchanged gap on fresh, complete regional reinspection.
 
@@ -537,7 +560,7 @@ def resolve_gap(c, region, interval, now, observations):
                 <= item.get("checked", 0)
                 <= now
                 or now - item["started"] >= DAY
-                or item.get("outcome") not in ("PASS", "FAIL")
+                or not verified_rescan_result(item)
                 or item.get("complete") is not True
             ):
                 raise ValueError("incomplete_rescan")
@@ -552,6 +575,14 @@ def resolve_gap(c, region, interval, now, observations):
             "through": now,
             "interval": interval,
             "controls": len(seen),
+            "results": {
+                item["check"]: {
+                    key: item[key]
+                    for key in ("outcome", "targets", "failures", "version")
+                    if key in item
+                }
+                for item in observations
+            },
             "digest": hashlib.sha256(
                 json.dumps(observations, sort_keys=True).encode()
             ).hexdigest(),

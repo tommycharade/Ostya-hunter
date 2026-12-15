@@ -26,6 +26,22 @@ async function current(scope: string) {
   return session.tenantId;
 }
 
+export async function connectSupabase(scope: string, binding: string) {
+  try {
+    if (!z.uuid().safeParse(binding).success || !(await current(scope)))
+      return false;
+    const response = await requestAgent("data-discovery", "POST", {
+      data: {
+        type: "discovery-sources",
+        attributes: { binding, kind: "supabase" },
+      },
+    });
+    return response.ok && !!(await current(scope));
+  } catch {
+    return false;
+  }
+}
+
 export async function listInventory(
   scope: string,
   query: string,

@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 
+import { workloadBoundary } from "@/architect-canvas/protocol";
+
 import {
   summarise,
   workloadMap,
@@ -8,6 +10,14 @@ import {
   revisionTimestamp,
 } from "./workload-map";
 import type { WorkloadNode, WorkloadView } from "./workload-map";
+
+it("labels a declared Vercel to Supabase connection without AWS boundaries", () => {
+  expect(workloadBoundary("supabase", "Shop")).toBe("Supabase · Shop");
+  expect(workloadBoundary("vercel", "Engineering")).toBe(
+    "Vercel · Engineering",
+  );
+  expect(workloadBoundary("s3", "App")).toBe("AWS account App");
+});
 
 function nodes(count: number) {
   return Array.from({ length: count }, (_, i) => ({

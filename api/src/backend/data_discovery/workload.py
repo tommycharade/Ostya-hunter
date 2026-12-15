@@ -188,7 +188,12 @@ def callback(request, binding, managed=False):
                 and current_runtime(source)
                 and approved_scope(b, source.resource) == source.scope
             )
-            result = scheduled(source, b, msg) if tick else submit(source, b, msg)
+            if source.scope.get("kind") == "supabase":
+                from data_discovery.supabase import exchange
+
+                result = exchange(source, msg)
+            else:
+                result = scheduled(source, b, msg) if tick else submit(source, b, msg)
         response = JsonResponse(result or {})
         response["Cache-Control"] = "no-store"
         return response

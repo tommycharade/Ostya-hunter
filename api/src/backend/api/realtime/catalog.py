@@ -375,10 +375,20 @@ def envelope(body, account, region, now):
         and detail.get("eventName") == "AssumeRole"
         and isinstance(metadata, dict)
         and metadata.get("endpointType") == "global"
-        and isinstance(actual, str)
-        and metadata.get("awsServingRegion") == actual
+        and isinstance(serving := metadata.get("awsServingRegion"), str)
+        and re.fullmatch(r"[a-z]{2}(?:-[a-z]+)+-[0-9]+", serving)
+        and (
+            actual == serving
+            or (
+                actual == "global"
+                and (detail.get("tlsDetails") or {}).get("clientProvidedHostHeader")
+                == "sts.amazonaws.com"
+            )
+        )
     ):
-        event = classify(detail, account, actual, now)
+        # EventBridge can carry a literal 'global' in the detail. Only the
+        # attributed serving region may be used for transit validation.
+        event = classify({**detail, "awsRegion": serving}, account, serving, now)
         if event["decision"] in ("activity", "external"):
             return {**event, "decision": "transit"}
         raise ValueError("detail_region")

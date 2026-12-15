@@ -5,6 +5,7 @@ dev = ["pytest==9.0.3"]
 dependencies = [
   "presidio-analyzer==2.2.366",
   "boto3==1.42.50",
+  "psycopg[binary]==3.3.3",
   "requests==2.34.2",
   "spacy==3.8.11",
   "tldextract==5.4.0",

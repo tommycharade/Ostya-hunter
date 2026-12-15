@@ -681,12 +681,16 @@ describe("running a different query", () => {
   test("the previous filtered view is cleared", async ({ mountWith }) => {
     const graph = await mountWith();
     await graph.executeQuery();
-    await graph.waitForGraphStable(3);
-    await graph.expandAllFindings();
+    // One finding is enough. The automatic fit can move other resources
+    // outside the viewport before expandAllFindings clicks them.
+    await graph.waitForNodesInViewport(["s3-1"]);
+    await graph.clickNode("s3-1");
+    await graph.waitForNodesInViewport(["s3-1", "f-1"]);
     await graph.clickFirstFindingNode();
     expect(graph.isInFilteredView).toBe(true);
 
-    await graph.executeQuery();
+    await graph.selectQuery("aws-open-security-groups");
+    await graph.executeQuery({ selectFirst: false });
     await graph.waitForGraphStable(3);
     expect(graph.isInFilteredView).toBe(false);
   });

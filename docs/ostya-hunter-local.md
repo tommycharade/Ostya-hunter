@@ -120,6 +120,8 @@ To stop automatic generation, remove the tenant from the map and restart both se
 
 ## Release and roll back
 
+Follow the [Hunter staging guide](ostya-hunter-staging.md) to choose a release candidate, verify the running services and record acceptance.
+
 Use the local build and fixture smoke for routine development. Run the **Ostya foundation** workflow manually to build the images, run the Architecture API suite against PostgreSQL, and verify the branded fixture in the browser. To publish a verified commit, run the workflow from the default branch with its publish input selected. It tags the tested API, UI and MCP images using the fork commit and writes a release manifest containing the commit, upstream revision and registry digests. Publishing uses the repository owner's GitHub Container Registry packages.
 
 Download the `ostya-release.json` artifact and set the image references from it.

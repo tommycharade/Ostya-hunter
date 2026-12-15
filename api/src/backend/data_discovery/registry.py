@@ -8,7 +8,7 @@ from api.models import DiscoveryGrant, DiscoverySource, fernet
 from architecture_evidence.agent_access import policy_for
 from botocore.exceptions import BotoCoreError, ClientError
 from data_discovery.access import may_manage_scan
-from data_discovery.bindings import approved_scope, validate_bindings
+from data_discovery.bindings import approved_scope, bindings, validate_bindings
 from data_discovery.inventory import identity, processing_account
 from data_discovery.lifecycle import unsettled
 from data_discovery.onboarding import decision, encode, fingerprint, open_seal
@@ -70,6 +70,17 @@ def healthy(source, runtime):
 
 
 def permitted(source, intent):
+    if source.scope.get("kind") == "supabase":
+        try:
+            binding = bindings().get(str(source.binding))
+            return bool(
+                source.enabled
+                and binding
+                and binding["kind"] == "supabase"
+                and approved_scope(binding, source.resource) == source.scope
+            )
+        except (KeyError, OSError, TypeError, ValueError):
+            return False
     if not source.scope.get("managed"):
         return source.enabled
     return current_runtime(source) and (

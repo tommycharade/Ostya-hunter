@@ -64,6 +64,9 @@ def context(source):
         "exposure": "UNKNOWN",
         "association": "UNMATCHED",
     }
+    if source.scope.get("kind") == "supabase":
+        record["association"] = "APPROVED_RESOURCE"
+        return record
     # This check measures public access only. A pass is not assurance of all access controls.
     posture = (
         ResourceFindingMapping.objects.filter(

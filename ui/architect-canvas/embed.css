@@ -186,6 +186,23 @@ body {
 .workload-count {
   left: calc(100% - 0.65em);
 }
+.workload-signals > .workload-platform {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0.45em;
+  background: #096855;
+  color: white;
+  border: 0;
+  font-size: inherit;
+}
+.workload-platform[data-provider="vercel"] {
+  background: #14151c;
+}
+.workload-signals > .workload-platform svg {
+  width: 1.6em;
+  height: 1.6em;
+}
 .workload-count[data-severity="critical"] {
   background: #981542;
 }

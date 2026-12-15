@@ -1,7 +1,7 @@
 {
   "format": 1,
   "register": "572565f654886708a5067992a14dd97542b00a6973df7a6416e1e3d90933a45f",
-  "implementation": "79025b940779fbf805df672417b6898ae3bba2b8efd44abbc7a6262e51b31ac2",
+  "implementation": "7efe6ca4336837a40fcfccdd48f908d5f2986a328109dc89def16f3ca8f2e257",
   "regions": [
     "ap-northeast-1",
     "ap-northeast-2",
@@ -21,7 +21,7 @@
     "us-west-1",
     "us-west-2"
   ],
-  "digest": "3419592749bc917dd6d4abd8b29456d34a995abf08d1bfe1184c7dd64face9dc",
+  "digest": "e378efae1b37cd1bc32990eb6782bef2f91a677e9e2afc81850c3c718412c4c5",
   "results": [
     [
       "ap-northeast-1",

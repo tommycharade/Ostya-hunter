@@ -1,5 +1,5 @@
 import { awsIcons } from "./aws-icons";
-import type { WorkloadCanvasPayload } from "./protocol";
+import { workloadBoundary, type WorkloadCanvasPayload } from "./protocol";
 import type {
   AwsBoundary,
   AwsFlow,
@@ -43,7 +43,10 @@ export function workloadSource(
     const id = "n" + i;
     ids.set(node.key, id);
     const { service, kind, network, region } = node;
-    const account = boundary("account", "AWS account " + node.account);
+    const account = boundary(
+      "account",
+      workloadBoundary(service, node.account),
+    );
     let home = !region
       ? account
       : region === "global"
@@ -122,7 +125,7 @@ export function workloadSource(
       graph: {
         id: "workload",
         title: payload.title,
-        description: "Observed AWS resources",
+        description: "Workload resources and configured connections",
         direction,
         groups: [],
         nodes,
