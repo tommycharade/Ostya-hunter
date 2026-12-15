@@ -4,6 +4,37 @@ import { fixtures } from "./attack-paths-page.fixtures";
 import { AttackPathPageHarness } from "./attack-paths-page.harness";
 
 describe("AttackPathPageHarness", () => {
+  it("reframes an off-screen resource before expanding its findings", async () => {
+    // Given - A contextual fit has left the next resource outside the canvas.
+    const harness = new AttackPathPageHarness(fixtures.typical());
+    const canvas = document.createElement("div");
+    canvas.className = "react-flow";
+    const node = document.createElement("div");
+    node.className = "react-flow__node react-flow__node-resource";
+    node.dataset.id = "ec2-1";
+    canvas.append(node);
+    document.body.append(canvas);
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 400, 300),
+    );
+    const bounds = vi
+      .spyOn(node, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(500, 100, 80, 40));
+    vi.spyOn(harness, "waitForViewportSettled").mockResolvedValue("settled");
+    vi.spyOn(harness, "waitForViewportChange").mockResolvedValue();
+    const fit = vi.spyOn(harness, "fit").mockImplementation(async () => {
+      bounds.mockReturnValue(new DOMRect(100, 100, 80, 40));
+    });
+    const click = vi.spyOn(harness.user, "click").mockResolvedValue();
+
+    // When
+    await harness.expandAllFindings();
+
+    // Then - A fit after the click alone cannot make that click actionable.
+    expect(click).toHaveBeenCalledWith(node);
+    expect(fit).toHaveBeenCalledBefore(click);
+  });
+
   it("should fail graph node clicks when browser pointer interaction fails", async () => {
     // Given - A rendered graph node whose pointer interaction fails
     const harness = new AttackPathPageHarness(fixtures.typical());
