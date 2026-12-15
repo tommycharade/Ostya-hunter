@@ -184,6 +184,7 @@ def setup_response(tenant, attrs):
 
 class Connect(Command):
     binding = serializers.UUIDField()
+    kind = serializers.ChoiceField(choices=["supabase"], required=False)
 
 
 class Start(Command):
@@ -468,10 +469,12 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
 
     @extend_schema(request=Connect, responses={201: SourceSerializer})
     def create(self, request, *_args, **_kwargs):
-        key = str(self.command()["binding"])
+        command = self.command()
+        key = str(command["binding"])
         b = bindings.bindings().get(key)
         if (
             not b
+            or ("kind" in command and command["kind"] != b["kind"])
             or b["tenant"] != str(request.tenant_id)
             or not self.get_provider_queryset()
             .filter(
@@ -522,6 +525,12 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         settings = self.command()
         from django.utils import timezone
 
+        if source.scope["kind"] == "supabase" and (
+            settings["frequency"]
+            or settings["mode"] != "full"
+            or settings["bytes"] > 16777216
+        ):
+            raise ValidationError("Choose a one-off Supabase scan of at most 16 MiB.")
         if source.scope.get("managed") and settings["frequency"]:
             raise ValidationError(
                 "Save a recurring schedule separately from an immediate scan."
@@ -605,7 +614,16 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
     def cancel(self, request, pk=None, run=None):
         source = self.get_object()
         row = get_object_or_404(source.runs.select_for_update(), id=run)
-        if row.state in ACTIVE and row.state != "CANCEL_REQUESTED":
+        if row.state in ACTIVE and source.scope.get("kind") == "supabase":
+            from data_discovery.supabase import close
+
+            close(
+                row,
+                row.attempts.filter(tenant_id=source.tenant_id).first(),
+                "CANCELLED",
+                {"reason": "CANCELLED"},
+            )
+        elif row.state in ACTIVE and row.state != "CANCEL_REQUESTED":
             row.state = "CANCEL_REQUESTED"
             row.save()
             audit(source, request.user.id, row.state, row)

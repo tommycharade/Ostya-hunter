@@ -24,6 +24,14 @@ def validate_bindings(config):
         UUID(uid)
         for key in ("tenant", "resource"):
             UUID(b[key])
+        if b.get("kind") == "supabase":
+            from data_discovery.supabase import validate_binding
+
+            validate_binding(b)
+            if len(b["worker_key"]) < 32 or b["worker_key"] in seen:
+                raise ValueError("Use unique connection keys")
+            seen.add(b["worker_key"])
+            continue
         for key in (
             "worker_key",
             "schedule_key",
@@ -70,6 +78,10 @@ def validate_bindings(config):
 
 
 def approved_scope(b, asset):
+    if b["kind"] == "supabase":
+        from data_discovery.supabase import scope
+
+        return scope(b, asset)
     expected = (
         "arn:aws:s3:::" + b["name"]
         if b["kind"] == "s3"

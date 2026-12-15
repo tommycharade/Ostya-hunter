@@ -13,7 +13,13 @@ import {
   membershipState,
 } from "@/lib/architecture/workload-map";
 
-export function WorkloadLink({ resource }: { resource: string }) {
+export function WorkloadLink({
+  resource,
+  focus = resource,
+}: {
+  resource: string;
+  focus?: string;
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [options, setOptions] = useState<ReturnType<typeof memberships>>([]);
@@ -36,7 +42,7 @@ export function WorkloadLink({ resource }: { resource: string }) {
           setMessage("No matching workload is available.");
           break;
         case "open":
-          router.push(diagramLink(matches[0].id, matches[0].key, resource));
+          router.push(diagramLink(matches[0].id, matches[0].key, focus));
           break;
         case "choose":
           setOptions(matches);
@@ -70,7 +76,7 @@ export function WorkloadLink({ resource }: { resource: string }) {
           {options.map((o) => (
             <Link
               className="hover:bg-bg-neutral-tertiary flex flex-wrap items-center justify-between gap-2 p-3"
-              href={diagramLink(o.id, o.key, resource)}
+              href={diagramLink(o.id, o.key, focus)}
               key={o.key}
               prefetch={false}
             >

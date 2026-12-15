@@ -8,6 +8,7 @@ from api.models import ArchitectureSnapshot, Provider, StateChoices, WorkloadInd
 from api.rbac.permissions import Permissions, get_user_roles, roles_have_permissions
 from api.v1.mixins import ProviderVisibilityMixin
 from api.v1.serializers import BaseSerializerV1
+from architecture_evidence.supabase_workloads import include_sources
 from architecture_evidence.workload_layout import existing_layout, request_layout
 from architecture_evidence.workload_results import projection, public_node
 from architecture_evidence.workloads import Catalogue
@@ -109,13 +110,16 @@ class WorkloadViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
     def create(self, _request, *_args, **_kwargs):
         raise MethodNotAllowed("POST")
 
-    def catalogue(self, at=None):
+    def catalogue(self, at=None, *, discovery_read=False):
         providers = self.get_provider_queryset().filter(
             tenant_id=self.request.tenant_id, provider="aws", connected=True
         )
-        return Catalogue(
+        cat = Catalogue(
             self.request.tenant_id, providers.values_list("pk", flat=True), at
         )
+        if discovery_read:
+            include_sources(cat, self.get_provider_queryset(), at)
+        return cat
 
     def manager(self):
         return roles_have_permissions(
@@ -125,7 +129,7 @@ class WorkloadViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
 
     @extend_schema(responses=WorkloadSerializer(many=True))
     def list(self, request):
-        cat = self.catalogue()
+        cat = self.catalogue(discovery_read=self.can_read_discovery())
         summary = {}
         rows = projection(
             cat,
@@ -154,12 +158,12 @@ class WorkloadViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         if at and at > timezone.now():
             raise NotFound()
         discovery_read = self.can_read_discovery()
-        cat = self.catalogue(at)
+        cat = self.catalogue(at, discovery_read=discovery_read)
         env = request.query_params.get("filter[environment]")
         row = projection(
             cat, self.manager(), at, pk, env, discovery_read=discovery_read
         )[0]
-        if not at:
+        if not at and not cat.groups[row["view"]["key"]].get("bound"):
             row["view"]["layout"] = existing_layout(cat, row["view"]["key"])
         return Response(self.get_serializer(row).data)
 

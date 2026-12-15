@@ -118,6 +118,7 @@ export function ScanForm({
       scope.handoff !== "required");
   const needsConsent = !!scope.setup && confirmed !== scope.runtime;
   const logs = scope.kind === "logs";
+  const postgres = scope.kind === "supabase";
   const running = active(overview.runs[0]?.state);
   return (
     <form
@@ -158,30 +159,60 @@ export function ScanForm({
           onChange={(value) => {
             confirm("");
             setFrequency("0");
+            setLimits({
+              units: 100,
+              bytes:
+                rows.find((r) => r.id === value)?.attributes.scope.kind ===
+                "supabase"
+                  ? 16
+                  : 64,
+              seconds: 300,
+            });
             setId(value);
           }}
           options={rows.map((r) => [
             r.id,
-            r.attributes.scope.name + " · " + r.attributes.scope.label,
+            r.attributes.scope.name +
+              " · " +
+              (r.attributes.scope.kind === "supabase"
+                ? r.attributes.scope.selection
+                : r.attributes.scope.label),
           ])}
         />
       </Field>
       <div className="bg-bg-neutral-tertiary flex flex-col gap-1 rounded-lg p-3 text-sm [overflow-wrap:anywhere]">
         <strong>
-          {logs ? "CloudWatch Logs" : "Amazon S3"} · {scope.account} ·{" "}
-          <span className="whitespace-nowrap">{scope.region}</span>
+          {postgres
+            ? "Supabase Postgres"
+            : logs
+              ? "CloudWatch Logs"
+              : "Amazon S3"}{" "}
+          · {scope.account}{" "}
+          {!postgres && (
+            <span className="whitespace-nowrap">· {scope.region}</span>
+          )}
         </strong>
-        <p>
-          {logs
-            ? "Read masked events with FilterLogEvents."
-            : scope.selection +
-              " objects. List and read access required, plus decrypt access for KMS."}
-        </p>
-        <p>
-          Content is processed transiently in platform account{" "}
-          {scope.processing} in {scope.region}. Matches are stored without
-          values.
-        </p>
+        {postgres ? (
+          <p>
+            Read-only scan of {scope.name} · {scope.selection}. Only column
+            counts and data categories leave the scanner. Row policies may limit
+            coverage.
+          </p>
+        ) : (
+          <>
+            <p>
+              {logs
+                ? "Read masked events with FilterLogEvents."
+                : scope.selection +
+                  " objects. List and read access required, plus decrypt access for KMS."}
+            </p>
+            <p>
+              Content is processed transiently in platform account{" "}
+              {scope.processing} in {scope.region}. Matches are stored without
+              values.
+            </p>
+          </>
+        )}
       </div>
       {running ? (
         <p role="status">A job is active. Check Scan history.</p>
@@ -212,7 +243,9 @@ export function ScanForm({
             </>
           ) : (
             <p className="text-sm">
-              Validation reads a bounded sample from the approved scope.
+              {postgres
+                ? "Validation checks the reader’s column access without retrieving rows."
+                : "Validation reads a bounded sample from the approved scope."}
             </p>
           )}
           {connect ? (
@@ -241,14 +274,19 @@ export function ScanForm({
             <Field>
               <FieldLabel>Inspection</FieldLabel>
               <Choice
+                key={id}
                 name="mode"
                 onChange={() => confirm("")}
                 label="Inspection"
                 initial="full"
-                options={[
-                  ["full", "Full within limits"],
-                  ["sample", "Sample about 25%"],
-                ]}
+                options={
+                  postgres
+                    ? [["full", "Full within limits"]]
+                    : [
+                        ["full", "Full within limits"],
+                        ["sample", "Sample about 25%"],
+                      ]
+                }
               />
             </Field>
             <Field>
@@ -262,7 +300,7 @@ export function ScanForm({
                   setFrequency(value);
                 }}
                 options={
-                  connect && (!scope.setup || canSchedule)
+                  !postgres && connect && (!scope.setup || canSchedule)
                     ? [
                         ["0", "Once"],
                         ["1", "Hourly"],
@@ -273,19 +311,29 @@ export function ScanForm({
               />
             </Field>
             {[
-              [logs ? "Event limit" : "Object limit", "units", 100, 1, 1000],
-              ["Read budget (MiB)", "bytes", 64, 1, 1024],
+              [
+                postgres ? "Row limit" : logs ? "Event limit" : "Object limit",
+                "units",
+                100,
+                1,
+                1000,
+              ],
+              ["Read budget (MiB)", "bytes", 64, 1, postgres ? 16 : 1024],
               ["Runtime (seconds)", "seconds", 300, 120, 1200],
               ...(logs ? [["Previous hours", "hours", 1, 1, 24]] : []),
             ].map(([title, key, initial, min, max]) => (
               <Field key={key}>
                 <FieldLabel htmlFor={String(key)}>{title}</FieldLabel>
                 <Input
+                  key={id}
                   id={String(key)}
                   name={String(key)}
                   type="number"
                   required
-                  defaultValue={limits[String(key)] ?? initial}
+                  defaultValue={Math.min(
+                    Number(max),
+                    Number(limits[String(key)] ?? initial),
+                  )}
                   onChange={(event) => {
                     confirm("");
                     const value = Number(event.target.value);
@@ -307,12 +355,14 @@ export function ScanForm({
           )}
           <p className="text-text-neutral-tertiary text-xs">
             UK English pilot · Experimental detectors
-            {logs ? "." : " · 2 MiB per object."}
-            {scope.setup
-              ? recurring
-                ? " The limits above apply to each run."
-                : " This scan leaves saved schedules unchanged."
-              : " This saves the policy and replaces any existing schedule for this scope."}
+            {logs || postgres ? "." : " · 2 MiB per object."}
+            {postgres
+              ? " One-off scan of rows visible to this reader."
+              : scope.setup
+                ? recurring
+                  ? " The limits above apply to each run."
+                  : " This scan leaves saved schedules unchanged."
+                : " This saves the policy and replaces any existing schedule for this scope."}
           </p>
           {recurring && (
             <div className="bg-bg-neutral-secondary flex flex-col gap-2 rounded-md p-3 text-sm">

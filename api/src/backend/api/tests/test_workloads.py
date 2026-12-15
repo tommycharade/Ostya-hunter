@@ -608,6 +608,57 @@ def bucket_workload(authenticated_client, deployed):
     )
 
 
+def test_supabase_overlay_does_not_replace_aws_evidence(bucket_workload):
+    from api.models import DiscoveryRun, DiscoverySource
+    from django.utils import timezone
+
+    workload = bucket_workload
+    before = workload.view()
+    anchor = workload.run.source
+    source = DiscoverySource.objects.create(
+        tenant_id=anchor.tenant_id,
+        resource=anchor.resource,
+        binding=uuid4(),
+        validated=True,
+        scope={
+            "kind": "supabase",
+            "name": "shop.notes",
+            "project": "abcdefghijklmnopqrst",
+            "account": "Shop",
+            "selection": "note",
+        },
+    )
+    DiscoveryRun.objects.create(
+        tenant_id=anchor.tenant_id,
+        source=source,
+        actor=uuid4(),
+        key="test",
+        intent="scan",
+        state="COMPLETED",
+        coverage="FULL",
+        finished=timezone.now(),
+        summary={"selected": 1, "matches": {"UK_POSTCODE": 1}},
+    )
+    current = workload.view()
+    assert current["revision"] == before["revision"]
+    assert (
+        workload.bucket(current)["inspections"]
+        == workload.bucket(before)["inspections"]
+    )
+    node = next(
+        n
+        for n in current["nodes"]
+        if n["service"] == "supabase" and n["kind"] == "table"
+    )
+    assert node["inspections"][0]["categories"] == ["UK_POSTCODE"]
+    assert not any(
+        n["service"] == "supabase" for n in workload.view(workload.snapshot_at)["nodes"]
+    )
+    workload.policy.discovery = {}
+    workload.policy.save()
+    assert not any(n["service"] == "supabase" for n in workload.view()["nodes"])
+
+
 def test_bucket_combines_security_and_discovery_and_recheck_preserves_history(
     bucket_workload,
 ):

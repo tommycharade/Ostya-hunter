@@ -16,7 +16,7 @@ export async function WorkloadList({ page }: { page: number }) {
           Deployed workloads
         </h2>
         <p className="text-text-neutral-secondary text-sm">
-          Applications identified from AWS tags, stacks and configured
+          Applications identified from AWS tags, stacks and approved database
           connections.
         </p>
         {result && result.rows.length > 0 && (

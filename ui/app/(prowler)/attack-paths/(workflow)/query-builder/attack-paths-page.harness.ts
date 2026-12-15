@@ -273,31 +273,32 @@ export class AttackPathPageHarness extends BrowserHarness<PageFixture> {
     );
   }
 
+  private nodesInViewport(nodeIds: string[]): boolean {
+    const canvas = this.q(AttackPathPageHarness.FLOW_SEL);
+    if (!canvas) return false;
+
+    const canvasRect = canvas.getBoundingClientRect();
+    return nodeIds.every((nodeId) => {
+      const node = this.getNodeById(nodeId);
+      if (!node) return false;
+
+      const nodeRect = node.getBoundingClientRect();
+      return (
+        nodeRect.left >= canvasRect.left &&
+        nodeRect.right <= canvasRect.right &&
+        nodeRect.top >= canvasRect.top &&
+        nodeRect.bottom <= canvasRect.bottom
+      );
+    });
+  }
+
   /** Wait until every requested node is fully contained in the graph canvas. */
   async waitForNodesInViewport(
     nodeIds: string[],
     timeoutMs?: number,
   ): Promise<void> {
-    const allInViewport = () => {
-      const canvas = this.q(AttackPathPageHarness.FLOW_SEL);
-      if (!canvas) return false;
-
-      const canvasRect = canvas.getBoundingClientRect();
-      return nodeIds.every((nodeId) => {
-        const node = this.getNodeById(nodeId);
-        if (!node) return false;
-
-        const nodeRect = node.getBoundingClientRect();
-        return (
-          nodeRect.left >= canvasRect.left &&
-          nodeRect.right <= canvasRect.right &&
-          nodeRect.top >= canvasRect.top &&
-          nodeRect.bottom <= canvasRect.bottom
-        );
-      });
-    };
     await this.waitFor(
-      allInViewport,
+      () => this.nodesInViewport(nodeIds),
       timeoutMs,
       `nodes ${nodeIds.join(", ")} to be in the viewport`,
     );
@@ -602,7 +603,15 @@ export class AttackPathPageHarness extends BrowserHarness<PageFixture> {
     for (const id of Array.from(resourceWithFindingIds)) {
       const el = this.getNodeById(id);
       if (el) {
-        const beforeExpansion = await this.waitForViewportSettled();
+        let beforeExpansion = await this.waitForViewportSettled();
+        // A delayed contextual fit can finish after the previous toolbar fit.
+        // Check the settled target before starting a real pointer interaction.
+        if (!this.nodesInViewport([id])) {
+          await this.fit();
+          await this.waitForViewportChange(beforeExpansion);
+          beforeExpansion = await this.waitForViewportSettled();
+          await this.waitForNodesInViewport([id]);
+        }
         await this.user.click(el);
         // Measuring new findings can delay the automatic fit. A quiet viewport
         // alone does not prove that this fit has started or finished.

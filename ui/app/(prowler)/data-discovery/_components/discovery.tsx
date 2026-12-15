@@ -41,6 +41,7 @@ import { useArchitectureJobPolling } from "@/hooks/use-architecture-job-polling"
 
 import type { SetupActions } from "../_lib/setup";
 
+import { ColumnResults } from "./column-results";
 import { ConsoleHandoff } from "./console-handoff";
 import {
   Choice,
@@ -56,8 +57,10 @@ import { Setup, Disconnect, SavedApproval } from "./setup";
 
 interface Props {
   setup?: SetupActions;
+  registerTable?: (binding: string) => Promise<boolean>;
   rows: Source[] | null;
   asset?: string;
+  sourceFilter?: string;
   manage: boolean;
   connect: boolean;
   review: boolean;
@@ -134,9 +137,13 @@ function RunDetail({ source, run }: { source: Source; run: Run }) {
       <p>
         {coverageLabel(coverage, summary.matches ?? {})} ·{" "}
         {countLabel(summary.bytes, "byte")} ·{" "}
-        {countLabel(summary.selected, "selected unit")}
+        {countLabel(
+          summary.selected,
+          summary.columns ? "row" : "selected unit",
+        )}
         {summary.enumerated ? "" : " · total unknown"}
       </p>
+      {summary.columns && <ColumnResults columns={summary.columns} />}
       {summary.usage?.calls !== undefined && (
         <p>
           {countLabel(summary.usage.calls, "source call")} ·{" "}
@@ -148,11 +155,12 @@ function RunDetail({ source, run }: { source: Source; run: Run }) {
               " received"}
         </p>
       )}
-      {Object.entries(summary.matches ?? {}).map(([key, val]) => (
-        <p key={key}>
-          {entity(key)} · {val}
-        </p>
-      ))}
+      {!summary.columns &&
+        Object.entries(summary.matches ?? {}).map(([key, val]) => (
+          <p key={key}>
+            {entity(key)} · {val}
+          </p>
+        ))}
       <p>
         {Object.entries(summary.outcomes ?? {})
           .map(([k, v]) => v + " " + readable(k))
@@ -188,7 +196,12 @@ function RunDetail({ source, run }: { source: Source; run: Run }) {
         >
           Inventory asset
         </Link>
-        <WorkloadLink resource={source.attributes.overview.asset} />
+        <WorkloadLink
+          resource={source.attributes.overview.asset}
+          focus={
+            source.attributes.scope.kind === "supabase" ? source.id : undefined
+          }
+        />
         {context.scan && context.node ? (
           <Link
             className="text-button-primary underline"
@@ -197,7 +210,9 @@ function RunDetail({ source, run }: { source: Source; run: Run }) {
             Verified node {context.node}
           </Link>
         ) : (
-          <span>No linked scan snapshot</span>
+          source.attributes.scope.kind !== "supabase" && (
+            <span>No linked scan snapshot</span>
+          )
         )}
       </div>
       {Object.entries(summary.checks ?? {}).map(([k, v]) => (
@@ -211,9 +226,11 @@ function RunDetail({ source, run }: { source: Source; run: Run }) {
 export function Discovery({
   rows,
   asset,
+  sourceFilter,
   manage,
   connect,
   setup,
+  registerTable,
   review,
   inspectEvidence,
   download,
@@ -291,8 +308,9 @@ export function Discovery({
     });
   const all = rows ?? [];
   const visible = all.filter(
-    ({ attributes: { scope: s, overview: o } }) =>
-      (!filter || filter === o.asset) &&
+    ({ id, attributes: { scope: s, overview: o } }) =>
+      (!filter ||
+        (filter === o.asset && (!sourceFilter || sourceFilter === id))) &&
       (account === "all" || account === s.account) &&
       (region === "all" || region === s.region),
   );
@@ -481,9 +499,63 @@ export function Discovery({
                   ? "Clear filters or select another account."
                   : !connect
                     ? "Ask an organisation administrator to connect a source or check your provider access."
-                    : "Choose a bucket or log group from AWS inventory. Review the read permissions before approving a scope."}
+                    : "Register an approved Supabase table or choose a bucket or log group from AWS inventory."}
               </CardContent>
             </Card>
+          )}
+          {connect && registerTable && (!all.length || tab === "Sources") && (
+            <details className="border-border-neutral-secondary bg-bg-neutral-primary rounded-xl border p-4">
+              <summary className="cursor-pointer font-semibold">
+                Connect a Supabase table
+              </summary>
+              <form
+                className="mt-4 flex flex-wrap items-end gap-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const binding = String(
+                    new FormData(e.currentTarget).get("binding"),
+                  ).trim();
+                  start(async () => {
+                    error("");
+                    notify("");
+                    if (!(await registerTable(binding))) {
+                      error(
+                        "Could not register the Supabase table. Check the approved binding ID and your provider access.",
+                      );
+                      return;
+                    }
+                    setFilter(undefined);
+                    setAccount("all");
+                    setRegion("all");
+                    go("Sources");
+                    search("");
+                    notify(
+                      "Table registered. Validate column access before scanning.",
+                    );
+                    router.refresh();
+                  });
+                }}
+              >
+                <p className="text-text-neutral-secondary basis-full text-sm">
+                  Use the binding ID from your scanner operator. Keep database
+                  credentials on the worker.
+                </p>
+                <label className="grid min-w-0 flex-auto gap-2 text-sm">
+                  Approved binding ID
+                  <Input
+                    name="binding"
+                    spellCheck={false}
+                    pattern="[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"
+                    title="Use the approved UUID from your scanner operator."
+                    autoComplete="off"
+                    required
+                    maxLength={36}
+                    minLength={36}
+                  />
+                </label>
+                <Button disabled={busy}>Register table</Button>
+              </form>
+            </details>
           )}
           {connect && setup && (!all.length || tab === "Sources") && (
             <Setup
@@ -577,11 +649,19 @@ export function Discovery({
                         <div className="flex min-w-0 flex-1 basis-64 flex-col gap-2 text-sm">
                           <h2 className="font-semibold break-all">
                             {s.name} ·{" "}
-                            {s.setup ? "Revision " + s.revision : s.label}
+                            {s.kind === "supabase"
+                              ? s.selection
+                              : s.setup
+                                ? "Revision " + s.revision
+                                : s.label}
                           </h2>
                           <p>
-                            {s.kind === "logs" ? "CloudWatch Logs" : "S3"} ·{" "}
-                            {s.region} ·{" "}
+                            {s.kind === "supabase"
+                              ? "Supabase Postgres"
+                              : s.kind === "logs"
+                                ? "CloudWatch Logs"
+                                : "S3"}{" "}
+                            · {s.kind === "supabase" ? s.account : s.region} ·{" "}
                             {enabled
                               ? validated
                                 ? "Connected"
@@ -605,7 +685,10 @@ export function Discovery({
                                     : "Disabled"}
                           </p>
                           <p>
-                            Processing account {s.processing} ·{" "}
+                            {s.kind === "supabase"
+                              ? s.processing
+                              : "Processing account " + s.processing}{" "}
+                            ·{" "}
                             {s.transition && !enabled
                               ? "Scans disabled"
                               : o.schedule?.paused
@@ -890,9 +973,11 @@ export function Discovery({
           {inspect && (
             <>
               <RunDetail source={inspect.source} run={inspect.run} />
-              {inspectEvidence && inspect.run.intent !== "validate" && (
-                <Locations source={inspect.source} run={inspect.run} />
-              )}
+              {inspectEvidence &&
+                inspect.source.attributes.scope.kind !== "supabase" &&
+                inspect.run.intent !== "validate" && (
+                  <Locations source={inspect.source} run={inspect.run} />
+                )}
             </>
           )}
           {finding && (
@@ -923,15 +1008,22 @@ export function Discovery({
                   >
                     Verify content
                   </Button>
-                  <Button
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() =>
-                      submit(finding.source.id, "posture", {}, finding.issue.id)
-                    }
-                  >
-                    Check latest posture
-                  </Button>
+                  {finding.source.attributes.scope.kind !== "supabase" && (
+                    <Button
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() =>
+                        submit(
+                          finding.source.id,
+                          "posture",
+                          {},
+                          finding.issue.id,
+                        )
+                      }
+                    >
+                      Check latest posture
+                    </Button>
+                  )}
                 </div>
               )}
               {review && (

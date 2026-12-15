@@ -5,6 +5,7 @@ import { requestAgent } from "@/lib/architecture/agent-request";
 
 import {
   beginHandoff,
+  connectSupabase,
   finishHandoff,
   listInventory,
   prepareScope,
@@ -26,6 +27,8 @@ it("rejects stale tabs before reading inventory or posting consent", async () =>
     }),
   ).toBe(false);
   expect(await disconnectSource("other", crypto.randomUUID())).toBe(false);
+  expect(await connectSupabase("other", crypto.randomUUID())).toBe(false);
+  expect(await connectSupabase(workspace, "bad-id")).toBe(false);
   expect(requestAgent).not.toHaveBeenCalled();
 });
 it("checks bounds, tenant and response type before rendering a review", async () => {

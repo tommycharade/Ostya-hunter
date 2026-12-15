@@ -17,6 +17,7 @@ const id = "4c37c99a-24ee-4031-820d-b4e7de8f759f";
 
 async function mount({
   logs = false,
+  supabase = false,
   validated = true,
   connect = true,
   running = false,
@@ -35,7 +36,7 @@ async function mount({
           runtime_state: "ready" as const,
           setup: "approved" as const,
         }),
-        kind: logs ? "logs" : "s3",
+        kind: supabase ? "supabase" : logs ? "logs" : "s3",
         region: "eu-west-2",
         account: "111111111111",
         processing: "222222222222",
@@ -142,6 +143,24 @@ describe("Data Discovery scan submission", () => {
     await expect
       .element(page.getByRole("button", { name: "Start scan" }))
       .not.toBeInTheDocument();
+  });
+
+  it("submits only a bounded one-off scan for Supabase", async () => {
+    const submit = await mount({ supabase: true });
+    await expect
+      .element(page.getByRole("spinbutton", { name: "Row limit" }))
+      .toHaveValue(100);
+    await page.getByRole("button", { name: "Start scan" }).click();
+    expect(submit).toHaveBeenCalledExactlyOnceWith(id, "run", {
+      key: requestKey,
+      mode: "full",
+      rule: "clarify",
+      frequency: "0",
+      seconds: "300",
+      hours: 1,
+      units: "100",
+      bytes: 16777216,
+    });
   });
 
   it("enforces the object limit and converts the selected MiB to bytes", async () => {

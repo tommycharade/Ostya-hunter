@@ -20,6 +20,9 @@ import {
   CardHeader,
 } from "@/components/shadcn";
 import { cn } from "@/lib/utils";
+
+import { SupabaseOverview } from "./column-results";
+
 export interface Finding {
   source: Source;
   issue: Issue;
@@ -88,8 +91,14 @@ function Coverage({ rows }: { rows: Source[] }) {
         </p>
       </CardHeader>
       <CardContent className="divide-border-neutral-secondary flex flex-col divide-y">
-        {(["s3", "logs"] as const).map((kind) => {
+        {(["s3", "logs", "supabase"] as const).map((kind) => {
           const group = rows.filter((r) => r.attributes.scope.kind === kind);
+          if (
+            !group.length &&
+            (kind === "supabase" ||
+              rows.every((r) => r.attributes.scope.kind === "supabase"))
+          )
+            return null;
           const totals = group.reduce(
             (
               acc,
@@ -113,7 +122,11 @@ function Coverage({ rows }: { rows: Source[] }) {
             <div key={kind} className="flex flex-col gap-3 py-5 first:pt-1">
               <div className="flex flex-wrap items-baseline justify-between gap-1">
                 <h3 className="text-sm font-semibold">
-                  {kind === "s3" ? "S3 objects" : "CloudWatch events"}
+                  {kind === "supabase"
+                    ? "Supabase rows"
+                    : kind === "s3"
+                      ? "S3 objects"
+                      : "CloudWatch events"}
                 </h3>
                 <span className="text-text-neutral-tertiary text-xs">
                   {selected.toLocaleString("en-GB")} selected
@@ -175,6 +188,9 @@ export function Overview({
   const gaps = connected.filter(
     (r) => r.attributes.overview.latest?.coverage !== "FULL",
   );
+  const supabaseCount = connected.filter(
+    (r) => r.attributes.scope.kind === "supabase",
+  ).length;
   const metrics = [
     {
       title: "Open policy violations",
@@ -196,10 +212,13 @@ export function Overview({
       icon: Database,
       colour: "text-button-primary",
       detail:
-        connected.filter((r) => r.attributes.scope.kind === "s3").length +
-        " S3 · " +
-        connected.filter((r) => r.attributes.scope.kind === "logs").length +
-        " CloudWatch",
+        supabaseCount && supabaseCount === connected.length
+          ? countLabel(supabaseCount, "Supabase table")
+          : connected.filter((r) => r.attributes.scope.kind === "s3").length +
+            " S3 · " +
+            connected.filter((r) => r.attributes.scope.kind === "logs").length +
+            " CloudWatch" +
+            (supabaseCount ? " · " + supabaseCount + " Supabase" : ""),
     },
     {
       title: "Sources with scan gaps",
@@ -239,6 +258,7 @@ export function Overview({
           </Card>
         ))}
       </div>
+      <SupabaseOverview rows={rows} />
       <div className="grid items-start gap-4 md:grid-cols-[1.25fr_1fr]">
         <Card className="border-border-neutral-secondary bg-bg-neutral-secondary min-w-0 gap-0">
           <CardHeader className="border-border-neutral-secondary flex flex-wrap items-center justify-between gap-2 border-b p-4">

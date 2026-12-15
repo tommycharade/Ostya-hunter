@@ -156,7 +156,7 @@ class Command(BaseCommand):
                 elif action == "register":
                     with rls_transaction(b["tenant"]):
                         register(uid, b)
-                else:
+                elif b.get("kind") != "supabase":
                     self.reconcile_binding(uid, b)
             except Exception as e:
                 self.stderr.write(f"{uid} {type(e).__name__}")

@@ -163,14 +163,28 @@ def poll(c, spec, region, monitor):
         c.account, region, c.binding, role["arn"], attrs, rule, targets["Targets"]
     )
     service.expect_probe(c, region, identity["probe_request"], identity["Arn"], issued)
-    for message in sqs.receive_message(
-        QueueUrl=url, WaitTimeSeconds=1, MaxNumberOfMessages=10
-    ).get("Messages", []):
+    drain_queue(c, region, sqs, url)
 
-        def ack(handle=message["ReceiptHandle"]):
-            sqs.delete_message(QueueUrl=url, ReceiptHandle=handle)
 
-        service.receive(c, region, "queue", message["Body"], int(time.time()), ack)
+def drain_queue(c, region, sqs, url):
+    """Drain short SQS batches without issuing a new STS probe per batch."""
+    handles = set()
+    for _ in range(10):
+        messages = sqs.receive_message(
+            QueueUrl=url, WaitTimeSeconds=1, MaxNumberOfMessages=10
+        ).get("Messages", [])
+        if not messages:
+            break
+        for message in messages:
+            handle = message["ReceiptHandle"]
+            if handle in handles:
+                return
+            handles.add(handle)
+
+            def ack(receipt=handle):
+                sqs.delete_message(QueueUrl=url, ReceiptHandle=receipt)
+
+            service.receive(c, region, "queue", message["Body"], int(time.time()), ack)
 
 
 def lookup(client):
@@ -282,11 +296,12 @@ def collect(spec):
                     lookup(
                         monitor.client("cloudtrail", region_name=region, config=CONFIG)
                     ),
+                    limit=10,
                 )
                 caught_up = (
                     state.get("through", 0) >= now - 180
+                    and not state.get("token")
                     and not state.get("error")
-                    and not state.get("gap")
                 )
                 service.feed_status(
                     c, region, now, {"recovering": not caught_up or bool(reason)}

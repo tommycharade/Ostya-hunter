@@ -1,4 +1,6 @@
 import { z } from "zod";
+
+import { discoveryColumns } from "@/lib/architecture/discovery-columns";
 const counts = z.record(z.string(), z.number());
 const scope = z.object({
   runtime: z.uuid().optional(),
@@ -28,7 +30,7 @@ const scope = z.object({
   setup: z
     .enum(["approved", "revoking", "revoked", "historical", "unavailable"])
     .optional(),
-  kind: z.enum(["s3", "logs"]),
+  kind: z.enum(["s3", "logs", "supabase"]),
   name: z.string(),
   region: z.string(),
   account: z.string(),
@@ -77,6 +79,7 @@ const run = z.object({
       outcomes: counts.optional(),
       bytes: z.number().optional(),
       matches: counts.optional(),
+      columns: discoveryColumns.optional(),
       reason: z.string().optional(),
       enumerated: z.boolean().optional(),
       limitations: z.array(z.string()).optional(),

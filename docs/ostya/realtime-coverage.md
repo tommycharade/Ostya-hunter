@@ -1,10 +1,10 @@
 # Realtime coverage on AWS
 
-> **Current status** · See the [readiness model and verification record](realtime-readiness.md). Earlier pilot figures are historical.
+> **Live status** · Check the authenticated Realtime coverage panel. The [readiness model and verification record](realtime-readiness.md) includes earlier pilot results.
 
 Open **Realtime** under Security in Ostya-hunter. The signed-in view shows each visible, connected AWS provider and its last successful inventory. Expand a region to inspect feed failures, history lag, unresolved intervals and each missing operation. An empty provider list means this user has no visible connected AWS accounts. It makes no claim about the rest of the organisation.
 
-**The p1 pilot is Degraded.** See the [initial inventory](realtime-coverage-verification.md), [live delivery and recovery report](realtime-coverage-live.md) and [revised operation register](realtime-coverage-followup.md) for the evidence behind this status. Leave account activation off while any required region or service is unproved.
+See the [initial inventory](realtime-coverage-verification.md), [live delivery and recovery report](realtime-coverage-live.md) and [revised operation register](realtime-coverage-followup.md) for historical pilot evidence. Leave account activation off while any required region or service is unproved.
 
 ## Decision rules
 
@@ -65,9 +65,31 @@ For activity classification, set `policy.activity` to a JSON array of explicitly
 ## Failure handling
 
 - Each attempt is audited separately. The database enforces one receipt per tenant, connection, AWS account and CloudTrail event ID. The payload cannot choose the tenant. Acknowledgement follows commit. Replays can supply queue provenance to a lookup receipt in the same generation. The terminal check operation is idempotent. A quarantined event leaves a blocking gap and a limited diagnostic. Never attach raw CloudTrail messages or customer identifiers to issue reports.
-- History repair shares a PostgreSQL advisory lock per account and region, with a 550 ms minimum interval and two pages per poll. It uses overlapping one-hour windows, a five-minute overlap and a two-minute ingestion delay. Durable compare-and-set checkpoints prevent stale writers from advancing a cursor. A stale token restarts the same window. Inspect lag if volume exceeds the polling budget.
-- [CloudTrail LookupEvents](https://docs.aws.amazon.com/awscloudtrail/latest/APIReference/API_LookupEvents.html) cannot reconstruct data events or intermediate resource state. Keep an unresolved gap for unavailable history and require a scoped rescan and fresh evidence. Milestone 2 has no user-facing override for a gap. The next milestone owns running scoped checks, linking findings and notifying Alerts. Muting must preserve evidence and block automatic changes.
+- History repair shares a PostgreSQL advisory lock per account and region, with a 550 ms minimum interval and up to ten pages per collector pass. It uses overlapping one-hour windows, a five-minute overlap and a two-minute ingestion delay. Durable compare-and-set checkpoints prevent stale writers from advancing a cursor. A stale token restarts the same window. Inspect lag if volume exceeds the polling budget.
+- [CloudTrail LookupEvents](https://docs.aws.amazon.com/awscloudtrail/latest/APIReference/API_LookupEvents.html) cannot reconstruct data events or intermediate resource state. Keep an unresolved gap for unavailable history and require a scoped rescan and fresh evidence. Use the scoped recovery procedure below. A history lookup cannot renew a delivery probe.
 - Replay from a dead-letter queue requires explicit operator approval. For teardown, stop polling the selected binding, preserve the receipt register, drain or export both queues, and check that neighbouring feeds still work before removing only the approved stack or state. To roll back the UI and API, restore the previous images and keep the additive tables. Do not reverse the migration while evidence must be retained.
+
+## Recover a Regional Gap
+
+Keep the collector running. Each verified reader session can drain up to ten batches of ten messages. A short batch can leave messages on the queue. Hunter acknowledges each message after storing the result. A global STS request sent through Northern Virginia with a literal `global` region requires the global STS hostname and an attributed serving region. Valid transit events never count as regional probes.
+
+1. Inspect **Realtime** and resolve feed errors first. Wait for history recovery to finish and allow at least two minutes after the latest gap. Use the same release and qualification record on the API, workers and collector.
+2. From the backend on a trusted operator host, use the tenant and binding identifiers from the private manifest. The worker must have access to the connected provider's encrypted role configuration and the authorized STS source. The command restricts the delegated session to read-only operations. Leave the feed reader roles unchanged.
+3. Run the inspection without changing coverage.
+
+```sh
+python manage.py rescan_realtime --tenant "$TENANT" --binding "$BINDING" --region "$REGION"
+```
+
+Review each control's version, target count, failure count and outcome. An exhaustive inventory with no applicable targets is labeled `EMPTY`. Account-level controls require a result. Transition checks use paginated management history and bounded evidence for the feed's lifetime. Missing permissions, unavailable history, ambiguous deletions and partial results leave the gap open.
+
+4. Run a fresh inspection with resolution enabled. Hunter checks the tenant, account, binding, provider credentials, inventory revision and exact interval again before recording the evidence digest and control summaries. A changed gap requires a new run.
+
+```sh
+python manage.py rescan_realtime --tenant "$TENANT" --binding "$BINDING" --region "$REGION" --resolve
+```
+
+5. Confirm fresh matched probes in every enabled region and check every global service row. A complete inspection can uncover failed security controls. Recovery preserves those outcomes and never remediates resources, sends alerts or manufactures delivery evidence. If the account is configured for observation only, keep `policy.mode` set to `observe` and verify that email remains disabled.
 
 ## Reproduce the checks
 

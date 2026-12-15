@@ -2,6 +2,7 @@ import { Database, Network, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { useRef } from "react";
 
+import { ColumnResults } from "@/app/(prowler)/data-discovery/_components/column-results";
 import { Button } from "@/components/shadcn";
 import {
   diagramLink,
@@ -49,12 +50,17 @@ export function ResourceInspector({
     >
       <div className="grid gap-2 p-4">
         <div className="text-text-neutral-secondary flex flex-wrap items-center gap-1 text-xs">
-          {node.service.toUpperCase()} · {node.region} ·{" "}
+          {node.service.toUpperCase()} · {node.region || node.kind} ·{" "}
           <span className="capitalize">{node.membership}</span>
         </div>
         <h3 className="text-base font-semibold break-all">{node.name}</h3>
         <p className="text-text-neutral-secondary text-xs">
-          AWS {node.account} · {stamp(node.at)}
+          {node.service === "supabase"
+            ? "Project"
+            : node.service === "vercel"
+              ? "Team"
+              : "AWS"}{" "}
+          {node.account} · {stamp(node.at)}
         </p>
         {node.network?.vpc && (
           <div className="text-text-neutral-secondary grid gap-1 text-xs">
@@ -78,29 +84,33 @@ export function ResourceInspector({
             {node.review}. Review the earlier assignment.
           </p>
         )}
-        {view.editable && (node.membership === "suggested" || node.review) && (
-          <div className="flex gap-2">
-            <Button size="sm" onClick={() => edit("confirm")}>
-              Confirm
-            </Button>
-            {node.membership === "suggested" && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => edit("dismiss")}
-              >
-                Dismiss
+        {view.editable &&
+          node.service !== "supabase" &&
+          (node.membership === "suggested" || node.review) && (
+            <div className="flex gap-2">
+              <Button size="sm" onClick={() => edit("confirm")}>
+                Confirm
               </Button>
-            )}
-          </div>
-        )}
+              {node.membership === "suggested" && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => edit("dismiss")}
+                >
+                  Dismiss
+                </Button>
+              )}
+            </div>
+          )}
         <div className="flex flex-wrap gap-3 text-xs">
-          <Link
-            href={"/scans/" + node.scan + "/architecture"}
-            className="text-button-primary underline"
-          >
-            Scan evidence
-          </Link>
+          {node.scan && (
+            <Link
+              href={"/scans/" + node.scan + "/architecture"}
+              className="text-button-primary underline"
+            >
+              Scan evidence
+            </Link>
+          )}
           {node.resource && (
             <Link
               className="text-button-primary underline"
@@ -158,35 +168,41 @@ export function ResourceInspector({
           </h4>
           {!inspections.length && (
             <p>
-              {["s3", "logs", "cloudwatch"].includes(node.service)
+              {["s3", "logs", "cloudwatch", "supabase"].includes(node.service)
                 ? "Not scanned. Contents are unknown."
                 : "Inspection unsupported. Contents are unknown."}
             </p>
           )}
           {inspections.map((r) => (
             <div className="grid gap-1" key={r.run}>
-              <span className="text-text-neutral-secondary text-xs">
-                {r.label} · {r.selection}
-                {r.hours ? " · " + r.hours + " hours" : ""}
-              </span>
+              {!r.columns && (
+                <span className="text-text-neutral-secondary text-xs">
+                  {r.label} · {r.selection}
+                  {r.hours ? " · " + r.hours + " hours" : ""}
+                </span>
+              )}
               {r.windowStart && r.windowEnd ? (
                 <p className="text-text-neutral-secondary text-xs">
                   Events from {stamp(new Date(r.windowStart).toISOString())} to{" "}
                   {stamp(new Date(r.windowEnd).toISOString())} (exclusive)
                 </p>
               ) : null}
-              <strong className="capitalize">
-                {r.categories.length
-                  ? r.categories.join(", ").replaceAll("_", " ").toLowerCase()
-                  : r.state !== "COMPLETED" ||
-                      r.coverage === "NONE" ||
-                      r.coverage === "UNKNOWN"
-                    ? "No verified coverage"
-                    : "No matches in inspected content"}
-              </strong>
+              {r.columns ? (
+                <ColumnResults columns={r.columns} />
+              ) : (
+                <strong className="capitalize">
+                  {r.categories.length
+                    ? r.categories.join(", ").replaceAll("_", " ").toLowerCase()
+                    : r.state !== "COMPLETED" ||
+                        r.coverage === "NONE" ||
+                        r.coverage === "UNKNOWN"
+                      ? "No verified coverage"
+                      : "No matches in inspected content"}
+                </strong>
+              )}
               <p className="text-text-neutral-secondary text-xs">
-                {r.coverage.toLowerCase()} · {r.selected} selected ·{" "}
-                {stamp(r.at)}
+                {r.coverage.toLowerCase()} · {r.selected}{" "}
+                {r.columns ? "rows" : "selected"} · {stamp(r.at)}
               </p>
               {(r.previous ||
                 r.stale ||
@@ -201,10 +217,14 @@ export function ResourceInspector({
               {r.rule && <p className="text-xs">Policy · {r.rule}</p>}
             </div>
           ))}
-          {node.resource && (
+          {(node.resource || node.discoveryAsset) && (
             <Link
               className="text-button-primary text-xs underline"
-              href={"/data-discovery?asset=" + node.resource}
+              href={
+                "/data-discovery?asset=" +
+                (node.discoveryAsset ?? node.resource) +
+                (node.discoverySource ? "&source=" + node.discoverySource : "")
+              }
             >
               View discovery results
             </Link>

@@ -2,7 +2,7 @@
 
 13 December 2026 · EC2 · Monitor only
 
-**p1 is Degraded.** All 615 operation and region pairs passed isolated qualification. The read-only check found no current Ostya pilot rules in the 17 enabled regions. No regional queue or global route received live delivery credit. Keep customer delivery blocked. MT-012 live acceptance remains pending.
+**Historical pilot result on 13 December 2026 · Degraded.** All 615 operation and region pairs passed isolated qualification. The read-only check found no current Ostya pilot rules in the 17 enabled regions. No regional queue or global route received live delivery credit. Keep customer delivery blocked. MT-012 live acceptance was pending at the time of this check. For current readiness use the authenticated coverage panel and the [regional recovery procedure](realtime-coverage.md#recover-a-regional-gap).
 
 ## How to read the coverage panel
 

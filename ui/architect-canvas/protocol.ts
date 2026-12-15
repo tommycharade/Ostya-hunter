@@ -1,6 +1,12 @@
 // Only the authenticated design page and its own same-origin frame use this protocol.
 export const canvasProtocol = "ostya-hunter:architect-canvas:v1";
 
+export function workloadBoundary(service: string, account: string) {
+  if (service === "supabase") return "Supabase · " + account;
+  if (service === "vercel") return "Vercel · " + account;
+  return "AWS account " + account;
+}
+
 export interface CanvasSource {
   scanId: string;
   snapshotId: string;

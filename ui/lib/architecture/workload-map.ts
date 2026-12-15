@@ -6,6 +6,7 @@ import type {
 } from "@/architect-canvas/protocol";
 
 import { deployedPageLimits } from "./deployed-planner";
+import { discoveryColumns } from "./discovery-columns";
 
 const membership = z.enum(["confirmed", "suggested"]);
 const summary = z.object({
@@ -44,7 +45,9 @@ const node = z.object({
   kind: z.string(),
   membership,
   at: z.string(),
-  scan: z.uuid(),
+  scan: z.uuid().nullable(),
+  discoverySource: z.uuid().optional(),
+  discoveryAsset: z.uuid().optional(),
   review: z.string().nullable(),
   data: z.boolean(),
   uncertain: z.boolean().optional(),
@@ -66,6 +69,7 @@ const node = z.object({
       source: z.uuid(),
       run: z.uuid(),
       categories: z.array(z.string()),
+      columns: discoveryColumns.optional(),
       at: z.string(),
       state: z.string(),
       label: z.string(),
@@ -200,7 +204,11 @@ export function summarise(nodes: WorkloadNode[]) {
     suggested: possible.size,
     categories: Array.from(categories)
       .sort()
-      .map((s) => s.charAt(0).toUpperCase() + s.slice(1)),
+      .map((s) =>
+        s.startsWith("uk ")
+          ? "UK " + s.slice(3)
+          : s.charAt(0).toUpperCase() + s.slice(1),
+      ),
     highest: severity[highest],
     gaps,
     unchecked,
@@ -335,7 +343,8 @@ function canvasResource(
         : inspections.length
           ? "Inspection unavailable"
           : stores.every(
-                (n) => !["logs", "s3", "cloudwatch"].includes(n.service),
+                (n) =>
+                  !["logs", "s3", "cloudwatch", "supabase"].includes(n.service),
               )
             ? "Inspection unsupported"
             : "Data not scanned");

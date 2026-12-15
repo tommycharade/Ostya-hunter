@@ -73,6 +73,35 @@ function previousSource(): Source {
 }
 
 describe("Data Discovery scan history", () => {
+  it("shows matched rows per Supabase column without showing raw values", async () => {
+    const row = previousSource();
+    const a = row.attributes;
+    a.scope = {
+      ...a.scope,
+      kind: "supabase",
+      name: "shop.order_notes",
+      selection: "note",
+    };
+    a.overview.latest = {
+      ...a.overview.runs[0],
+      intent: "scan",
+      coverage: "FULL",
+      summary: {
+        selected: 18,
+        columns: {
+          note: {
+            inspected: 18,
+            matched: 4,
+            matches: { EMAIL_ADDRESS: 3, UK_POSTCODE: 2 },
+          },
+        },
+      },
+    };
+    await render(<Discovery rows={[row]} manage connect review />);
+    await expect.element(page.getByText("shop.order_notes.note")).toBeVisible();
+    await expect.element(page.getByText("4 of 18")).toBeVisible();
+    await expect.element(page.getByText("Email addresses · 3")).toBeVisible();
+  });
   it("does not claim there are no scans when the API is unavailable", async () => {
     const rows = [previousSource()];
     const screen = await render(

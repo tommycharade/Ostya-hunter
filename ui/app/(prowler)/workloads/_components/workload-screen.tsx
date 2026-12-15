@@ -38,7 +38,10 @@ interface Props {
 export function WorkloadScreen({ app, initial, focus }: Props) {
   const router = useRouter();
   const initialNode = initial.nodes.find(
-    (n) => n.key === focus || n.resource === focus,
+    (n) =>
+      n.key === focus ||
+      n.resource === focus ||
+      (focus && n.discoverySource === focus),
   );
   const [selected, select] = useState<string | null>(initialNode?.key ?? null);
   const [selectedMode, setMode] = useState("Overview");
@@ -313,8 +316,15 @@ export function WorkloadScreen({ app, initial, focus }: Props) {
       {editing && (
         <MembershipEditor
           app={app}
-          view={view}
-          selected={selected}
+          view={{
+            ...view,
+            nodes: view.nodes.filter((n) => n.service !== "supabase"),
+          }}
+          selected={
+            view.nodes.find((n) => n.key === selected)?.service === "supabase"
+              ? null
+              : selected
+          }
           initial={editing}
           close={(saved?: boolean) => {
             edit("");

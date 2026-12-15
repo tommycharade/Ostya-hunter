@@ -13,6 +13,7 @@ import {
   prepareScope,
   approveScope,
   disconnectSource,
+  connectSupabase,
 } from "./_actions/setup";
 import { AccessEditor } from "./_components/access-editor";
 import { Discovery } from "./_components/discovery";
@@ -21,9 +22,9 @@ export const metadata = { title: "Data Discovery" };
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ asset?: string }>;
+  searchParams: Promise<{ asset?: string; source?: string }>;
 }) {
-  const [{ asset }, current] = await Promise.all([
+  const [{ asset, source }, current] = await Promise.all([
     searchParams,
     discoveryAccess(),
   ]);
@@ -46,7 +47,13 @@ export default async function Page({
           </p>
         ) : (
           <Discovery
-            key={current?.scope + "/" + rights.join(",") + "/" + Boolean(rows)}
+            key={[
+              current?.scope,
+              rights.join(","),
+              Boolean(rows),
+              asset,
+              source,
+            ].join("/")}
             setup={
               current && rights.includes("configure")
                 ? {
@@ -61,7 +68,13 @@ export default async function Page({
                 : undefined
             }
             rows={rows}
+            registerTable={
+              current && rights.includes("configure")
+                ? connectSupabase.bind(null, current.scope)
+                : undefined
+            }
             asset={asset}
+            sourceFilter={source}
             manage={rights.includes("scan")}
             connect={rights.includes("configure")}
             review={rights.includes("review")}
