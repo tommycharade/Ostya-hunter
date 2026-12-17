@@ -394,16 +394,31 @@ def test_replay_preserves_membership_and_identity(authenticated_client, deployed
     assert current["attributes"]["environments"][0]["key"] == env["key"]
 
 
-def test_forbidden_or_unknown_workload_is_absent(authenticated_client, deployed):
+def test_forbidden_or_unknown_workload_is_absent(
+    authenticated_client,
+    deployed,
+    authenticated_client_for_tenant_factory,
+    create_test_user,
+    tenants_fixture,
+):
     scan, payload = deployed
-    publish_snapshot(scan.tenant_id, scan.id, payload)
+    saved = publish_snapshot(scan.tenant_id, scan.id, payload)
     (item,) = listing(authenticated_client)
     path = reverse("workload-detail", kwargs={"pk": item["id"]})
     assert authenticated_client.get(path).status_code == 200
+    params = {
+        "filter[environment]": item["attributes"]["environments"][0]["key"],
+        "filter[at]": saved.inserted_at.isoformat(),
+    }
+    other = authenticated_client_for_tenant_factory(
+        create_test_user, tenants_fixture[1]
+    )
+    assert other.get(path, params).status_code == 404
     scan.provider.connected = False
     scan.provider.save(update_fields=["connected"])
     assert listing(authenticated_client) == []
     assert authenticated_client.get(path).status_code == 404
+    assert authenticated_client.get(path, params).status_code == 404
     assert (
         authenticated_client.get(
             reverse("workload-detail", kwargs={"pk": uuid4()})
@@ -671,6 +686,58 @@ def test_bucket_combines_security_and_discovery_and_recheck_preserves_history(
     assert workload.view(workload.snapshot_at)["possible"] == 1
 
 
+def test_results_require_membership_when_published(bucket_workload, deployed):
+    from api.models import DiscoveryRun, DiscoverySource
+    from django.utils import timezone
+
+    scan, payload = deployed
+    workload = bucket_workload
+    anchor = workload.run.source
+    disconnected = publish_snapshot(
+        scan.tenant_id, scan.pk, {**payload, "relationships": []}
+    )
+    workload.recheck("PASS")
+    source = DiscoverySource.objects.create(
+        tenant_id=anchor.tenant_id,
+        resource=anchor.resource,
+        binding=uuid4(),
+        scope={
+            "kind": "supabase",
+            "name": "shop.notes",
+            "project": "shop",
+            "account": "Test",
+        },
+    )
+    DiscoveryRun.objects.create(
+        tenant_id=anchor.tenant_id,
+        source=source,
+        actor=uuid4(),
+        key="notes",
+        intent="scan",
+        state="COMPLETED",
+        coverage="FULL",
+        finished=timezone.now(),
+    )
+    payload["relationships"][0]["qualifier"] = "queue/restored"
+    restored = publish_snapshot(scan.tenant_id, scan.pk, payload)
+    current = workload.view()
+    assert [h["at"] for h in current["history"]] == [
+        restored.inserted_at.isoformat(),
+        disconnected.inserted_at.isoformat(),
+        workload.run.finished.isoformat(),
+        workload.snapshot_at["filter[at]"],
+    ]
+    assert (
+        workload.view({"filter[at]": restored.inserted_at.isoformat()})["possible"] == 0
+    )
+    assert (
+        len(
+            workload.view({"filter[at]": disconnected.inserted_at.isoformat()})["nodes"]
+        )
+        == 1
+    )
+
+
 @pytest.mark.parametrize(
     "revocation", [{"read": []}, {"enabled": False}], ids=["role", "organisation"]
 )
@@ -747,7 +814,7 @@ def test_shared_resource_partial_views_and_retained_ownership(
         workloadGroups=["application-" + "a" * 64],
     )
     save = publish_snapshot(web.tenant_id, web.id, left)
-    publish_snapshot(data.tenant_id, data.id, right)
+    shared = publish_snapshot(data.tenant_id, data.id, right)
     client = authenticated_client
     rows = listing(client)
     assert len(rows) == 2
@@ -759,6 +826,10 @@ def test_shared_resource_partial_views_and_retained_ownership(
     assert len(view["edges"]) == 1
     key = next(n["key"] for n in view["nodes"] if n["service"] == "s3")
     assert command(client, site, "confirm", selection=[key]).status_code == 200
+    full = _open_history(client, site, view["key"])
+    assert len(full) == 3
+    assert len(full[save.inserted_at.isoformat()]["nodes"]) == 1
+    assert len(full[shared.inserted_at.isoformat()]["nodes"]) == 2
     with patch.object(
         WorkloadViewSet,
         "get_provider_queryset",
@@ -773,10 +844,10 @@ def test_shared_resource_partial_views_and_retained_ownership(
             and str(data.provider.uid).encode() not in partial.content
         )
         assert command(client, site, "rename", name="test").status_code == 403
-        assert (
-            b"sensitive-example"
-            not in client.get(path, {"filter[at]": view["history"][0]["at"]}).content
-        )
+        visible = _open_history(client, site, view["key"])
+        assert list(visible) == [save.inserted_at.isoformat()]
+        for hidden in full.keys() - visible.keys():
+            assert client.get(path, {"filter[at]": hidden}).status_code == 404
         assert (
             client.get(
                 reverse("workload-list"), {"filter[resource]": str(uuid4())}
@@ -803,7 +874,10 @@ def test_manual_split_merge_and_rename_survive_scan(authenticated_client, deploy
     rows = listing(client)
     assert len(rows) == 2
     new = next(row for row in rows if row["attributes"]["name"] == "Reports")
+    split_key = new["attributes"]["environments"][0]["key"]
+    assert len(_open_history(client, new, split_key)) == 1
     assert command(client, new, "rename", name="Data").status_code == 200
+    assert len(_open_history(client, new, split_key)) == 2
     original = next(row for row in rows if row["id"] == item["id"])
     dst = original["attributes"]["environments"][0]
     new = next(row for row in listing(client) if row["id"] == new["id"])
@@ -815,6 +889,8 @@ def test_manual_split_merge_and_rename_survive_scan(authenticated_client, deploy
     )
     (merged,) = listing(client)
     assert merged["attributes"]["environments"][0]["confirmed"] == 2
+    history = _open_history(client, merged, dst["key"])
+    assert next(iter(history.values()))["confirmed"] == 2
     payload["resources"].reverse()
     publish_snapshot(scan.tenant_id, scan.id, payload)
     assert len(listing(client)) == 1
@@ -915,6 +991,51 @@ def test_background_generation_validates_or_falls_back(
     )
 
 
+def _open_history(client, item, environment):
+    path = reverse("workload-detail", kwargs={"pk": item["id"]})
+    params = {"filter[environment]": environment}
+    current = client.get(path, params).json()["data"]["attributes"]["view"]
+    opened = {}
+    for entry in current["history"]:
+        at = entry["at"]
+        response = client.get(path, {**params, "filter[at]": at})
+        assert response.status_code == 200, entry
+        data = response.json()["data"]
+        view = data["attributes"]["view"]
+        assert (data["id"], view["key"], view["at"]) == (item["id"], environment, at)
+        assert not view["editable"] and not view["history"]
+        opened[at] = view
+    assert list(opened) == sorted((h["at"] for h in current["history"]), reverse=True)
+    return opened
+
+
+def test_history_requires_group_membership_at_each_snapshot(
+    authenticated_client, deployed
+):
+    scan, payload = deployed
+    untagged = payload_for(scan)
+    unrelated = payload_for(scan)
+    unrelated["resources"][0]["nativeId"] += "-other"
+    publish_snapshot(scan.tenant_id, scan.pk, unrelated)
+    publish_snapshot(scan.tenant_id, scan.pk, untagged)
+    first = publish_snapshot(scan.tenant_id, scan.pk, payload)
+    untagged["resources"][0]["workloadGroups"] = ["application-" + "b" * 64]
+    gap = publish_snapshot(scan.tenant_id, scan.pk, untagged)
+    payload["relationships"][0]["qualifier"] = "queue/return"
+    latest = publish_snapshot(scan.tenant_id, scan.pk, payload)
+
+    (item,) = listing(authenticated_client)
+    env = item["attributes"]["environments"][0]["key"]
+    opened = _open_history(authenticated_client, item, env)
+    assert list(opened) == [
+        latest.inserted_at.isoformat(),
+        first.inserted_at.isoformat(),
+    ]
+    path = reverse("workload-detail", kwargs={"pk": item["id"]})
+    params = {"filter[environment]": env, "filter[at]": gap.inserted_at.isoformat()}
+    assert authenticated_client.get(path, params).status_code == 404
+
+
 def test_historical_link_requires_a_retained_revision(authenticated_client, deployed):
     scan, payload = deployed
     first = publish_snapshot(scan.tenant_id, scan.pk, payload)
@@ -935,6 +1056,93 @@ def test_historical_link_requires_a_retained_revision(authenticated_client, depl
         ).status_code
         == 200
     )
+
+
+def test_history_uses_frozen_environment_tags(authenticated_client, deployed):
+    from api.models import ResourceTag
+
+    scan, payload = deployed
+    tenant = scan.tenant_id
+    main, other = payload["resources"]
+    other["workloadGroups"] = main["workloadGroups"]
+    prod, dev = [
+        ResourceTag.objects.create(tenant_id=tenant, key="env", value=value)
+        for value in ("prod", "dev")
+    ]
+    assets = [
+        _inventory_asset(scan, node["nativeId"], "sqs", "queue", node["region"])
+        for node in (main, other)
+    ]
+    for asset in assets:
+        asset.tags.add(dev, through_defaults={"tenant_id": tenant})
+    early = publish_snapshot(tenant, scan.pk, payload)
+    assets[0].tags.set([prod], through_defaults={"tenant_id": tenant})
+    payload["relationships"][0]["qualifier"] = "queue/production"
+    both = publish_snapshot(tenant, scan.pk, payload)
+
+    (item,) = listing(authenticated_client)
+    envs = {e["title"]: e["key"] for e in item["attributes"]["environments"]}
+    production = _open_history(authenticated_client, item, envs["Production"])
+    development = _open_history(authenticated_client, item, envs["Development"])
+    assert list(production) == [both.inserted_at.isoformat()]
+    assert [v["confirmed"] for v in development.values()] == [1, 2]
+    assert development[early.inserted_at.isoformat()]["title"] == "Development"
+
+
+def test_late_enrichment_replaces_only_its_own_scan(authenticated_client, deployed):
+    from api.models import Scan
+    from django.utils import timezone
+
+    scan, payload = deployed
+    tenant = scan.tenant_id
+    first = publish_snapshot(tenant, scan.pk, payload)
+    later = Scan.objects.create(
+        tenant_id=tenant,
+        provider=scan.provider,
+        trigger="manual",
+        state="completed",
+        completed_at=timezone.now(),
+    )
+    scoped = payload_for(later)
+    inherited = publish_snapshot(tenant, later.pk, scoped)
+    # An enrichment changes the baseline inherited by the later scoped scan.
+    corrected = payload_for(scan)
+    corrected["resources"][0]["workloadGroups"] = ["application-" + "b" * 64]
+    publish_snapshot(tenant, scan.pk, corrected)
+    scoped["resources"][0]["workloadGroups"] = payload["resources"][0]["workloadGroups"]
+    latest = publish_snapshot(tenant, later.pk, scoped)
+    (item,) = listing(authenticated_client)
+    env = item["attributes"]["environments"][0]["key"]
+    views = _open_history(authenticated_client, item, env)
+    assert list(views) == [
+        s.inserted_at.isoformat() for s in (latest, inherited, first)
+    ]
+
+
+@pytest.mark.parametrize("indexed", [True, False])
+def test_history_batches_retained_versions(authenticated_client, deployed, indexed):
+    from api.models import WorkloadIndex
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    scan, payload = deployed
+    publish_snapshot(scan.tenant_id, scan.pk, payload)
+    (item,) = listing(authenticated_client)
+    path = reverse("workload-detail", kwargs={"pk": item["id"]})
+
+    def history_queries(size):
+        if not indexed:
+            WorkloadIndex.objects.filter(tenant_id=scan.tenant_id).delete()
+        with CaptureQueriesContext(connection) as queries:
+            response = authenticated_client.get(path)
+        assert len(response.json()["data"]["attributes"]["view"]["history"]) == size
+        return len(queries)
+
+    baseline = history_queries(1)
+    for i in range(96):
+        payload["relationships"][0]["qualifier"] = f"queue/version-{i}"
+        publish_snapshot(scan.tenant_id, scan.pk, payload)
+    assert history_queries(97) <= baseline + 4
 
 
 def test_many_applications_are_paginated_after_grouping(deployed, authenticated_client):
@@ -987,6 +1195,9 @@ def test_incomplete_collections_do_not_remove_an_application(
     (item,) = listing(authenticated_client)
     assert item["id"] == original["id"]
     assert item["attributes"]["environments"][0]["uncertain"] == 2
+    key = item["attributes"]["environments"][0]["key"]
+    views = _open_history(authenticated_client, item, key)
+    assert [v["uncertain"] for v in views.values()] == [2, 2, 2, 0]
     # A complete listing in the relevant scope can establish absence.
     payload["coverage"][0].update(status="empty", count=0)
     publish_snapshot(scan.tenant_id, later.pk, payload)

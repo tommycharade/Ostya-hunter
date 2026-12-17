@@ -134,11 +134,21 @@ def test_supabase_discovery(
         n for n in view["nodes"] if n["service"] == "supabase" and n["kind"] == "table"
     )
     assert table["inspections"][0]["columns"] == report["columns"]
-    assert view["history"] and not view["editable"]
-    assert (
-        client.get(location, {"filter[at]": view["history"][0]["at"]}).status_code
-        == 200
-    )
+    assert not view["editable"]
+    assert [h["reason"] for h in view["history"]] == [
+        "Data Discovery",
+        "Database connection",
+    ]
+    for checkpoint in view["history"]:
+        params = {"filter[environment]": view["key"], "filter[at]": checkpoint["at"]}
+        snapshot = client.get(location, params)
+        assert snapshot.status_code == 200
+        data = snapshot.json()["data"]
+        historical = data["attributes"]["view"]
+        assert data["id"] == item["id"] and historical["key"] == view["key"]
+        assert historical["at"] == checkpoint["at"]
+        notes = next(n for n in historical["nodes"] if n["kind"] == "table")
+        assert len(notes["inspections"]) == (checkpoint["reason"] == "Data Discovery")
     f.write_text(json.dumps({uid: {**cfg, "columns": ["email"]}}))
     assert post(url + "/run", dict(settings, key=str(uuid4()))).status_code == 403
     f.write_text(json.dumps({uid: cfg}))
@@ -177,4 +187,6 @@ def test_supabase_discovery(
     revoked = source.runs.get(pk=running["run"])
     assert revoked.state == "CANCELLED" and "columns" not in revoked.summary
     assert client.get(location).status_code == 404
+    for checkpoint in view["history"]:
+        assert client.get(location, {"filter[at]": checkpoint["at"]}).status_code == 404
     assert not client.get(workloads).json()["data"]
