@@ -1,16 +1,16 @@
 """Project only authorised evidence. Never return raw check or discovery payloads."""
 
+from bisect import bisect_right
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from api.models import (
-    ArchitectureSnapshot,
     DiscoveryRun,
     ResourceFindingMapping,
     StateChoices,
-    WorkloadChange,
 )
 from architecture_evidence.contract import content_digest
+from architecture_evidence.workload_history import membership
 from architecture_evidence.workloads import revision
 from django.db.models import F
 from django.db.models.functions import Greatest
@@ -30,6 +30,19 @@ def discovery_runs(tenant, resources, *, discovery_read):
     ).exclude(intent="validate")
 
 
+def security_findings(tenant, resources):
+    return ResourceFindingMapping.objects.filter(
+        tenant_id=tenant,
+        resource_id__in=resources,
+        resource__tenant_id=tenant,
+        finding__scan__provider_id=F("resource__provider_id"),
+        finding__tenant_id=tenant,
+        finding__scan__state=StateChoices.COMPLETED,
+        finding__scan__tenant_id=tenant,
+        finding__scan__completed_at__isnull=False,
+    )
+
+
 def results(tenant, nodes, at=None, *, discovery_read=False):
     by_id = {node["resource"]: node for node in nodes if node["resource"]}
     tables = defaultdict(list)
@@ -39,16 +52,7 @@ def results(tenant, nodes, at=None, *, discovery_read=False):
         node.update(findings=[], assessed=None, inspections=[], securityGap=True)
     if not by_id:
         return
-    findings = ResourceFindingMapping.objects.filter(
-        tenant_id=tenant,
-        resource_id__in=by_id,
-        resource__tenant_id=tenant,
-        finding__scan__provider_id=F("resource__provider_id"),
-        finding__tenant_id=tenant,
-        finding__scan__state=StateChoices.COMPLETED,
-        finding__scan__tenant_id=tenant,
-        finding__scan__completed_at__isnull=False,
-    )
+    findings = security_findings(tenant, by_id)
     runs = discovery_runs(tenant, by_id, discovery_read=discovery_read)
     if at:
         findings = findings.filter(
@@ -213,55 +217,50 @@ def results(tenant, nodes, at=None, *, discovery_read=False):
         attempts.add(trace)
 
 
-def history(catalogue, keys, *, discovery_read=False):
-    providers = {catalogue.nodes[k]["provider"] for k in keys}
-    resources = {
-        catalogue.nodes[k]["resource"] for k in keys if catalogue.nodes[k]["resource"]
-    }
-    tenant = catalogue.tenant
-    times = {}
-    for timestamp in ArchitectureSnapshot.objects.filter(
-        tenant_id=tenant,
-        scan__provider_id__in=providers,
-        scan__state=StateChoices.COMPLETED,
-    ).values_list("inserted_at", flat=True):
-        times[timestamp] = "Architecture scan"
-    if discovery_read:
-        for key in keys:
-            node = catalogue.nodes[key]
-            if node.get("discoverySource"):
-                times[datetime.fromisoformat(node["at"])] = "Database connection"
-    if not times:
-        return []
-    first = min(times)
-    runs = discovery_runs(tenant, resources, discovery_read=discovery_read)
-    for timestamp in runs.values_list("finished", flat=True):
-        times[timestamp] = "Data Discovery"
-    for timestamp in (
-        ResourceFindingMapping.objects.filter(
-            tenant_id=tenant,
-            resource_id__in=resources,
-            finding__scan__state=StateChoices.COMPLETED,
-            finding__scan__completed_at__isnull=False,
+def history(cat, key, at, *, discovery_read=False):
+    until = at or timezone.now()
+    times, intervals = membership(cat, key, at, until)
+    boundaries = list(intervals)
+    resources = set().union(*intervals.values())
+
+    def record(stamp, resource, reason):
+        if stamp > until:
+            return
+        index = bisect_right(boundaries, stamp) - 1
+        if index >= 0 and str(resource) in intervals[boundaries[index]]:
+            times.setdefault(stamp, reason)
+
+    if resources and not (at and times):
+        checks = (
+            security_findings(cat.tenant, resources)
+            .annotate(
+                published=Greatest(
+                    "finding__scan__completed_at", "finding__inserted_at"
+                )
+            )
+            .filter(published__range=(boundaries[0], until))
         )
-        .annotate(
-            published=Greatest("finding__scan__completed_at", "finding__inserted_at")
-        )
-        .values_list("published", flat=True)
-        .distinct()
-    ):
-        times[timestamp] = "Security checks"
-    for timestamp, command in WorkloadChange.objects.filter(
-        tenant_id=tenant
-    ).values_list("inserted_at", "command"):
-        if any(item["node"] in keys for item in command["changes"]) or command[
-            "key"
-        ] in {g for k in keys for g in catalogue.memberships[k]}:
-            times[timestamp] = "Workload change"
+        for stamp, resource in checks.values_list(
+            "published", "resource_id"
+        ).distinct():
+            record(stamp, resource, "Security checks")
+        if discovery_read:
+            runs = discovery_runs(cat.tenant, resources, discovery_read=True).filter(
+                finished__range=(boundaries[0], until)
+            )
+            for stamp, resource, source, kind in runs.values_list(
+                "finished", "source__resource_id", "source_id", "source__scope__kind"
+            ):
+                if kind == "supabase":
+                    link = cat.database_sources.get(str(source))
+                    if not link or link[0] > stamp:
+                        continue
+                record(stamp, resource, "Data Discovery")
+            for stamp, resource in cat.database_sources.values():
+                record(stamp, resource, "Database connection")
     return [
         {"at": time.isoformat(), "reason": times[time]}
         for time in sorted(times, reverse=True)
-        if time >= first
     ]
 
 
@@ -391,7 +390,7 @@ def projection(
                 )
             )
         edges = [e for e in cat.edges if e["source"] in keys and e["target"] in keys]
-        revisions = history(cat, keys, discovery_read=discovery_read)
+        revisions = history(cat, key, at, discovery_read=discovery_read)
         if at and at.isoformat() not in {h["at"] for h in revisions}:
             raise NotFound()
         entry["view"] = dict(

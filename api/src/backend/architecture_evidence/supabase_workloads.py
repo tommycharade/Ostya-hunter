@@ -31,6 +31,7 @@ def include_sources(cat, providers, at):
         asset = source.resource
         scope = source.scope
         resource = str(asset.pk)
+        cat.database_sources[str(source.pk)] = (source.inserted_at, resource)
         stamp = source.inserted_at.isoformat()
         common = {
             "provider": str(asset.provider_id),

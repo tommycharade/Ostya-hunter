@@ -7,8 +7,8 @@ from api.exceptions import ConflictException
 from api.models import ArchitectureSnapshot, StateChoices, WorkloadChange, WorkloadIndex
 from architecture_evidence.contract import content_digest
 from architecture_evidence.workload_index import (
-    build_index,
     identity,
+    legacy_indexes,
     merge_inventory_aliases,
     restore_legacy_bindings,
 )
@@ -18,8 +18,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 ROUTES = {"request", "event", "failure", "observed"}
 
 
-def source_graph(tenant, at=None):
-    """Only read earlier indexes where a partial collection needs a previous baseline."""
+def snapshots(tenant, at=None):
     sources = ArchitectureSnapshot.objects.filter(
         tenant_id=tenant,
         scan__tenant_id=tenant,
@@ -28,11 +27,14 @@ def source_graph(tenant, at=None):
     )
     if at:
         sources = sources.filter(inserted_at__lte=at)
-    sources = sources.order_by(
-        "scan__provider_id",
-        F("scan__completed_at").desc(nulls_last=True),
-        "-inserted_at",
+    return sources.order_by(
+        F("scan__completed_at").asc(nulls_first=True), "inserted_at", "pk"
     )
+
+
+def source_graph(tenant, at=None):
+    """Only read earlier indexes where a partial collection needs a previous baseline."""
+    sources = snapshots(tenant, at).reverse()
     # One version of each scan. A graph enrichment replaces its own snapshot.
     chosen = defaultdict(list)
     seen = set()
@@ -51,61 +53,81 @@ def source_graph(tenant, at=None):
         if mode == "full" and incomplete is False:
             complete.add(pid)
     selected = [pk for items in chosen.values() for pk in items]
+    indexes = load_indexes(tenant, sources, selected)
+    providers = {}
+    for pid, items in chosen.items():
+        state = {}, {}
+        for pk in reversed(items):
+            state = apply_snapshot(state, pk, indexes[pk])
+        providers[pid] = state
+    return connect_providers(providers)
+
+
+def load_indexes(tenant, sources, selected):
+    """Fetch frozen indexes in bulk, including any pre-index evidence."""
     indexes = dict(
         WorkloadIndex.objects.filter(
             tenant_id=tenant, snapshot_id__in=selected
         ).values_list("snapshot_id", "graph")
     )
     restore_legacy_bindings(tenant, indexes.values())
-    # Retained snapshots from before the migration have no frozen inventory tags.
-    for snapshot in sources.filter(
-        pk__in=set(selected) - indexes.keys()
-    ).select_related("scan"):
-        indexes[snapshot.pk] = build_index(snapshot)
-    nodes, edges = {}, {}
-    for items in chosen.values():
-        local, links = {}, {}
-        for pk in reversed(items):
-            graph = indexes[pk]
-            if graph["full"]:
-                if not graph["incomplete"]:
-                    local, links = {}, {}
+    missing = sources.filter(pk__in=set(selected) - indexes.keys()).select_related(
+        "scan"
+    )
+    indexes.update(legacy_indexes(tenant, missing))
+    return indexes
+
+
+def apply_snapshot(state, pk, graph):
+    """Fold one frozen version into its provider without modifying the index."""
+    local, links = state
+    if graph["full"]:
+        if not graph["incomplete"]:
+            local, links = {}, {}
+        else:
+            verified = {tuple(s) for s in graph["verified"]}
+            for k, node in list(local.items()):
+                if (
+                    node["service"],
+                    node["region"],
+                ) in verified and k not in graph["nodes"]:
+                    del local[k]
                 else:
-                    verified = {tuple(s) for s in graph["verified"]}
-                    for k, node in list(local.items()):
-                        if (
-                            node["service"],
-                            node["region"],
-                        ) in verified and k not in graph["nodes"]:
-                            del local[k]
-                        else:
-                            node["uncertain"] = True
-                    # Only retain a previously verified route across a collection gap.
-                    links = {
-                        d: e
-                        for d, e in links.items()
-                        if e["source"] in local
-                        and e["target"] in local
-                        and e["source"] not in graph["nodes"]
-                    }
-            else:
-                # A scoped update replaces the routes from each observed origin.
-                links = {
-                    d: e for d, e in links.items() if e["source"] not in graph["nodes"]
-                }
-            for key, node in graph["nodes"].items():
-                old = local.get(key)
-                if old and (not graph["full"] or graph["incomplete"]):
-                    if not node["groups"]:
-                        node.update(groups=old["groups"], labels=old["labels"])
-                    if node["environment"] == "Unassigned":
-                        node["environment"] = old["environment"]
-                    if not node["resource"] and not node.get("bindingConflict"):
-                        node["resource"] = old["resource"]
-                node["snapshot"] = str(pk)
-                local[key] = node
-            for edge in graph["edges"]:
-                links[content_digest(edge)] = edge
+                    local[k] = dict(node, uncertain=True)
+            # Only retain a previously verified route across a collection gap.
+            links = {
+                d: e
+                for d, e in links.items()
+                if e["source"] in local
+                and e["target"] in local
+                and e["source"] not in graph["nodes"]
+            }
+    else:
+        # A scoped update replaces the routes from each observed origin.
+        links = {d: e for d, e in links.items() if e["source"] not in graph["nodes"]}
+    for key, observed in graph["nodes"].items():
+        node = observed.copy()
+        old = local.get(key)
+        if old and (not graph["full"] or graph["incomplete"]):
+            if not node["groups"]:
+                node.update(groups=old["groups"], labels=old["labels"])
+            if node["environment"] == "Unassigned":
+                node["environment"] = old["environment"]
+            if not node["resource"] and not node.get("bindingConflict"):
+                node["resource"] = old["resource"]
+        node["snapshot"] = str(pk)
+        local[key] = node
+    for edge in graph["edges"]:
+        links[content_digest(edge)] = edge
+    return local, links
+
+
+def connect_providers(providers):
+    nodes, edges = {}, {}
+    for pid in sorted(providers):
+        local, links = providers[pid]
+        # Alias resolution is a property of this view, not the next scan's baseline.
+        local = local.copy()
         merge_inventory_aliases(local)
         nodes.update(local)
         edges.update(links)
@@ -313,6 +335,18 @@ def replay(groups, nodes, facts, commands):
                 group["members"].setdefault(k, "suggested")
 
 
+def resolve_groups(tenant, nodes, edges, commands, facts=None):
+    groups = discover(tenant, nodes, edges)
+    if commands:
+        replay(
+            groups,
+            nodes,
+            facts if facts is not None else evidence(nodes, edges),
+            commands,
+        )
+    return groups
+
+
 def revision(group, facts):
     return content_digest(
         [
@@ -327,18 +361,19 @@ def revision(group, facts):
 class Catalogue:
     def __init__(self, tenant, providers, at=None):
         self.tenant = tenant
+        self.database_sources = {}
         self.visible = set(map(str, providers))
         self.nodes, self.edges = source_graph(tenant, at)
-        self.facts = evidence(self.nodes, self.edges)
-        base = discover(tenant, self.nodes, self.edges)
         commands = WorkloadChange.objects.filter(tenant_id=tenant)
         if at:
             commands = commands.filter(inserted_at__lte=at)
-        replay(
-            base,
+        self.facts = evidence(self.nodes, self.edges)
+        base = resolve_groups(
+            tenant,
             self.nodes,
-            self.facts,
+            self.edges,
             commands.order_by("inserted_at", "pk").values_list("command", flat=True),
+            self.facts,
         )
         self.allowed = {
             k for k, n in self.nodes.items() if n["provider"] in self.visible

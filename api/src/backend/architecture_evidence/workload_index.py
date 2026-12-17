@@ -246,9 +246,12 @@ def merge_inventory_aliases(nodes):
             continue
         # Inventory-only rows have no routes. Preserve the observed node's
         # geometry, timestamp and uncertainty, and the latest frozen tags.
+        node = node.copy()
+        nodes[node["key"]] = node
+        routed[alias["resource"]] = node
         if alias["at"] >= node["at"]:
             node["groups"] = sorted(set(node["groups"]) | set(alias["groups"]))
-            node["labels"].update(alias["labels"])
+            node["labels"] = node["labels"] | alias["labels"]
             if alias["environment"] != "Unassigned":
                 node["environment"] = alias["environment"]
             node["name"] = alias["name"]
@@ -256,32 +259,94 @@ def merge_inventory_aliases(nodes):
         del nodes[key]
 
 
+def _uids(snapshot):
+    return {
+        r["id"]: list(_inventory_uids(r, r["nativeId"]))
+        for r in snapshot.payload["resources"]
+    }
+
+
+def legacy_indexes(tenant, snapshots):
+    """Resolve pre-index inventory in bulk without using present-day tags."""
+    snapshots = list(snapshots)
+    if not snapshots:
+        return {}
+    uids = {s.pk: _uids(s) for s in snapshots}
+    included = defaultdict(set)
+    for scan, resource in ResourceScanSummary.objects.filter(
+        tenant_id=tenant, scan_id__in={s.scan_id for s in snapshots}
+    ).values_list("scan_id", "resource_id"):
+        included[scan].add(resource)
+    inventory = Resource.objects.filter(
+        tenant_id=tenant, provider_id__in={s.scan.provider_id for s in snapshots}
+    ).filter(
+        Q(pk__in=set().union(*included.values()))
+        | Q(
+            uid__in={
+                uid for ids in uids.values() for group in ids.values() for uid in group
+            }
+        )
+    )
+    records, by_uid = {}, defaultdict(set)
+    for row in inventory.values(
+        "id", "provider_id", "uid", "region", "service", "type", "name"
+    ):
+        records[row["id"]] = row
+        by_uid[(row["provider_id"], row["uid"])].add(row["id"])
+    indexes = {}
+    for snapshot in snapshots:
+        pid = snapshot.scan.provider_id
+        ids = {
+            rid
+            for rid in included[snapshot.scan_id]
+            if rid in records and records[rid]["provider_id"] == pid
+        }
+        for group in uids[snapshot.pk].values():
+            for uid in group:
+                ids.update(by_uid[pid, uid])
+        indexes[snapshot.pk] = _build_index(
+            snapshot,
+            uids[snapshot.pk],
+            (records[rid] for rid in ids),
+            defaultdict(list),
+        )
+    return indexes
+
+
 def build_index(snapshot, *, capture_tags=False):
-    scan, payload, tenant = snapshot.scan, snapshot.payload, snapshot.tenant_id
-    source = payload["source"]
-    account = source["accountId"]
+    scan, tenant = snapshot.scan, snapshot.tenant_id
     included = ResourceScanSummary.objects.filter(
         tenant_id=tenant, scan_id=scan.pk
     ).values("resource_id")
-    uids = {
-        r["id"]: list(_inventory_uids(r, r["nativeId"])) for r in payload["resources"]
-    }
+    uids = _uids(snapshot)
     inventory = Resource.objects.filter(
         tenant_id=tenant, provider_id=scan.provider_id
     ).filter(
         Q(pk__in=included)
         | Q(uid__in={uid for group in uids.values() for uid in group})
     )
-    records, matches = {}, defaultdict(list)
-    for item in inventory.values("id", "uid", "region", "service", "type", "name"):
-        records[item["id"]] = item
-        matches[(item["uid"], scope(item["service"], item["region"]))].append(
-            item["id"]
-        )
     tags = defaultdict(list)
     if capture_tags:
         for pk, key, value in inventory.values_list("id", "tags__key", "tags__value"):
             tags[pk].append((key, value))
+    return _build_index(
+        snapshot,
+        uids,
+        inventory.values("id", "uid", "region", "service", "type", "name"),
+        tags,
+    )
+
+
+def _build_index(snapshot, uids, inventory, tags):
+    scan, payload, tenant = snapshot.scan, snapshot.payload, snapshot.tenant_id
+    source = payload["source"]
+    account = source["accountId"]
+    records, matches = {}, defaultdict(list)
+    for item in inventory:
+        records[item["id"]] = item
+        matches[(item["uid"], scope(item["service"], item["region"]))].append(
+            item["id"]
+        )
 
     nodes, ids = {}, {}
     inventory_by_id = {item["id"]: item for item in payload["resources"]}
