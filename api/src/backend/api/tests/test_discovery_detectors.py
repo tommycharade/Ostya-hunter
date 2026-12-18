@@ -190,3 +190,160 @@ def test_isolation_retirement_and_definition_privacy(
         assert DiscoveryDetector.objects.get(pk=ref).name == ATTRS["name"]
     with rls_transaction(str(foreign)):
         assert not DiscoveryDetector.objects.filter(pk=ref).exists()
+
+
+@pytest.mark.parametrize(
+    ("description", "expected"),
+    [
+        (
+            "Find employee IDs starting with EMP- followed by eight digits",
+            ATTRS["definition"],
+        ),
+        (
+            "Customer IDs must start with CUST- followed by six alphanumeric characters",
+            {
+                "kind": "pattern",
+                "value": "CUST-",
+                "width": 6,
+                "alphabet": "alphanumeric",
+            },
+        ),
+        (
+            'Find customer numbers with prefix "CUST-" and 6 letters',
+            {"kind": "pattern", "value": "CUST-", "width": 6, "alphabet": "letters"},
+        ),
+        (
+            'Find codes starting with "C-" followed by 10 alphanumeric characters',
+            {"kind": "pattern", "value": "C-", "width": 10, "alphabet": "alphanumeric"},
+        ),
+        (
+            'Find 10 digit numbers near "account"',
+            {
+                "kind": "pattern",
+                "value": "",
+                "width": 10,
+                "alphabet": "digits",
+                "context": ["account"],
+            },
+        ),
+        (
+            "Find account numbers with 12 digits and a Luhn check",
+            {
+                "kind": "pattern",
+                "value": "",
+                "width": 12,
+                "alphabet": "digits",
+                "checksum": True,
+            },
+        ),
+        (
+            'Find invoices starting with INV- and 6 digits except "INV-000000"',
+            {
+                "kind": "pattern",
+                "value": "INV-",
+                "width": 6,
+                "alphabet": "digits",
+                "exclude": ["INV-000000"],
+            },
+        ),
+        (
+            "Find the exact phrase “Project Orchid”",
+            {"kind": "exact", "value": "Project Orchid"},
+        ),
+        (
+            'Find any of "Orchid", "Marigold" or "Cedar"',
+            {"kind": "dictionary", "value": "Orchid\nMarigold\nCedar"},
+        ),
+        ('Match words starting with "REF-"', {"kind": "prefix", "value": "REF-"}),
+        (
+            'Find addresses ending with "@example.test"',
+            {"kind": "suffix", "value": "@example.test"},
+        ),
+    ],
+)
+def test_local_detector_drafts(description, expected):
+    from data_discovery.detectors import test_rule
+    from data_discovery.rule_drafts import suggest
+
+    draft = suggest(description)
+    assert draft["definition"] == expected
+    assert test_rule(**draft)["counts"] == [1, 0]
+
+
+@pytest.mark.parametrize(
+    "description",
+    [
+        "Find 8 digits in the billing column",
+        "match myslot300 digits",
+        'Look for numbers with 10 digits followed by "END"',
+        "Find private information",
+        "Find accounts",
+        'Use regex "(a+)+"',
+        'Find "C-" followed by 70 digits',
+        "Find identifiers containing between 6 and 9 digits",
+        "Find 6 digits or 8 letters",
+        'Find codes starting with "AA-" or "YY-"',
+        'Find codes starting with "AA-" and ending in "YY"',
+        "Find numbers without a prefix followed by 8 digits",
+        "Find 8 digits except unsupported",
+        'Find 6 digits near "a,b"',
+        'Find "AB-" followed by 8 letters with a Luhn checksum',
+        "Find six to eight digits",
+        "Find twenty five digits",
+        "Find eight digits and letters",
+        'Find "XY-" followed by eight digits followed by letters',
+        "Find 8 letters and numbers",
+        "Find 8 digits with a checksum",
+        "Find 8 digits and 2 letters",
+        'Find "AB-" followed by 8 digits only if the account is open',
+        'Find "incomplete',
+        'Use only uppercase letters after "ORD-"',
+    ],
+)
+def test_drafts_refuse_ambiguous_or_unsupported_inputs(description):
+    from data_discovery.rule_drafts import suggest
+
+    with pytest.raises(ValueError):
+        suggest(description)
+
+
+def test_draft_and_preview_are_private_and_read_only(approved, authenticated_client):
+    from api.models import AgentPolicy, DiscoveryDetector
+
+    source, _ = approved
+    c = authenticated_client
+    prompt = 'Find payroll codes starting with "EMP-" followed by eight digits'
+    response = call(c, "draft-detector", description=prompt)
+    assert response.status_code == 200, response.content
+    assert (
+        "no-store" in response["Cache-Control"]
+        and prompt.encode() not in response.content
+    )
+    data = response.json()["data"]
+    assert (
+        data["id"] == str(source.tenant_id)
+        and data["type"] == "discovery-detector-drafts"
+    )
+    assert data["attributes"]["definition"] == ATTRS["definition"]
+    assert not DiscoveryDetector.objects.exists()
+    preview = call(
+        c,
+        "test-detector",
+        definition=ATTRS["definition"],
+        samples=["✨ EMP-12345678, EMP-00000001", "EMP-123"],
+    )
+    assert preview.json()["data"]["attributes"] == {
+        "counts": [2, 0],
+        "spans": [[[2, 14], [16, 28]], []],
+    }
+    assert b"EMP-" not in preview.content and "no-store" in preview["Cache-Control"]
+    assert call(c, "draft-detector", description="X" * 361).status_code == 400
+    assert (
+        call(c, "draft-detector", description=prompt, confirm=True).status_code == 400
+    )
+    assert call(c, "draft-detector", description="Find a secret").status_code == 400
+    policy = AgentPolicy.objects.get(tenant_id=source.tenant_id)
+    policy.discovery["configure"] = []
+    policy.save()
+    assert call(c, "draft-detector", description=prompt).status_code == 403
+    assert not DiscoveryDetector.objects.exists()

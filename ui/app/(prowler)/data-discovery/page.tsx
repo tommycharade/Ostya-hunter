@@ -7,6 +7,7 @@ import { sources } from "./_actions";
 import { discoveryAccess, saveDiscoveryAccess } from "./_actions/access";
 import {
   listDetectors,
+  draftDetector,
   testDetector,
   publishDetector,
 } from "./_actions/detectors";
@@ -82,6 +83,7 @@ export default async function Page({
             editor={
               current && rights.includes("configure")
                 ? {
+                    suggest: draftDetector.bind(null, current.scope),
                     test: testDetector.bind(null, current.scope),
                     publish: publishDetector.bind(null, current.scope),
                   }

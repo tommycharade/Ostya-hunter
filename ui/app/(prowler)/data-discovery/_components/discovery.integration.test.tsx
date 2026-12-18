@@ -220,6 +220,7 @@ it("shows the remaining AWS action until the customer session checks finish", as
 
 it("pins the selected detector revision to a scan and hides editing from operators", async () => {
   const { change } = await import("../_actions");
+  vi.mocked(change).mockResolvedValueOnce(true);
   const source = previousSource();
   const sample = {
     id: crypto.randomUUID(),
@@ -251,4 +252,7 @@ it("pins the selected detector revision to a scan and hides editing from operato
   await expect
     .poll(() => vi.mocked(change).mock.calls.at(-1)?.[2])
     .toMatchObject({ detectors: [sample.id] });
+  await expect
+    .element(page.getByText("Scan requested", { exact: true }))
+    .toBeVisible();
 });

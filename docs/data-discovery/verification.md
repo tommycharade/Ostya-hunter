@@ -6,6 +6,19 @@ This is an implementation review record. No AWS deployment, real customer access
 
 The draft PR integrates with Hunter `9e959fb30dc27ccbecaaafe30ca5c300d3ab4349`. The unreleased discovery migration now follows the Threat Modeller migrations as `0111_data_discovery`.
 
+## Guided Rule Builder Review · 18 December 2026
+
+The [guided editor](custom-detectors.md) was reviewed on the existing EC2 development instance in the detector branch working tree based on `80bb2d9fe7682860ddced3613fa1bf09d0a7dc76`. Cases D29 and D30 used fictional identifiers and phrases.
+
+| Check | Evidence |
+| --- | --- |
+| Discovery API | 165 tests passed across the seven Discovery suites with a disposable PostgreSQL database. Coverage includes configuration permissions, private responses, Unicode positions, ambiguous descriptions and retesting on publication. The environment reported two existing dependency deprecations. |
+| Additional draft checks | A separate synthetic exercise passed 294 cases covering widths 1–32, three character types, two prefixes, numeric Luhn checks, keyword lists and rejection of unsupported requests. These examples measure specific behaviors, not general language or detection accuracy. |
+| UI | 19 unit and 33 Chromium integration tests passed. The tests cover tenant and user changes, malformed positions, replacement of pending edits, active options, escaped text, invalidation of approval and selection of a revision for a scan. Scoped TypeScript, ESLint, Prettier and Ruff checks passed. |
+| Browser walkthrough | The rendered editor used a synthetic application session and a test adapter to the Python classifier and evaluator. All four templates and three suggested descriptions produced matching and non-matching examples at 320 px. A 512-character line and an emoji before two matches passed. Reviewed screenshots at 390 and 1160 px and checked keyboard focus from testing to approval. |
+
+The test adapter bypasses deployed authentication and network transport. No customer content was accessed. The full platform release build, signed-in staging workflow, S01–S10 and MT-012 remain separate checks.
+
 ## Custom detector review · 18 December 2026
 
 The [custom detector branch](custom-detectors.md) builds on `defae225be9c10bb927577e5559a312aaef795ce`. The following checks used the branch checkout on the existing EC2 development instance and synthetic fixtures.

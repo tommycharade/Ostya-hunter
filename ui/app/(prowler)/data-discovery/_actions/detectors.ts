@@ -6,6 +6,9 @@ import { requestAgent } from "@/lib/architecture/agent-request";
 
 import {
   detector,
+  draft,
+  draftPrompt,
+  testResult,
   preview,
   publication,
   type Preview,
@@ -57,15 +60,54 @@ async function send(scope: string, path: string, attributes: object) {
   return { id, json };
 }
 
+export async function draftDetector(scope: string, description: string) {
+  try {
+    const result = await send(scope, "draft-detector", {
+      description: draftPrompt.parse(description),
+    });
+    const data = result?.json.data;
+    if (
+      !result ||
+      data?.id !== result.id ||
+      data.type !== "discovery-detector-drafts"
+    )
+      return null;
+    return draft.parse(data.attributes);
+  } catch {
+    return null;
+  }
+}
+
 export async function testDetector(scope: string, input: Preview) {
   try {
     const parsed = preview.parse(input);
     const result = await send(scope, "test-detector", parsed);
-    if (!result || result.json.data?.id !== result.id) return null;
-    return z
-      .array(z.number().int().nonnegative())
-      .length(parsed.samples.length)
-      .parse(result.json.data.attributes.counts);
+    const data = result?.json.data;
+    if (
+      !result ||
+      data?.id !== result.id ||
+      data.type !== "discovery-detector-tests"
+    )
+      return null;
+    const { counts, spans } = testResult.parse(data.attributes);
+    if (
+      counts.length !== parsed.samples.length ||
+      spans.length !== counts.length
+    )
+      return null;
+    for (let index = 0; index < spans.length; index++) {
+      const row = spans[index];
+      const size = Array.from(parsed.samples[index]).length;
+      if (
+        row.length !== counts[index] ||
+        row.some(
+          ([start, end], i) =>
+            start >= end || end > size || (i > 0 && start < row[i - 1][1]),
+        )
+      )
+        return null;
+    }
+    return { counts, spans };
   } catch {
     return null;
   }

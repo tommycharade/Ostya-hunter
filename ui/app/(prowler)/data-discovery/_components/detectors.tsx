@@ -1,5 +1,5 @@
-import { Plus } from "lucide-react";
-import { useState } from "react";
+import { ChevronDown, Plus } from "lucide-react";
+import { useRef, useState } from "react";
 
 import {
   Badge,
@@ -26,9 +26,12 @@ import {
   type Detector,
   type Editor,
   type Method,
+  type TestResult,
 } from "../_lib/detectors";
 
 import { Choice } from "./controls";
+import { MatchPreview } from "./match-preview";
+import { RuleStarters, type StartingRule } from "./rule-starters";
 
 const validLabel = new RegExp(
   String.raw`^[\p{L}\p{N}_][\p{L}\p{N}_ .()-]+$`,
@@ -114,14 +117,42 @@ function RuleForm({ editor, current, template, close, saved }: RuleFormProps) {
       ? template.enabled
       : (current?.enabled ?? true),
   );
-  const [counts, setCounts] = useState<number[]>();
+  const [result, setResult] = useState<TestResult>();
+  const counts = result?.counts;
+  const [starterOpen, setStarterOpen] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [advanced, setAdvanced] = useState(
+    !!(prior.checksum || prior.context?.length || prior.exclude?.length),
+  );
+  const nameInput = useRef<HTMLInputElement>(null);
+  const activeOptions =
+    Number(!!words(context).length) +
+    Number(!!words(exclude).length) +
+    Number(kind === "pattern" && chars === "digits" && checksum);
   const [approved, setApproved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   function invalidate() {
-    setCounts(undefined);
+    setResult(undefined);
+    setDirty(true);
     setApproved(false);
     setError("");
+  }
+  function applyStarter(data: StartingRule) {
+    invalidate();
+    const d = data.definition;
+    if (data.name) setName(data.name);
+    if (data.classification) setClassification(data.classification);
+    setKind(d.kind);
+    setValue(d.value);
+    setChars(d.alphabet ?? "digits");
+    setLength(String(d.width ?? 8));
+    setChecksum(!!d.checksum);
+    setContext(d.context?.join(", ") ?? "");
+    setExclude(d.exclude?.join(", ") ?? "");
+    setSamples(data.samples.join("\n"));
+    setAdvanced(!!(d.checksum || d.context?.length || d.exclude?.length));
+    requestAnimationFrame(() => nameInput.current?.focus());
   }
   const definition: Definition = {
     kind,
@@ -179,7 +210,7 @@ function RuleForm({ editor, current, template, close, saved }: RuleFormProps) {
         );
         return;
       }
-      setCounts(result);
+      setResult(result);
     } catch {
       setError("Test unavailable. Try again.");
     } finally {
@@ -187,7 +218,7 @@ function RuleForm({ editor, current, template, close, saved }: RuleFormProps) {
     }
   }
   async function save() {
-    if (!approved || busy || (!ready && !disable)) return;
+    if (starterOpen || !approved || busy || (!ready && !disable)) return;
     if (
       !disable &&
       [name, classification].some((label) => !validLabel.test(label.trim()))
@@ -259,301 +290,341 @@ function RuleForm({ editor, current, template, close, saved }: RuleFormProps) {
           </label>
         )}
       </div>
-      {disable ? (
-        <p className="text-sm">
-          Disabling blocks new scans and scheduled runs using this detector.
-          Existing findings and versions stay visible. Unsaved edits will be
-          discarded.
-        </p>
-      ) : (
-        <fieldset disabled={busy} className="grid min-w-0 gap-5 lg:grid-cols-2">
-          <div className="grid min-w-0 content-start gap-4">
-            <Field>
-              <FieldLabel htmlFor="detector-name">Detector name</FieldLabel>
-              <Input
-                id="detector-name"
-                name="detector-name"
-                required
-                minLength={2}
-                maxLength={64}
-                value={name}
-                placeholder="Employee reference"
-                onChange={(e) => {
-                  invalidate();
-                  setName(e.target.value);
-                }}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="detector-label">Classification</FieldLabel>
-              <Input
-                id="detector-label"
-                name="detector-label"
-                required
-                minLength={2}
-                maxLength={48}
-                value={classification}
-                onChange={(e) => {
-                  invalidate();
-                  setClassification(e.target.value);
-                }}
-              />
-              <p className="text-text-neutral-secondary text-xs">
-                Names and classifications appear in findings. Use descriptive
-                labels without sensitive values.
-              </p>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="method">Matching method</FieldLabel>
-              <Choice
-                id="method"
-                name="method"
-                label="Matching method"
-                value={kind}
-                options={Object.entries(METHODS)}
-                onChange={(v) => {
-                  if (busy) return;
-                  const next = method.parse(v);
-                  invalidate();
-                  setKind(next);
-                  setValue(defaults[next]);
-                  setSamples(examples[next]);
-                  setChecksum(false);
-                  setChars("digits");
-                  setLength("8");
-                }}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="expression">{captions[kind]}</FieldLabel>
-              {kind === "dictionary" ? (
-                <Textarea
-                  id="expression"
-                  name="expression"
-                  spellCheck={false}
-                  rows={4}
-                  value={value}
-                  required
-                  maxLength={2080}
-                  onChange={(e) => {
-                    invalidate();
-                    setValue(e.target.value);
-                  }}
-                />
-              ) : (
-                <Input
-                  id="expression"
-                  name="expression"
-                  value={value}
-                  required={kind !== "pattern"}
-                  maxLength={
-                    kind === "regex" ? 160 : kind === "exact" ? 64 : 32
-                  }
-                  spellCheck={false}
-                  onChange={(e) => {
-                    invalidate();
-                    setValue(e.target.value);
-                  }}
-                />
-              )}
-              <p className="text-text-neutral-secondary text-xs">
-                {hints[kind]}
-              </p>
-            </Field>
-            {kind === "pattern" && (
-              <>
-                <div className="grid min-w-0 grid-cols-[1fr_6rem] gap-3">
-                  <Field>
-                    <FieldLabel htmlFor="alphabet">Characters</FieldLabel>
-                    <Choice
-                      id="alphabet"
-                      name="alphabet"
-                      label="Characters"
-                      value={chars}
-                      options={[
-                        ["digits", "Digits"],
-                        ["letters", "Letters"],
-                        ["alphanumeric", "Letters and digits"],
-                      ]}
-                      onChange={(v) => {
-                        if (!busy) {
-                          invalidate();
-                          setChars(alphabet.parse(v));
-                          setChecksum(false);
-                        }
-                      }}
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor="length">Length</FieldLabel>
-                    <Input
-                      id="length"
-                      name="length"
+      {!current && (
+        <RuleStarters
+          suggest={editor.suggest}
+          dirty={dirty}
+          disabled={busy}
+          apply={applyStarter}
+          open={setStarterOpen}
+        />
+      )}
+      {!starterOpen && (
+        <>
+          {disable ? (
+            <p className="text-sm">
+              Disabling blocks new scans and scheduled runs using this detector.
+              Existing findings and versions stay visible. Unsaved edits will be
+              discarded.
+            </p>
+          ) : (
+            <fieldset
+              disabled={busy}
+              className="grid min-w-0 gap-5 lg:grid-cols-2"
+            >
+              <div className="grid min-w-0 content-start gap-4">
+                <Field>
+                  <FieldLabel htmlFor="detector-name">Detector name</FieldLabel>
+                  <Input
+                    ref={nameInput}
+                    id="detector-name"
+                    name="detector-name"
+                    required
+                    minLength={2}
+                    maxLength={64}
+                    value={name}
+                    placeholder="Employee reference"
+                    onChange={(e) => {
+                      invalidate();
+                      setName(e.target.value);
+                    }}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="detector-label">
+                    Classification
+                  </FieldLabel>
+                  <Input
+                    id="detector-label"
+                    name="detector-label"
+                    required
+                    minLength={2}
+                    maxLength={48}
+                    value={classification}
+                    onChange={(e) => {
+                      invalidate();
+                      setClassification(e.target.value);
+                    }}
+                  />
+                  <p className="text-text-neutral-secondary text-xs">
+                    Names and classifications appear in findings. Use
+                    descriptive labels without sensitive values.
+                  </p>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="method">Matching method</FieldLabel>
+                  <Choice
+                    id="method"
+                    name="method"
+                    label="Matching method"
+                    value={kind}
+                    options={Object.entries(METHODS)}
+                    onChange={(v) => {
+                      if (busy) return;
+                      const next = method.parse(v);
+                      invalidate();
+                      setKind(next);
+                      setValue(defaults[next]);
+                      setSamples(examples[next]);
+                      setChecksum(false);
+                      setChars("digits");
+                      setLength("8");
+                    }}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="expression">{captions[kind]}</FieldLabel>
+                  {kind === "dictionary" ? (
+                    <Textarea
+                      id="expression"
+                      name="expression"
                       spellCheck={false}
-                      inputMode="numeric"
-                      type="number"
-                      min={1}
-                      max={32}
+                      rows={4}
+                      value={value}
                       required
-                      value={length}
+                      maxLength={2080}
                       onChange={(e) => {
                         invalidate();
-                        setLength(e.target.value);
+                        setValue(e.target.value);
                       }}
                     />
-                  </Field>
-                </div>
-                {chars === "digits" && (
-                  <label className="flex items-center gap-2 text-sm">
-                    <Checkbox
-                      checked={checksum}
-                      disabled={busy}
-                      onCheckedChange={(v) => {
+                  ) : (
+                    <Input
+                      id="expression"
+                      name="expression"
+                      value={value}
+                      required={kind !== "pattern"}
+                      maxLength={
+                        kind === "regex" ? 160 : kind === "exact" ? 64 : 32
+                      }
+                      spellCheck={false}
+                      onChange={(e) => {
                         invalidate();
-                        setChecksum(v === true);
+                        setValue(e.target.value);
                       }}
                     />
-                    Require a valid Luhn checksum on the digits
-                  </label>
+                  )}
+                  <p className="text-text-neutral-secondary text-xs">
+                    {hints[kind]}
+                  </p>
+                </Field>
+                {kind === "pattern" && (
+                  <>
+                    <div className="grid min-w-0 grid-cols-[1fr_6rem] gap-3">
+                      <Field>
+                        <FieldLabel htmlFor="alphabet">Characters</FieldLabel>
+                        <Choice
+                          id="alphabet"
+                          name="alphabet"
+                          label="Characters"
+                          value={chars}
+                          options={[
+                            ["digits", "Digits"],
+                            ["letters", "Letters"],
+                            ["alphanumeric", "Letters and digits"],
+                          ]}
+                          onChange={(v) => {
+                            if (!busy) {
+                              invalidate();
+                              setChars(alphabet.parse(v));
+                              setChecksum(false);
+                            }
+                          }}
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="length">Length</FieldLabel>
+                        <Input
+                          id="length"
+                          name="length"
+                          spellCheck={false}
+                          inputMode="numeric"
+                          type="number"
+                          min={1}
+                          max={32}
+                          required
+                          value={length}
+                          onChange={(e) => {
+                            invalidate();
+                            setLength(e.target.value);
+                          }}
+                        />
+                      </Field>
+                    </div>
+                  </>
                 )}
-              </>
-            )}
-            <Field>
-              <FieldLabel htmlFor="context">
-                Required context (optional)
-              </FieldLabel>
-              <Input
-                id="context"
-                name="context"
-                spellCheck={false}
-                maxLength={1054}
-                value={context}
-                placeholder="Payroll, staff"
-                onChange={(e) => {
-                  invalidate();
-                  setContext(e.target.value);
-                }}
-              />
-              <p className="text-text-neutral-secondary text-xs">
-                Any comma-separated term within 64 characters or a matching
-                field name. Use up to 16 terms.
-              </p>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="exclude">
-                Exclude exact matches (optional)
-              </FieldLabel>
-              <Input
-                id="exclude"
-                name="exclude"
-                spellCheck={false}
-                maxLength={1054}
-                value={exclude}
-                placeholder="EMP-00000000"
-                onChange={(e) => {
-                  invalidate();
-                  setExclude(e.target.value);
-                }}
-              />
-            </Field>
-          </div>
-          <div className="bg-bg-neutral-tertiary flex min-w-0 flex-col gap-4 self-start rounded-lg p-4">
-            <Field>
-              <FieldLabel htmlFor="rule-examples">
-                Synthetic examples
-              </FieldLabel>
-              <p className="text-text-neutral-secondary text-sm">
-                Use fictional data only. Enter one example per line, including a
-                match and a non-match. Tests run without reading a connected
-                source. Examples are discarded.
-              </p>
-              <Textarea
-                id="rule-examples"
-                name="rule-examples"
-                value={samples}
-                rows={5}
-                spellCheck={false}
-                placeholder="Enter fictional examples"
-                maxLength={6156}
-                onChange={(e) => {
-                  invalidate();
-                  setSamples(e.target.value);
-                }}
-              />
-            </Field>
+                <div className="border-border-neutral-secondary grid min-w-0 gap-3 border-t pt-3">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-expanded={advanced}
+                    aria-controls="rule-advanced"
+                    onClick={() => setAdvanced(!advanced)}
+                    className="focus-visible:ring-button-primary flex min-w-0 items-center justify-between gap-2 rounded text-left text-sm font-semibold focus-visible:ring-2"
+                  >
+                    <span>Advanced options</span>
+                    {activeOptions > 0 && (
+                      <Badge variant="tag">{activeOptions} active</Badge>
+                    )}
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={advanced ? "size-4 rotate-180" : "size-4"}
+                    />
+                  </button>
+                  {!advanced && (
+                    <p className="text-text-neutral-secondary text-xs">
+                      Context, exclusions
+                      {kind === "pattern" && chars === "digits"
+                        ? " and Luhn checksum"
+                        : ""}
+                    </p>
+                  )}
+                  <div id="rule-advanced" hidden={!advanced}>
+                    <div className="grid min-w-0 gap-4">
+                      {kind === "pattern" && chars === "digits" && (
+                        <label className="flex items-center gap-2 text-sm">
+                          <Checkbox
+                            checked={checksum}
+                            disabled={busy}
+                            onCheckedChange={(v) => {
+                              invalidate();
+                              setChecksum(v === true);
+                            }}
+                          />
+                          Require a valid Luhn checksum on the digits
+                        </label>
+                      )}
+                      <Field>
+                        <FieldLabel htmlFor="context">
+                          Context words (optional)
+                        </FieldLabel>
+                        <Input
+                          id="context"
+                          name="context"
+                          spellCheck={false}
+                          maxLength={1054}
+                          value={context}
+                          placeholder="Payroll, staff"
+                          onChange={(e) => {
+                            invalidate();
+                            setContext(e.target.value);
+                          }}
+                        />
+                        <p className="text-text-neutral-secondary text-xs">
+                          Match only when a term appears within 64 characters or
+                          matches the field name. Separate up to 16 terms with
+                          commas.
+                        </p>
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="exclude">
+                          Exclude exact matches (optional)
+                        </FieldLabel>
+                        <Input
+                          id="exclude"
+                          name="exclude"
+                          spellCheck={false}
+                          maxLength={1054}
+                          value={exclude}
+                          placeholder="EMP-00000000"
+                          onChange={(e) => {
+                            invalidate();
+                            setExclude(e.target.value);
+                          }}
+                        />
+                      </Field>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="bg-bg-neutral-tertiary flex min-w-0 flex-col gap-4 self-start rounded-lg p-4">
+                <Field>
+                  <FieldLabel htmlFor="rule-examples">
+                    Synthetic examples
+                  </FieldLabel>
+                  <p className="text-text-neutral-secondary text-sm">
+                    Use fictional data only. Enter one example per line,
+                    including a match and a non-match. Tests run without reading
+                    a connected source. Examples are discarded.
+                  </p>
+                  <Textarea
+                    id="rule-examples"
+                    name="rule-examples"
+                    value={samples}
+                    rows={5}
+                    spellCheck={false}
+                    placeholder="Enter fictional examples"
+                    maxLength={6156}
+                    onChange={(e) => {
+                      invalidate();
+                      setSamples(e.target.value);
+                    }}
+                  />
+                </Field>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy || !samples.trim()}
+                  onClick={check}
+                >
+                  Test rule
+                </Button>
+                <div role="status">
+                  {result ? (
+                    <>
+                      <MatchPreview result={result} samples={input.samples} />
+                      <p className="mt-3 text-sm">
+                        {ready
+                          ? "Review the results before publishing."
+                          : "Include both a matching example and a non-match to publish."}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-text-neutral-secondary text-sm">
+                      {busy ? "Testing…" : "Test results will appear here."}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </fieldset>
+          )}
+          {error && (
+            <p role="alert" className="text-sm">
+              {error}
+            </p>
+          )}
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox
+              checked={approved}
+              disabled={busy || (!ready && !disable)}
+              onCheckedChange={(v) => setApproved(v === true)}
+            />
+            {disable
+              ? "I approve disabling this detector for this organisation."
+              : "I approve these results and this detector for this organisation."}
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              disabled={busy || !approved || (!ready && !disable)}
+              type="submit"
+            >
+              {disable
+                ? "Disable detector"
+                : current
+                  ? "Publish revision"
+                  : "Publish detector"}
+            </Button>
             <Button
               type="button"
               variant="outline"
-              disabled={busy || !samples.trim()}
-              onClick={check}
+              disabled={busy}
+              onClick={close}
             >
-              Test rule
+              Cancel
             </Button>
-            <div role="status">
-              {counts ? (
-                <>
-                  <ol className="divide-border-neutral-secondary divide-y text-sm">
-                    {counts.map((n, i) => (
-                      <li
-                        className="flex items-center justify-between gap-2 py-2"
-                        key={i}
-                      >
-                        <span>Example {i + 1}</span>
-                        <strong>
-                          {n === 0
-                            ? "No match"
-                            : n === 1
-                              ? "1 match"
-                              : n + " matches"}
-                        </strong>
-                      </li>
-                    ))}
-                  </ol>
-                  <p className="mt-3 text-sm">
-                    {ready
-                      ? "Review the results before publishing."
-                      : "Include both a matching example and a non-match to publish."}
-                  </p>
-                </>
-              ) : (
-                <p className="text-text-neutral-secondary text-sm">
-                  {busy ? "Testing…" : "Test results will appear here."}
-                </p>
-              )}
-            </div>
           </div>
-        </fieldset>
+        </>
       )}
-      {error && (
-        <p role="alert" className="text-sm">
-          {error}
-        </p>
-      )}
-      <label className="flex items-center gap-2 text-sm">
-        <Checkbox
-          checked={approved}
-          disabled={busy || (!ready && !disable)}
-          onCheckedChange={(v) => setApproved(v === true)}
-        />
-        {disable
-          ? "I approve disabling this detector for this organisation."
-          : "I approve these results and this detector for this organisation."}
-      </label>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          disabled={busy || !approved || (!ready && !disable)}
-          type="submit"
-        >
-          {disable
-            ? "Disable detector"
-            : current
-              ? "Publish revision"
-              : "Publish detector"}
-        </Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={close}>
-          Cancel
-        </Button>
-      </div>
     </form>
   );
 }

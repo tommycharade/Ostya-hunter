@@ -17,7 +17,10 @@ def test_rule(definition, samples):
         rule = Rule(definition)
     except (TypeError, ValueError):
         raise ValidationError("Check the pattern, terms and limits.") from None
-    return [sum(1 for _ in rule.find(sample, [])) for sample in samples]
+    # Half-open Unicode code-point offsets into the caller's synthetic lines.
+    # Never send matched text back to the browser.
+    spans = [list(rule.find(sample, [])) for sample in samples]
+    return {"counts": [len(row) for row in spans], "spans": spans}
 
 
 def identity(item):
@@ -71,7 +74,7 @@ def publish(tenant, actor, fields):
     # DiscoveryViewSet holds the tenant policy lock for all mutations.
     if fields["confirm"] is not True:
         raise ValidationError("Confirm this revision.")
-    counts = test_rule(fields["definition"], fields["samples"])
+    counts = test_rule(fields["definition"], fields["samples"])["counts"]
     if fields["enabled"] and (not any(counts) or 0 not in counts):
         raise ValidationError("Include both a matching and a non-matching example.")
     rows = revisions(tenant)

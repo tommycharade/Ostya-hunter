@@ -13,6 +13,7 @@ from data_discovery import (
     detectors,
     inventory,
     onboarding,
+    rule_drafts,
     scheduling,
 )
 from data_discovery.report import report
@@ -220,6 +221,10 @@ class Probe(Start):
     runtime = serializers.UUIDField(required=False)
 
 
+class DraftDetectorCommand(Command):
+    description = serializers.CharField(min_length=4, max_length=360)
+
+
 class TestDetectorCommand(Command):
     definition = serializers.DictField()
     samples = serializers.ListField(
@@ -305,6 +310,7 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             "approve",
             "approval",
             "disconnect",
+            "draft_detector",
             "test_detector",
             "publish_detector",
         ):
@@ -327,6 +333,7 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             return
         action_name = {
             "detectors": "read",
+            "draft_detector": "configure",
             "test_detector": "configure",
             "publish_detector": "configure",
             "list": "read",
@@ -413,16 +420,36 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             }
         )
 
+    @extend_schema(request=DraftDetectorCommand, responses={200: dict})
+    @action(detail=False, methods=["post"], url_path="draft-detector")
+    def draft_detector(self, request):
+        fields = self.command()
+        try:
+            draft = rule_drafts.suggest(fields["description"])
+        except ValueError:
+            raise ValidationError(
+                "Describe a single identifier or quoted phrase."
+            ) from None
+        return private(
+            {
+                "data": {
+                    "type": "discovery-detector-drafts",
+                    "id": str(request.tenant_id),
+                    "attributes": draft,
+                }
+            }
+        )
+
     @extend_schema(request=TestDetectorCommand, responses={200: dict})
     @action(detail=False, methods=["post"], url_path="test-detector")
     def test_detector(self, request):
-        counts = detectors.test_rule(**self.command())
+        result = detectors.test_rule(**self.command())
         return private(
             {
                 "data": {
                     "type": "discovery-detector-tests",
                     "id": str(request.tenant_id),
-                    "attributes": {"counts": counts},
+                    "attributes": result,
                 }
             }
         )
@@ -462,6 +489,7 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
 
     def get_serializer_class(self):
         return {
+            "draft_detector": DraftDetectorCommand,
             "test_detector": TestDetectorCommand,
             "publish_detector": PublishDetectorCommand,
             "access": Grants,

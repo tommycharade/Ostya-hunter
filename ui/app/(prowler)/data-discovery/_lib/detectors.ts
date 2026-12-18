@@ -54,8 +54,32 @@ export type Definition = z.infer<typeof definition>;
 export type Method = z.infer<typeof method>;
 export type Preview = z.infer<typeof preview>;
 export type Publication = z.infer<typeof publication>;
+export const draftPrompt = z.string().trim().min(4).max(360);
+export const draft = preview.refine(
+  ({ definition: d }) =>
+    d.kind !== "regex" &&
+    (d.kind !== "pattern" ||
+      (d.width !== undefined && d.alphabet !== undefined)),
+);
+export const testResult = z.object({
+  counts: z.array(z.number().int().nonnegative()).max(12),
+  spans: z
+    .array(
+      z
+        .array(
+          z.tuple([
+            z.number().int().nonnegative(),
+            z.number().int().positive(),
+          ]),
+        )
+        .max(256),
+    )
+    .max(12),
+});
+export type TestResult = z.infer<typeof testResult>;
 export interface Editor {
-  test: (input: Preview) => Promise<number[] | null>;
+  suggest: (description: string) => Promise<Preview | null>;
+  test: (input: Preview) => Promise<TestResult | null>;
   publish: (input: Publication) => Promise<Detector | null>;
 }
 
