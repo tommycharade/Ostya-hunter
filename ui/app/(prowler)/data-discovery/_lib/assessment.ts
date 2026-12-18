@@ -44,8 +44,12 @@ const entities: Record<string, string> = {
   EMAIL_ADDRESS: "Email addresses",
   CUSTOMER_ID: "Customer references",
 };
-export function entity(key: string) {
-  return entities[key] ?? readable(key);
+export function entity(key: string, labels?: Record<string, string>) {
+  return (
+    labels?.[key] ??
+    entities[key] ??
+    (key.startsWith("CUSTOM_") ? "Custom detector" : readable(key))
+  );
 }
 export function date(value: string) {
   return (

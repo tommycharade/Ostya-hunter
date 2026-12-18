@@ -43,6 +43,7 @@ const scope = z.object({
   revision: z.union([z.string(), z.number()]),
 });
 const run = z.object({
+  detector_labels: z.record(z.string(), z.string()).optional(),
   id: z.uuid(),
   revision: z.number().nullable(),
   stale: z.boolean(),
@@ -114,6 +115,7 @@ const policy = z
     revision: z.number(),
     at: z.string(),
     rule: z.string(),
+    detector_labels: z.record(z.string(), z.string()).optional(),
     profile: z.string(),
     parser: z.string(),
     frequency: z.number(),

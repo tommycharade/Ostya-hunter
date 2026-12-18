@@ -23,6 +23,8 @@ import {
 } from "@/components/shadcn";
 import { Checkbox } from "@/components/shadcn/checkbox/checkbox";
 
+import type { Detector } from "../_lib/detectors";
+
 import type { Finding } from "./overview";
 
 export type Submit = (...args: Parameters<typeof change>) => void;
@@ -74,6 +76,7 @@ export function Choice({
 
 export function ScanForm({
   rows,
+  detectors = [],
   submit,
   busy,
   requestKey,
@@ -81,6 +84,7 @@ export function ScanForm({
   connect,
 }: {
   rows: Source[];
+  detectors?: Detector[] | null;
   submit: Submit;
   busy: boolean;
   requestKey: string;
@@ -88,6 +92,10 @@ export function ScanForm({
   connect: boolean;
 }) {
   const [id, setId] = useState(rows[0]?.id);
+  const [chosen, choose] = useState<string[]>([]);
+  const staleSelection = chosen.some(
+    (key) => !detectors?.some((item) => item.id === key),
+  );
   const [confirmed, confirm] = useState("");
   const [frequency, setFrequency] = useState("0");
   const [limits, setLimits] = useState<Record<string, number>>({
@@ -108,7 +116,9 @@ export function ScanForm({
   const check = !validated || recheck;
   const recurring = !!scope.setup && frequency !== "0";
   const reference = overview.schedule?.id ?? null;
-  const consentId = [id, scope.runtime, reference, frequency].join("/");
+  const consentId = [id, scope.runtime, reference, frequency, ...chosen].join(
+    "/",
+  );
   const canSchedule = connect && scope.timer === true;
   const ready =
     !scope.setup ||
@@ -135,6 +145,7 @@ export function ScanForm({
           });
           return;
         }
+        if (staleSelection) return;
         if (data.until) data.until = new Date(String(data.until)).toISOString();
         else delete data.until;
         if (recurring && (!canSchedule || confirmed !== consentId)) return;
@@ -145,6 +156,7 @@ export function ScanForm({
             confirm_schedule: true,
           }),
           ...data,
+          ...(chosen.length ? { detectors: chosen } : {}),
           hours: data.hours ?? 1,
           bytes: Number(data.bytes) * 1048576,
           key: requestKey,
@@ -158,6 +170,7 @@ export function ScanForm({
           value={id}
           onChange={(value) => {
             confirm("");
+            choose([]);
             setFrequency("0");
             setLimits({
               units: 100,
@@ -256,6 +269,52 @@ export function ScanForm({
         </>
       ) : (
         <>
+          {detectors === null && (
+            <p role="alert" className="text-sm">
+              Custom detectors unavailable. Only built-in checks can run.
+            </p>
+          )}
+          {!!detectors?.length && (
+            <fieldset className="grid min-w-0 gap-2">
+              <legend className="mb-1 text-sm font-semibold">
+                Custom detectors
+              </legend>
+              <p className="text-text-neutral-secondary text-xs">
+                Add up to eight versions alongside the built-in checks. The
+                policy applies to all selected identifiers.
+              </p>
+              {detectors.map((item) => (
+                <label
+                  key={item.id}
+                  className="flex min-w-0 items-center gap-2 text-sm"
+                >
+                  <Checkbox
+                    checked={chosen.includes(item.id)}
+                    disabled={
+                      busy || (!chosen.includes(item.id) && chosen.length >= 8)
+                    }
+                    onCheckedChange={(v) => {
+                      confirm("");
+                      choose((ids) =>
+                        v === true
+                          ? [...ids, item.id]
+                          : ids.filter((id) => id !== item.id),
+                      );
+                    }}
+                  />
+                  <span className="[overflow-wrap:anywhere]">
+                    {item.name} · v{item.revision} · {item.classification}
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {staleSelection && (
+            <p role="alert">
+              A detector changed. Close this form and choose the current
+              version.
+            </p>
+          )}
           <Field>
             <FieldLabel>Policy for detected identifiers</FieldLabel>
             <Choice
@@ -523,8 +582,8 @@ export function Locations({ source, run }: { source: Source; run: Run }) {
           <p>Version {r.version}</p>
           {r.hits.map((h, i) => (
             <p key={i}>
-              {entity(h.entity)} · path {h.position.join(".")} · offset{" "}
-              {h.offset} · score {h.score}
+              {entity(h.entity, run.detector_labels)} · path{" "}
+              {h.position.join(".")} · offset {h.offset} · score {h.score}
             </p>
           ))}
         </details>

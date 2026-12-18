@@ -261,3 +261,27 @@ class DiscoveryRuntime(Record):
 
     class JSONAPIMeta:
         resource_name = "discovery-runtimes"
+
+
+class DiscoveryDetector(Record):
+    """Each publication creates an immutable, independently addressable revision."""
+
+    family = models.UUIDField(default=uuid4)
+    revision = models.PositiveIntegerField()
+    actor = models.UUIDField()
+    name = models.CharField(max_length=64)
+    classification = models.CharField(max_length=48)
+    enabled = models.BooleanField()
+    sealed = models.BinaryField()
+
+    class Meta:
+        constraints = [
+            security("detector", True),
+            models.UniqueConstraint(
+                fields=["tenant", "family", "revision"],
+                name="discovery_detector_revision",
+            ),
+        ]
+
+    class JSONAPIMeta:
+        resource_name = "discovery-detectors"

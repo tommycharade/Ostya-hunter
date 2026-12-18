@@ -22,6 +22,7 @@ def main():
         ArchitectureDesign,
         ArchitectureDesignRevision,
         CostConnection,
+        DiscoveryDetector,
         DiscoverySource,
         DiscoveryGrant,
         DiscoveryRuntime,
@@ -167,6 +168,16 @@ def main():
                 secret_version="v1",
                 expires=timezone.now(),
             )
+            DiscoveryDetector.objects.create(
+                tenant_id=tenant,
+                family=source.pk,
+                actor=uuid4(),
+                revision=1,
+                name="Synthetic marker",
+                classification="Internal",
+                enabled=True,
+                sealed=b"synthetic",
+            )
             return source.pk
 
     source_a, source_b = add_source(a), add_source(b)
@@ -180,6 +191,10 @@ def main():
             assert list(
                 DiscoveryRuntime.objects.values_list("grant__source_id", flat=True)
             ) == [own]
+            assert list(DiscoveryDetector.objects.values_list("family", flat=True)) == [
+                own
+            ]
+        assert owner[0].get(reverse("discovery-detectors")).status_code == 403
         assert owner[0].get(reverse("discovery-candidates")).status_code == 403
         visible = owner[0].get(discovery)
         assert visible.status_code == 200
@@ -406,6 +421,9 @@ def main():
     assert not Tenant.objects.using("admin").filter(pk=a[1]).exists()
     with rls_transaction(str(a[1])):
         assert not DiscoverySource.objects.filter(pk=source_a).exists()
+        assert not DiscoveryDetector.objects.exists()
+    with rls_transaction(str(b[1])):
+        assert DiscoveryDetector.objects.get().family == source_b
     assert b[0].get(f"{discovery}/{source_b}").status_code == 200
     assert (
         b[0].get(reverse("agent-job-artifact", kwargs={"pk": second})).status_code

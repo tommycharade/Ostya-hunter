@@ -18,6 +18,9 @@ def policy_data(policy):
 def run_data(run):
     return {
         "id": str(run.id),
+        "detector_labels": run.policy.settings.get("detector_labels", {})
+        if run.policy_id
+        else {},
         "revision": run.policy.revision if run.policy_id else None,
         "stale": bool(
             run.finished and run.finished < timezone.now() - timedelta(days=1)

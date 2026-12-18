@@ -24,7 +24,7 @@ def take(path):
 def run():
     job = take("job")
     sts, service = Mock(), Mock()
-    raw = b"fixture-email@example.co.uk"
+    raw = b"fixture-email@example.co.uk EMP-12345678 EMP-123"
 
     def post(url, *, data, headers, **kwargs):
         assert not kwargs["allow_redirects"]

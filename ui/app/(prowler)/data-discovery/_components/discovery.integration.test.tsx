@@ -217,3 +217,38 @@ it("shows the remaining AWS action until the customer session checks finish", as
   await view.rerender(<Discovery rows={[done]} manage connect review />);
   await expect.element(page.getByText(/Role removal verified/)).toBeVisible();
 });
+
+it("pins the selected detector revision to a scan and hides editing from operators", async () => {
+  const { change } = await import("../_actions");
+  const source = previousSource();
+  const sample = {
+    id: crypto.randomUUID(),
+    family: crypto.randomUUID(),
+    name: "Payroll reference",
+    classification: "Internal",
+    revision: 2,
+    enabled: true,
+  };
+  await render(
+    <Discovery
+      rows={[source]}
+      manage
+      connect={false}
+      review={false}
+      detectors={[sample]}
+    />,
+  );
+  await page.getByRole("tab", { name: "Detectors & policies" }).click();
+  await expect
+    .element(page.getByText("Payroll reference", { exact: true }))
+    .toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: "Create detector" }))
+    .not.toBeInTheDocument();
+  await page.getByRole("button", { name: "New scan", exact: true }).click();
+  await page.getByRole("checkbox", { name: /Payroll reference/ }).click();
+  await page.getByRole("button", { name: "Start scan" }).click();
+  await expect
+    .poll(() => vi.mocked(change).mock.calls.at(-1)?.[2])
+    .toMatchObject({ detectors: [sample.id] });
+});

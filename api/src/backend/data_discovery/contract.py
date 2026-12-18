@@ -62,6 +62,11 @@ def validate_unit(row, scope, run=None):
         require(set(hit) == {"entity", "offset", "position", "score"})
         require(
             hit["entity"] in ENTITIES
+            or (
+                run is not None
+                and run.policy_id
+                and hit["entity"] in run.policy.settings.get("detector_labels", {})
+            )
             or (scope.get("customer") and hit["entity"] == "CUSTOMER_ID")
         )
         require(

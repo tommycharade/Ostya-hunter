@@ -50,6 +50,7 @@ RESTRICTED = {
     "api_discoverysource",
     "api_discoverygrant",
     "api_discoveryruntime",
+    "api_discoverydetector",
     "api_discoverypolicy",
     "api_discoveryrun",
     "api_discoveryattempt",
@@ -231,6 +232,11 @@ def verify(cursor, identity):
         )
         if cursor.fetchone()[0]:
             raise CommandError("Runtime revisions must be append-only.")
+        cursor.execute(
+            "SELECT has_table_privilege(current_user,'api_discoverydetector','UPDATE')"
+        )
+        if cursor.fetchone()[0]:
+            raise CommandError("Detector revisions must be append-only.")
         for table in REALTIME_TABLES:
             cursor.execute(
                 """SELECT bool_and(has_table_privilege(current_user,%s,operation))

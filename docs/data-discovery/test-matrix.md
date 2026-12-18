@@ -17,6 +17,8 @@ Run from the indicated directory with the repository prerequisites installed. Us
 | Templates | Repository root | `cfn-lint -r eu-west-2 -t infra/data-discovery/*.json` |
 | Packaged worker | services/data-scanner | Follow [offline verification](verification.md#offline-worker-verification) on the reviewed Linux image. |
 | Managed release | api/src/backend | `python -m pytest -q api/tests/test_discovery_onboarding.py api/tests/test_discovery_runtime.py api/tests/test_discovery_scheduling.py api/tests/test_discovery_automation.py` with repository templates mounted at the repository root or under `/code` |
+| Custom rules | api/src/backend | `python -m pytest -q api/tests/test_discovery_detectors.py api/tests/test_discovery_scheduling.py api/tests/test_supabase_discovery.py` |
+| Tenant isolation | Repository root | Set `API_IMAGE` to the local test image and run `bash scripts/agent-isolation/database.sh` against its disposable database. |
 | Worker and API contract | Repository root | Set `API_IMAGE` and `SCANNER_IMAGE` to the reviewed local images and run `bash scripts/data-discovery/contract.sh` as described in the [runtime guide](managed-runtime.md). |
 
 ## Local and Pull Request Cases
@@ -47,6 +49,10 @@ Run from the indicated directory with the repository prerequisites installed. Us
 | D22 | P0 | Platform approval | Operator command and API | Preview with valid signed release. Change tenant, signer, expiry, template, processing account or action. Disconnect during identity check. | No AWS calls on preview. A single valid approval cannot authorise a different operation or cross a tenant boundary. |
 | D23 | P0 | Stack recovery | Operator command and contract | Lose the create response, substitute an event or stack, replay requests, simulate rollback and alter deployed parameters. | Require a matching root event and pinned physical ID. Never adopt by name. No forced or changed-stack deletion. |
 | D24 | P0 | Access withdrawal | API, browser and packaged worker | Retire during work. Exercise denied reads, wrong account, role reappearance, expiry and both customer checks. Inspect read-only and export views. | No legacy bypass or access expansion. Deletion stays blocked until positive evidence. Keep scan history and hide stack details from ordinary readers and exports. |
+| D25 | P0 | [Custom matching](custom-detectors.md) | Worker and API | Exercise all six methods with synthetic positives, near misses, context, exclusions and checksums. Reject unsafe syntax. | Preview returns counts. The two evaluator copies agree. Only expected entity IDs and offsets leave the worker. Built-in benchmark stays unchanged. |
+| D26 | P0 | Publication and selection | Browser and API | Switch tenant or role. Edit a tested rule. Publish, amend, disable, restore and retry a stale selection or request. | Only authorised users see definitions. Edits invalidate consent. Replays preserve versions. New scans reject stale selections. |
+| D27 | P0 | Worker assignment | Contract, API and scanner | Send manual S3, scheduled Logs and Supabase jobs. Replay a timer, disable the family, send an old claim or a foreign result, reuse a worker across jobs. | One job per slot. Pinned custom and built-in matches. No raw values, unselected entities or recogniser reuse across jobs. Disabled rules block new work. |
+| D28 | P0 | Isolation and deletion | Restricted database harness | Give two organisations identically labelled detectors, test restricted reads and updates, delete one organisation and inject an identity privilege on the disposable database. | Rows remain tenant-scoped. Revisions reject updates. Only the deleted tenant loses its library. Startup checks reject unintended access. |
 
 ## Pending Staging and Acceptance Cases
 

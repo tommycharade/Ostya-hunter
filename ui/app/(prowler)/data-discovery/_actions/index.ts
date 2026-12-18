@@ -46,6 +46,7 @@ async function fetchSources(path: "" | "/export", asset?: string) {
 const start = z.strictObject({ key: z.uuid() });
 const empty = z.strictObject({});
 const scan = start.extend({
+  detectors: z.array(z.uuid()).max(8).optional(),
   mode: z.enum(["full", "sample"]),
   rule: z.enum(["expected", "clarify", "prohibit"]),
   until: z.iso.datetime().optional(),

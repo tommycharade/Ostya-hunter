@@ -38,6 +38,7 @@ class Channel:
         body = json.dumps(
             dict(
                 op=op,
+                engine="rules-v1",
                 run=os.environ["RUN"],
                 attempt=os.environ["ATTEMPT"],
                 task=self.task,
@@ -241,7 +242,15 @@ def main():
             else:
                 from scanner.detector import Detector
 
-                reason = scan(api, s, Detector(s["customer"]), emit, check)
+                reason = scan(
+                    api,
+                    s,
+                    Detector(s["customer"], custom=s.get("custom", []))
+                    if "custom" in s
+                    else Detector(s["customer"]),
+                    emit,
+                    check,
+                )
     except (ClientError, BotoCoreError) as exc:
         reason = failure(exc)
         if reason == "NETWORK_ERROR":

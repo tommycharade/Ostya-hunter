@@ -194,7 +194,10 @@ def attempt_for(source, policy, issue=None):
 def post(attempt, op, _authorised, **payload):
     return submit(
         attempt.run.source,
-        {"cluster": "arn:aws:ecs:eu-west-2:111111111111:cluster/one"},
+        {
+            "cluster": "arn:aws:ecs:eu-west-2:111111111111:cluster/one",
+            "locator_key": "fake-opaque-locator",
+        },
         dict(
             run=attempt.run.pk, attempt=attempt.pk, task=attempt.task, op=op, **payload
         ),

@@ -2,6 +2,8 @@
 # Local images only. No host ports, AWS credentials, real content or external network.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# The preview API and scanner ship from different build contexts.
+cmp api/src/backend/data_discovery/custom.py services/data-scanner/scanner/custom.py
 : "${API_IMAGE:?Set API_IMAGE to a local Hunter API test image}"
 : "${SCANNER_IMAGE:?Set SCANNER_IMAGE to the candidate scanner image}"
 umask 077

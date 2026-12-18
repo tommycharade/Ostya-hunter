@@ -176,8 +176,31 @@ def test_supabase_discovery(
         len(next(n for n in historical["nodes"] if n["kind"] == "table")["inspections"])
         == 1
     )
+    from api.tests.test_discovery_detectors import ATTRS, SAMPLES, call
+
+    created = call(client, "publish-detector", **ATTRS, confirm=True, samples=SAMPLES)
+    ref = created.json()["data"]["id"]
+    selection = dict(settings, key=str(uuid4()), detectors=[ref])
+    assert post(url + "/run", selection).status_code == 202
+    assert send("poll").status_code == 403
+    selected = send("poll", engine="rules-v1").json()
+    entity = "CUSTOM_" + ref.replace("-", "")
+    assert selected["custom"] == [{"entity": entity, "definition": ATTRS["definition"]}]
+    column = {"inspected": 18, "matched": 1, "matches": {entity: 1}}
+    safe = dict(report, columns={"note": column})
+    assert (
+        send(
+            "submit", run=selected["run"], attempt=selected["attempt"], result=safe
+        ).status_code
+        == 200
+    )
+    summary = client.get(url).json()["data"]["attributes"]["overview"]["latest"]
+    assert summary["summary"]["columns"] == safe["columns"]
+    assert "Payroll code" in summary["detector_labels"][entity]
+    assert "EMP-" not in json.dumps(summary)
     assert post(url + "/run", dict(settings, key=str(uuid4()))).status_code == 202
     running = send("poll").json()
+    assert "custom" not in running
     from api.models import AgentPolicy
 
     AgentPolicy.objects.filter(tenant_id=asset.tenant_id).update(discovery={})
@@ -190,3 +213,16 @@ def test_supabase_discovery(
     for checkpoint in view["history"]:
         assert client.get(location, {"filter[at]": checkpoint["at"]}).status_code == 404
     assert not client.get(workloads).json()["data"]
+
+
+@pytest.mark.django_db
+def test_custom_supabase_counts_require_the_selected_revision():
+    from data_discovery.supabase import summary
+
+    entity = "CUSTOM_" + uuid4().hex
+    counts = {"inspected": 1, "matched": 1, "matches": {entity: 1}}
+    result = {"selected": 1, "bytes": 30, "reason": "END", "columns": {"note": counts}}
+    limits = {"units": 2, "bytes": 1024}
+    with pytest.raises(ValueError):
+        summary(result, limits, ["note"])
+    assert summary(result, limits, ["note"], {entity: "Code"})["matches"] == {entity: 1}

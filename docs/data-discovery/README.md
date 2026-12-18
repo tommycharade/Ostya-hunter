@@ -8,6 +8,8 @@ For Supabase Postgres, follow the [read-only table scanner guide](supabase.md). 
 
 Start new AWS connections with the [inventory and approval workflow](onboarding.md). For managed sources, see the [signed runtime and access check](managed-runtime.md) and [AWS console setup and scheduling](scheduling.md). Operators can review [runtime creation and verified retirement](runtime-automation.md). The earlier binding file is for existing pilot sources only.
 
+Use the [custom detector guide](custom-detectors.md) to test and publish organisation-specific rules and pin versions to scans and schedules.
+
 Use the [testing strategy](testing-strategy.md) and [traceability matrix](test-matrix.md) to plan engineering review and pilot acceptance.
 
 ## How the pieces fit

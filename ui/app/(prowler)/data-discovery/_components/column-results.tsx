@@ -9,9 +9,11 @@ import type { Source } from "../_lib/schema";
 export function ColumnResults({
   columns,
   table,
+  labels,
 }: {
   columns: DiscoveryColumns;
   table?: string;
+  labels?: Record<string, string>;
 }) {
   return (
     <div className="divide-border-neutral-secondary flex min-w-0 flex-col divide-y">
@@ -40,7 +42,7 @@ export function ColumnResults({
               .sort()
               .map(([kind, count]) => (
                 <Badge key={kind} variant="tag">
-                  {entity(kind)} · {count}
+                  {entity(kind, labels)} · {count}
                 </Badge>
               ))}
             {!details.matched && (
@@ -94,6 +96,7 @@ export function SupabaseOverview({ rows }: { rows: Source[] }) {
               {run?.summary.columns ? (
                 <ColumnResults
                   columns={run.summary.columns}
+                  labels={run.detector_labels}
                   table={scope.name}
                 />
               ) : (

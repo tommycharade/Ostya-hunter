@@ -72,6 +72,11 @@ def schedule(source, actor, op, fields):
                 or existing.settings["previous"] != str(previous)
                 or (
                     op == "schedule"
+                    and existing.settings.get("detectors", [])
+                    != fields.get("detectors", [])
+                )
+                or (
+                    op == "schedule"
                     and any(existing.settings.get(k) != fields.get(k) for k in FIELDS)
                 )
             ):
@@ -98,6 +103,8 @@ def schedule(source, actor, op, fields):
     else:
         values = fields
     config = {k: values.get(k) for k in FIELDS}
+    if values.get("detectors"):
+        config["detectors"] = values["detectors"]
     limits = controls(source.tenant_id)
     if (
         any(
