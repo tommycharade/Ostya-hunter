@@ -406,7 +406,7 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             content_type="application/vnd.api+json",
         )
 
-    @extend_schema(responses={200: dict})
+    @extend_schema(responses={200: output.DiscoveryDetectorRead(many=True)})
     @action(detail=False, methods=["get"])
     def detectors(self, request):
         if not {"configure", "scan"}.intersection(self.rights):
@@ -420,7 +420,10 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             }
         )
 
-    @extend_schema(request=DraftDetectorCommand, responses={200: dict})
+    @extend_schema(
+        request=DraftDetectorCommand,
+        responses={200: output.DiscoveryDetectorDraftRead()},
+    )
     @action(detail=False, methods=["post"], url_path="draft-detector")
     def draft_detector(self, request):
         fields = self.command()
@@ -440,7 +443,9 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             }
         )
 
-    @extend_schema(request=TestDetectorCommand, responses={200: dict})
+    @extend_schema(
+        request=TestDetectorCommand, responses={200: output.DiscoveryDetectorTestRead()}
+    )
     @action(detail=False, methods=["post"], url_path="test-detector")
     def test_detector(self, request):
         result = detectors.test_rule(**self.command())
@@ -454,7 +459,9 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             }
         )
 
-    @extend_schema(request=PublishDetectorCommand, responses={201: dict})
+    @extend_schema(
+        request=PublishDetectorCommand, responses={201: output.DiscoveryDetectorRead()}
+    )
     @action(detail=False, methods=["post"], url_path="publish-detector")
     @transaction.atomic
     def publish_detector(self, request):
@@ -762,7 +769,8 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
 
     def issue(self, source, pk):
         return get_object_or_404(
-            DiscoveryFinding.objects.select_for_update(),
+            # The runtime can read immutable policies but cannot lock them for update.
+            DiscoveryFinding.objects.select_for_update(of=("self",)),
             policy__source=source,
             tenant_id=source.tenant_id,
             id=pk,

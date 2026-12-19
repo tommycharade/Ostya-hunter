@@ -101,6 +101,41 @@ def test_monitor_schema(client):
         assert obj["properties"]["type"]["enum"] == [kind]
         assert fields <= obj["properties"]["attributes"]["properties"].keys()
 
+    for action, method, code, kind, fields in (
+        (
+            "detectors",
+            "get",
+            "200",
+            "discovery-detectors",
+            {"name", "classification", "definition", "enabled"},
+        ),
+        (
+            "draft-detector",
+            "post",
+            "200",
+            "discovery-detector-drafts",
+            {"definition", "samples"},
+        ),
+        (
+            "test-detector",
+            "post",
+            "200",
+            "discovery-detector-tests",
+            {"counts", "spans"},
+        ),
+        (
+            "publish-detector",
+            "post",
+            "201",
+            "discovery-detectors",
+            {"family", "revision", "at"},
+        ),
+    ):
+        response = paths["/api/v1/data-discovery/" + action][method]["responses"][code]
+        obj = resource(schema, response)
+        assert obj["properties"]["type"]["enum"] == [kind], action
+        assert fields <= obj["properties"]["attributes"]["properties"].keys(), action
+
     def request_fields(route):
         request = paths["/api/v1/" + route]["post"]["requestBody"]
         return resource(schema, request)["properties"]["attributes"]["properties"]

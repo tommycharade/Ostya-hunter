@@ -172,6 +172,43 @@ class DiscoveryAccessRead(ActionResource):
         resource_name = "discovery-access"
 
 
+class DiscoveryDetectorRead(ActionResource):
+    family = serializers.UUIDField()
+    revision = serializers.IntegerField()
+    name = serializers.CharField()
+    classification = serializers.CharField()
+    enabled = serializers.BooleanField()
+    at = serializers.DateTimeField()
+    definition = serializers.DictField(required=False)
+
+    class Meta:
+        resource_name = "discovery-detectors"
+
+
+class DiscoveryDetectorDraftRead(ActionResource):
+    definition = serializers.DictField()
+    samples = serializers.ListField(child=serializers.CharField())
+
+    class Meta:
+        resource_name = "discovery-detector-drafts"
+
+
+class DiscoveryDetectorTestRead(ActionResource):
+    counts = serializers.ListField(child=serializers.IntegerField(min_value=0))
+    spans = serializers.ListField(
+        child=serializers.ListField(
+            child=serializers.ListField(
+                child=serializers.IntegerField(min_value=0),
+                min_length=2,
+                max_length=2,
+            )
+        )
+    )
+
+    class Meta:
+        resource_name = "discovery-detector-tests"
+
+
 class DiscoveryCandidateRead(ActionResource):
     name = serializers.CharField()
     kind = serializers.CharField()
