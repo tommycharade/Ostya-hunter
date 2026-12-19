@@ -6,6 +6,12 @@ import { ContentLayout } from "@/components/shadcn/content-layout";
 import { sources } from "./_actions";
 import { discoveryAccess, saveDiscoveryAccess } from "./_actions/access";
 import {
+  listDetectors,
+  draftDetector,
+  testDetector,
+  publishDetector,
+} from "./_actions/detectors";
+import {
   beginHandoff,
   finishHandoff,
   listInventory,
@@ -30,7 +36,12 @@ export default async function Page({
   ]);
   const access = current?.access;
   const rights = access?.rights ?? [];
-  const rows = rights.includes("read") ? await sources() : null;
+  const [rows, detectors] = await Promise.all([
+    rights.includes("read") ? sources() : null,
+    current && (rights.includes("configure") || rights.includes("scan"))
+      ? listDetectors(current.scope)
+      : undefined,
+  ]);
   return (
     <ContentLayout title="Data Discovery" icon={<ScanSearch />}>
       <OrganisationBoundary scope={current?.scope ?? null} discovery>
@@ -68,6 +79,16 @@ export default async function Page({
                 : undefined
             }
             rows={rows}
+            detectors={detectors}
+            editor={
+              current && rights.includes("configure")
+                ? {
+                    suggest: draftDetector.bind(null, current.scope),
+                    test: testDetector.bind(null, current.scope),
+                    publish: publishDetector.bind(null, current.scope),
+                  }
+                : undefined
+            }
             registerTable={
               current && rights.includes("configure")
                 ? connectSupabase.bind(null, current.scope)

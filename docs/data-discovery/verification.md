@@ -6,6 +6,33 @@ This is an implementation review record. No AWS deployment, real customer access
 
 The draft PR integrates with Hunter `9e959fb30dc27ccbecaaafe30ca5c300d3ab4349`. The unreleased discovery migration now follows the Threat Modeller migrations as `0111_data_discovery`.
 
+## Guided Rule Builder Review · 18 December 2026
+
+The [guided editor](custom-detectors.md) was reviewed on the existing EC2 development instance in the detector branch working tree based on `80bb2d9fe7682860ddced3613fa1bf09d0a7dc76`. Cases D29 and D30 used fictional identifiers and phrases.
+
+| Check | Evidence |
+| --- | --- |
+| Discovery API | 165 tests passed across the seven Discovery suites with a disposable PostgreSQL database. Coverage includes configuration permissions, private responses, Unicode positions, ambiguous descriptions and retesting on publication. The environment reported two existing dependency deprecations. |
+| Additional draft checks | A separate synthetic exercise passed 294 cases covering widths 1–32, three character types, two prefixes, numeric Luhn checks, keyword lists and rejection of unsupported requests. These examples measure specific behaviors, not general language or detection accuracy. |
+| UI | 19 unit and 33 Chromium integration tests passed. The tests cover tenant and user changes, malformed positions, replacement of pending edits, active options, escaped text, invalidation of approval and selection of a revision for a scan. Scoped TypeScript, ESLint, Prettier and Ruff checks passed. |
+| Browser walkthrough | The rendered editor used a synthetic application session and a test adapter to the Python classifier and evaluator. All four templates and three suggested descriptions produced matching and non-matching examples at 320 px. A 512-character line and an emoji before two matches passed. Reviewed screenshots at 390 and 1160 px and checked keyboard focus from testing to approval. |
+
+The test adapter bypasses deployed authentication and network transport. No customer content was accessed. The full platform release build, signed-in staging workflow, S01–S10 and MT-012 remain separate checks.
+
+## Custom detector review · 18 December 2026
+
+The [custom detector branch](custom-detectors.md) builds on `defae225be9c10bb927577e5559a312aaef795ce`. The following checks used the branch checkout on the existing EC2 development instance and synthetic fixtures.
+
+| Check | Evidence |
+| --- | --- |
+| Discovery API | 128 passed against disposable PostgreSQL. The tests covered configuration rights, encrypted revisions, request replay, disabled schedules, worker compatibility, Supabase column counts and row-level security. Migration 0130 matched the models. |
+| Restricted database | Two synthetic organisations and six concurrent jobs across the three Agents passed. Deleting one organisation removed its detector library and preserved its neighbour. The startup check rejected separate unintended identity grants on findings and detector revisions. |
+| Scanner | 73 passed. The 2,880-record built-in benchmark matched the frozen aggregate report byte for byte. Custom rules have separate positive and negative examples. The built-in benchmark does not measure the accuracy of customer-created rules. |
+| Signed protocol | Both offline contracts passed with the candidate source mounted into existing dependency images. One manual S3 and one scheduled Logs exercise included synthetic email and custom identifier detection, masked callbacks, retirement and retained history. AWS and transport were simulated. |
+| Editor and selection | 17 unit and 30 Chromium integration checks passed. A separate keyboard and screenshot review covered the editor at desktop and 390 px mobile widths. The UI exercised synthetic responses. Scoped TypeScript, ESLint and Python checks passed. |
+
+These checks do not replace a packaged release rehearsal, the full platform regression, live AWS acceptance S01–S10 or MT-012. No real content was scanned.
+
 ## Runtime automation review · 13 December 2026
 
 The [operator runner](runtime-automation.md) builds on [scheduling and console setup 69039187](https://github.com/tommycharade/Ostya-hunter/commit/6903918726116258d59388fe9dd0c8c842dab71b). Cases D22–D24 were exercised on the existing EC2 instance using generated reviewers, synthetic resources, disposable databases and AWS doubles. No live AWS operation, new permission or deployment took place.

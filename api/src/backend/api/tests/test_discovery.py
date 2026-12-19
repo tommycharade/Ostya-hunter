@@ -14,9 +14,11 @@ from api.models import (
     DiscoverySource,
     DiscoveryUnit,
 )
+from api.v1.discovery import DiscoveryViewSet
 from data_discovery.service import context, create_policy, create_run, finish, review
 from data_discovery.workload import scheduled, submit
 from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 pytestmark = pytest.mark.django_db
@@ -194,7 +196,10 @@ def attempt_for(source, policy, issue=None):
 def post(attempt, op, _authorised, **payload):
     return submit(
         attempt.run.source,
-        {"cluster": "arn:aws:ecs:eu-west-2:111111111111:cluster/one"},
+        {
+            "cluster": "arn:aws:ecs:eu-west-2:111111111111:cluster/one",
+            "locator_key": "fake-opaque-locator",
+        },
         dict(
             run=attempt.run.pk, attempt=attempt.pk, task=attempt.task, op=op, **payload
         ),
@@ -279,6 +284,21 @@ def test_stale_task_invalid_output_and_missing_manifest(approved):
         attempt.run.state == "FAILED"
         and not DiscoveryUnit.objects.filter(attempt=attempt).exists()
     )
+
+
+def test_finding_actions_only_lock_the_finding(approved):
+    source, policy = approved
+    attempt = attempt_for(source, policy)
+    post(attempt, "unit", unit=row(match=True))
+    complete(attempt)
+    finding = DiscoveryFinding.objects.get(policy=policy)
+
+    # The application role has no UPDATE privilege on the joined policy.
+    with CaptureQueriesContext(connection) as queries:
+        assert DiscoveryViewSet().issue(source, finding.pk) == finding
+    locks = [row["sql"] for row in queries if "FOR UPDATE" in row["sql"]]
+    assert len(locks) == 1
+    assert locks[0].endswith('FOR UPDATE OF "api_discoveryfinding"')
 
 
 def test_exception_preserves_evidence(approved):

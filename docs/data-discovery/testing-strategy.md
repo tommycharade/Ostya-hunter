@@ -31,6 +31,12 @@ Use fictional records and unique canaries. Keep raw data, values, keys, tokens, 
 - Test failure before and after each commit boundary. Correlate source, run, attempt and opaque unit IDs with signed messages, terminal compute state, unique stored units, coverage, findings and measured usage. A retry must never turn missing work into full coverage. The current worker requires a new run after interruption of claimed work.
 - Every defect gets a reproducer, regression test where practical, owner and retest result. A cross-tenant read, disclosure, incorrect verification closure, missing evidence or a failed mandatory test blocks the affected release. Document any noncritical exception with scope, owner and expiry. Unexecuted and skipped cases remain open.
 
+## Rule Builder Evaluation
+
+Check [guided rule creation and synthetic previews](custom-detectors.md) with cases D29 and D30 in the [test matrix](test-matrix.md). Start with fictional descriptions and label the expected method, literals, length, character type and options independently of the model. Include unsupported combinations and ambiguous descriptions. Record rejected valid requests, incorrect drafts and accepted unsupported requests separately. Review any draft that drops a condition or broadens a match.
+
+For each accepted draft, test independent matches and near misses as well as the generated examples. Check the highlighted positions against the original text, including a non-BMP character before the first match. Verify template replacement, keyboard focus and narrow layouts. Confirm that descriptions and test examples do not appear in saved revisions, logs or audit events. During approved staging, repeat the workflow with two organizations, change users mid-request and check that only explicitly tested and approved revisions can be selected for a scan.
+
 ## Detector Evaluation Protocol
 
 Freeze the corpus fingerprint, supported labels, thresholds and matching rules before evaluating the candidate. Keep the original 2,400-case generator and 96-case challenge as regression sets. The previously observed email failure makes the latter unsuitable as fresh evidence. Use separate examples for development. Do not edit failing labels to improve a score. Once inspected, a benchmark becomes a regression set. Use a new version for the next independent evaluation.

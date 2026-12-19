@@ -7,6 +7,7 @@ from presidio_analyzer import AnalyzerEngine, PatternRecognizer, Pattern
 from presidio_analyzer.nlp_engine import SpacyNlpEngine
 from presidio_analyzer.predefined_recognizers import EmailRecognizer
 from tldextract import TLDExtract
+from scanner.recognizer import recognizers
 
 THRESHOLD = {
     "EMAIL_ADDRESS": 0.5,
@@ -40,7 +41,7 @@ class OfflineEmailRecognizer(EmailRecognizer):
 
 
 class Detector:
-    def __init__(self, customer_prefix="", allow=()):
+    def __init__(self, customer_prefix="", allow=(), *, custom=()):
         # Inject the packaged model directly. No spaCy downloader at startup.
         engine = SpacyNlpEngine()
         engine.nlp = {"en": spacy.load("en_core_web_sm")}
@@ -48,6 +49,7 @@ class Detector:
         self.analyzer.registry.remove_recognizer("EmailRecognizer")
         self.analyzer.registry.add_recognizer(OfflineEmailRecognizer())
         self.allow = set(allow)
+        self.custom = recognizers(custom)
         patterns = {
             "UK_NINO": r"\b(?!(?:BG|GB|NK|KN|TN|NT|ZZ))[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z](?:[ ]?\d{2}){3}[ ]?[A-D]\b",
             "UK_POSTCODE": r"\b(?:GIR ?0AA|[A-PR-UWYZ][A-HK-Y]?\d[\dA-Z]? ?\d[ABD-HJLNP-UW-Z]{2})\b",
@@ -71,7 +73,23 @@ class Detector:
                 )
             )
 
+    def with_custom(self, custom):
+        from copy import copy
+
+        scoped = copy(self)
+        scoped.custom = recognizers(custom)
+        return scoped
+
     def find(self, text, position, context):
+        for recognizer in self.custom:
+            for hit in recognizer.results(text, context):
+                yield {
+                    "entity": hit.entity_type,
+                    "position": position,
+                    "offset": hit.start,
+                    "score": hit.score,
+                }
+
         ends = {}
         for start in range(0, len(text), WINDOW - OVERLAP):
             segment = text[start : start + WINDOW]

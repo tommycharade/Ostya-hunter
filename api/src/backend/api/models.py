@@ -3751,6 +3751,7 @@ class AgentSource(RowLevelSecurityProtectedModel):
 from api import alert_models, monitor_models, realtime_models  # noqa: E402
 from api.discovery_models import (  # noqa: E402,F401
     DiscoveryAttempt,
+    DiscoveryDetector,
     DiscoveryEvent,
     DiscoveryFinding,
     DiscoveryGrant,

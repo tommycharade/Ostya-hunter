@@ -7,7 +7,15 @@ from api.v1 import action_responses as output
 from api.v1.mixins import ProviderVisibilityMixin
 from api.v1.serializers import BaseSerializerV1, RLSSerializer
 from architecture_evidence.agent_access import actor_role, policy_for
-from data_discovery import access, bindings, inventory, onboarding, scheduling
+from data_discovery import (
+    access,
+    bindings,
+    detectors,
+    inventory,
+    onboarding,
+    rule_drafts,
+    scheduling,
+)
 from data_discovery.report import report
 from data_discovery.service import (
     audit,
@@ -213,7 +221,43 @@ class Probe(Start):
     runtime = serializers.UUIDField(required=False)
 
 
+class DraftDetectorCommand(Command):
+    description = serializers.CharField(min_length=4, max_length=360)
+
+
+class TestDetectorCommand(Command):
+    definition = serializers.DictField()
+    samples = serializers.ListField(
+        child=serializers.CharField(max_length=512, trim_whitespace=False),
+        min_length=1,
+        max_length=12,
+    )
+
+
+class PublishDetectorCommand(TestDetectorCommand):
+    previous = serializers.UUIDField(required=False)
+    name = serializers.RegexField(r"^[\w][\w .()-]{1,63}$")
+    classification = serializers.RegexField(r"^[\w][\w .()-]{1,47}$")
+    enabled = serializers.BooleanField()
+    confirm = serializers.BooleanField()
+
+    def validate(self, data):
+        if (
+            self.initial_data.get("confirm") is not True
+            or type(self.initial_data.get("enabled")) is not bool
+        ):
+            raise ValidationError("Confirm the detector status.")
+        return super().validate(data)
+
+
 class Scan(Start):
+    detectors = serializers.ListField(
+        child=serializers.UUIDField(), max_length=8, required=False
+    )
+
+    def validate_detectors(self, value):
+        return sorted(str(item) for item in value)
+
     units = serializers.IntegerField(min_value=1, max_value=1000)
     bytes = serializers.IntegerField(min_value=1, max_value=1073741824)
     until = serializers.DateTimeField(required=False)
@@ -266,6 +310,9 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             "approve",
             "approval",
             "disconnect",
+            "draft_detector",
+            "test_detector",
+            "publish_detector",
         ):
             self.required_permissions = [
                 Permissions.MANAGE_PROVIDERS,
@@ -273,7 +320,7 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             ]
         elif self.action == "review":
             self.required_permissions = [Permissions.MANAGE_ACCOUNT]
-        elif self.action in ("list", "retrieve", "access", "export"):
+        elif self.action in ("list", "retrieve", "access", "export", "detectors"):
             self.required_permissions = []
 
     def _get_request_db_alias(self, request):
@@ -285,6 +332,10 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         if self.action == "access":
             return
         action_name = {
+            "detectors": "read",
+            "draft_detector": "configure",
+            "test_detector": "configure",
+            "publish_detector": "configure",
             "list": "read",
             "retrieve": "read",
             "create": "configure",
@@ -355,6 +406,70 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
             content_type="application/vnd.api+json",
         )
 
+    @extend_schema(responses={200: output.DiscoveryDetectorRead(many=True)})
+    @action(detail=False, methods=["get"])
+    def detectors(self, request):
+        if not {"configure", "scan"}.intersection(self.rights):
+            raise PermissionDenied()
+        return private(
+            {
+                "data": detectors.library(
+                    request.tenant_id, "configure" in self.rights
+                ),
+                "meta": {"tenant": str(request.tenant_id)},
+            }
+        )
+
+    @extend_schema(
+        request=DraftDetectorCommand,
+        responses={200: output.DiscoveryDetectorDraftRead()},
+    )
+    @action(detail=False, methods=["post"], url_path="draft-detector")
+    def draft_detector(self, request):
+        fields = self.command()
+        try:
+            draft = rule_drafts.suggest(fields["description"])
+        except ValueError:
+            raise ValidationError(
+                "Describe a single identifier or quoted phrase."
+            ) from None
+        return private(
+            {
+                "data": {
+                    "type": "discovery-detector-drafts",
+                    "id": str(request.tenant_id),
+                    "attributes": draft,
+                }
+            }
+        )
+
+    @extend_schema(
+        request=TestDetectorCommand, responses={200: output.DiscoveryDetectorTestRead()}
+    )
+    @action(detail=False, methods=["post"], url_path="test-detector")
+    def test_detector(self, request):
+        result = detectors.test_rule(**self.command())
+        return private(
+            {
+                "data": {
+                    "type": "discovery-detector-tests",
+                    "id": str(request.tenant_id),
+                    "attributes": result,
+                }
+            }
+        )
+
+    @extend_schema(
+        request=PublishDetectorCommand, responses={201: output.DiscoveryDetectorRead()}
+    )
+    @action(detail=False, methods=["post"], url_path="publish-detector")
+    @transaction.atomic
+    def publish_detector(self, request):
+        result = detectors.publish(request.tenant_id, request.user.pk, self.command())
+        response = private({"data": result, "meta": {"tenant": str(request.tenant_id)}})
+        response.status_code = 201
+        return response
+
     @extend_schema(responses=SourceSerializer(many=True))
     @action(detail=False, methods=["get"])
     def export(self, request):
@@ -381,6 +496,9 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
 
     def get_serializer_class(self):
         return {
+            "draft_detector": DraftDetectorCommand,
+            "test_detector": TestDetectorCommand,
+            "publish_detector": PublishDetectorCommand,
             "access": Grants,
             "create": Connect,
             "prepare": Prepare,
@@ -552,14 +670,23 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
         else:
             settings["until"] = None
         key = str(settings.pop("key"))
+        if not settings.get("detectors"):
+            settings.pop("detectors", None)
         prior = source.runs.filter(key=key).first()
         if prior and (
             prior.actor != request.user.id
             or prior.intent != "scan"
-            or any(prior.policy.settings[k] != v for k, v in settings.items())
+            or prior.policy.settings.get("detectors", [])
+            != settings.get("detectors", [])
+            or any(prior.policy.settings.get(k) != v for k, v in settings.items())
         ):
             raise ValidationError("Request key conflict.")
         if not prior:
+            # Replaying a completed request must not reselect a newer revision.
+            if settings.get("detectors"):
+                detectors.selected(
+                    request.tenant_id, settings["detectors"], latest=True
+                )
             if source.runs.filter(state__in=ACTIVE).exists() or not source.enabled:
                 raise ValidationError("This source is busy or disabled.")
             last = source.policies.order_by("-revision").first()
@@ -568,7 +695,8 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
                 if last
                 and last.settings.get("scope") == source.scope
                 and current_profile(last)
-                and all(last.settings[k] == v for k, v in settings.items())
+                and last.settings.get("detectors", []) == settings.get("detectors", [])
+                and all(last.settings.get(k) == v for k, v in settings.items())
                 and (source.schedule == last.id or not settings["frequency"])
                 else create_policy(source, request.user.id, settings)
             )
@@ -641,7 +769,8 @@ class DiscoveryViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
 
     def issue(self, source, pk):
         return get_object_or_404(
-            DiscoveryFinding.objects.select_for_update(),
+            # The runtime can read immutable policies but cannot lock them for update.
+            DiscoveryFinding.objects.select_for_update(of=("self",)),
             policy__source=source,
             tenant_id=source.tenant_id,
             id=pk,

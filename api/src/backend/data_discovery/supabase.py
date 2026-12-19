@@ -11,6 +11,7 @@ from api.discovery_models import ACTIVE
 from api.models import DiscoveryAttempt
 from data_discovery.access import may_manage_scan
 from data_discovery.contract import ENTITIES, integer, require
+from data_discovery.detectors import worker_config
 from data_discovery.service import PROFILE, assess, audit, current_profile
 from django.utils import timezone
 
@@ -66,7 +67,7 @@ def scope(b, asset):
     )
 
 
-def summary(result, limits, columns):
+def summary(result, limits, columns, custom=()):
     # Reject unexpected keys at every level. Persist no arbitrary worker strings.
     require(set(result) == {"reason", "bytes", "selected", "columns"})
     reason = result["reason"]
@@ -99,7 +100,7 @@ def summary(result, limits, columns):
         n = detail["inspected"]
         require(integer(n, rows) and integer(detail["matched"], n))
         counts = detail["matches"]
-        require(isinstance(counts, dict) and counts.keys() <= ENTITIES)
+        require(isinstance(counts, dict) and counts.keys() <= (ENTITIES | set(custom)))
         require(
             all(integer(v, 500 * detail["matched"]) and v > 0 for v in counts.values())
         )
@@ -209,6 +210,7 @@ def exchange(source, msg):
         if attempt:
             return {}
         require(run.state == "REQUESTED")
+        custom = worker_config(run, msg)
         attempt = DiscoveryAttempt.objects.create(
             tenant_id=source.tenant_id,
             run=run,
@@ -224,6 +226,7 @@ def exchange(source, msg):
             "attempt": str(attempt.pk),
             "intent": run.intent,
             **limits,
+            **custom,
         }
     require(run.state == attempt.state == "RUNNING")
     if op == "check":
@@ -236,6 +239,14 @@ def exchange(source, msg):
         close(run, attempt, "COMPLETED", result)
     else:
         close(
-            run, attempt, "COMPLETED", summary(result, limits, source.scope["columns"])
+            run,
+            attempt,
+            "COMPLETED",
+            summary(
+                result,
+                limits,
+                source.scope["columns"],
+                run.policy.settings.get("detector_labels", {}),
+            ),
         )
     return {}

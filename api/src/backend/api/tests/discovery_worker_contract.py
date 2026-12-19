@@ -21,6 +21,7 @@ from .test_discovery_automation import (
 from .test_discovery_automation import (
     ops as automation_fixture,  # noqa: F401
 )
+from .test_discovery_detectors import ATTRS, SAMPLES, call
 from .test_discovery_runtime import inventory, platform  # noqa: F401
 from .test_discovery_scheduling import request, tick
 
@@ -60,6 +61,11 @@ def test_packaged_worker_with_synthetic_aws(automation_fixture, settings):  # no
     assert not p.source.enabled
     p.cycle()
     p.handoff()
+    published = call(p.api, "publish-detector", **ATTRS, samples=SAMPLES, confirm=True)
+    assert published.status_code == 201
+    ref = published.json()["data"]["id"]
+    entity = "CUSTOM_" + ref.replace("-", "")
+    limits = {"units": 5, "bytes": 4096, "seconds": 180, "detectors": [ref]}
     url = reverse(
         "discovery-managed",
         kwargs={"binding": p.uid},
@@ -68,12 +74,7 @@ def test_packaged_worker_with_synthetic_aws(automation_fixture, settings):  # no
     with patch("django.utils.timezone.now", side_effect=now) as clock:
         for operation in ("validate", "scheduled" if recurring else "scan"):
             if operation == "scheduled":
-                assert (
-                    p.post(
-                        "schedule", **request(p, units=5, bytes=4096, seconds=180)
-                    ).status_code
-                    == 200
-                )
+                assert p.post("schedule", **request(p, **limits)).status_code == 200
                 at = scheduling.next_window(p.source.policies.get())
                 offset = at - now()
                 clock.side_effect = lambda: now() + offset
@@ -83,7 +84,16 @@ def test_packaged_worker_with_synthetic_aws(automation_fixture, settings):  # no
                 assert p.source.runs.filter(intent="scheduled").count() == 1
             else:
                 assert (
-                    p.probe() if operation == "validate" else p.run()
+                    p.probe()
+                    if operation == "validate"
+                    else p.post(
+                        "run",
+                        hours=1,
+                        frequency=0,
+                        mode="full",
+                        rule="prohibit",
+                        **limits,
+                    )
                 ).status_code == 202
             p.launch(claim=False)
             assert p.job.intent == operation
@@ -108,6 +118,7 @@ def test_packaged_worker_with_synthetic_aws(automation_fixture, settings):  # no
                 assert (
                     "fixture-email@" not in msg["data"]
                     and "private.txt" not in msg["data"]
+                    and "EMP-" not in msg["data"]
                 )
                 ops.append(op)
                 response = p.api.post(
@@ -135,6 +146,8 @@ def test_packaged_worker_with_synthetic_aws(automation_fixture, settings):  # no
                     p.source.policies.get().issues.values_list("entity", flat=True)
                 )
                 assert "EMAIL_ADDRESS" in findings and job.coverage == "FULL"
+                assert entity in findings and job.summary["matches"][entity] == 1
+                assert "EMP-" not in json.dumps(job.summary)
             else:
                 assert (
                     job.summary["reason"] == "ACCESS_OK"

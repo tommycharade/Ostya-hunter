@@ -88,6 +88,32 @@ describe("useResourceDrawerBootstrap", () => {
     });
   });
 
+  it("shows the latest scan's detector labels alongside built-in and unknown matches", async () => {
+    sourcesMock.mockResolvedValueOnce([
+      {
+        attributes: {
+          overview: {
+            latest: {
+              at: "2026-12-18T12:00:00Z",
+              coverage: "FULL",
+              detector_labels: { CUSTOM_a: "Staff reference · v2" },
+              summary: {
+                matches: { EMAIL_ADDRESS: 1, CUSTOM_a: 2, CUSTOM_b: 1 },
+              },
+            },
+          },
+        },
+      },
+    ]);
+    const { result } = renderBootstrap(0, "arn:aws:s3:::fixture");
+    await waitFor(() =>
+      expect(result.current.discovery).toContain(
+        "4 occurrences · Email addresses · Staff reference · v2 · Custom detector",
+      ),
+    );
+    expect(result.current.discovery).not.toContain("CUSTOM_");
+  });
+
   it("clears discovery evidence when switching to another resource", async () => {
     sourcesMock.mockResolvedValue([]);
     const { result, rerender } = renderBootstrap(0, "arn:aws:s3:::fixture");

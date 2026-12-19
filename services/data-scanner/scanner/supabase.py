@@ -132,7 +132,14 @@ def process(config, detector):
     def send(op, **kw):
         stamp = str(int(time.time()))
         raw = json.dumps(
-            dict(op=op, binding=uid, profile=PROFILE, target=target, **kw)
+            dict(
+                op=op,
+                engine="rules-v1",
+                binding=uid,
+                profile=PROFILE,
+                target=target,
+                **kw,
+            )
         ).encode()
         signature = hmac.digest(
             config["worker_key"].encode(), stamp.encode() + b"." + raw, hashlib.sha256
@@ -157,6 +164,8 @@ def process(config, detector):
         return
     ids = {"attempt": job["attempt"], "run": job["run"]}
     try:
+        if job.get("custom"):
+            detector = detector.with_custom(job["custom"])
         with connect(config) as conn:
             result = read_table(
                 conn, target, job, detector, lambda: send("check", **ids)

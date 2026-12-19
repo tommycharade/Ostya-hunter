@@ -364,3 +364,49 @@ def test_runtime_rotation_invalidates_console_ticket_and_paused_schedule(
     )
     p.handoff()
     assert p.probe().status_code == 202
+
+
+def test_custom_schedule_pins_approved_version(platform, settings):
+    from api.tests.test_discovery_detectors import ATTRS, SAMPLES, call
+
+    p = platform
+    source = setup(p, settings)
+    saved = call(p.api, "publish-detector", **ATTRS, samples=SAMPLES, confirm=True)
+    assert saved.status_code == 201, saved.content
+    ref = saved.json()["data"]["id"]
+    key = str(uuid4())
+    assert p.post("schedule", key=key, **request(p, detectors=[ref])).status_code == 200
+    assert p.post("schedule", key=key, **request(p)).status_code == 400
+    source.refresh_from_db()
+    original = source.policies.get(pk=source.schedule)
+    assert original.settings["detectors"] == [ref]
+    assert (
+        p.post("pause", previous=str(original.pk), runtime=p.doc["runtime"]).status_code
+        == 200
+    )
+    assert (
+        p.post(
+            "resume",
+            previous=str(original.pk),
+            runtime=p.doc["runtime"],
+            confirm_schedule=True,
+        ).status_code
+        == 200
+    )
+    source.refresh_from_db()
+    assert source.policies.get(pk=source.schedule).settings["detectors"] == [ref]
+    resumed = source.policies.get(pk=source.schedule)
+    disabled_rule = dict(ATTRS, enabled=False, previous=ref)
+    assert (
+        call(
+            p.api, "publish-detector", **disabled_rule, samples=SAMPLES, confirm=True
+        ).status_code
+        == 201
+    )
+    at = scheduling.next_window(resumed)
+    with patch("django.utils.timezone.now", return_value=at + timedelta(seconds=8)):
+        managed.poll(p.tenant, p.uid)
+        assert tick(p, at).status_code == 200
+        assert tick(p, at).status_code == 200
+    assert not source.runs.filter(intent="scheduled").exists()
+    assert DiscoveryEvent.objects.get(occurrence=at).detail["outcome"] == "STALE"

@@ -39,6 +39,7 @@ import {
 } from "@/components/shadcn/dialog";
 import { useArchitectureJobPolling } from "@/hooks/use-architecture-job-polling";
 
+import { latest, type Editor, type Detector } from "../_lib/detectors";
 import type { SetupActions } from "../_lib/setup";
 
 import { ColumnResults } from "./column-results";
@@ -50,12 +51,15 @@ import {
   ScanForm,
   type Submit,
 } from "./controls";
+import { DetectorLibrary } from "./detectors";
 import { Findings, Overview, type Finding } from "./overview";
 import { RuntimeProgress } from "./runtime-progress";
 import { ScheduleStatus } from "./schedule-status";
 import { Setup, Disconnect, SavedApproval } from "./setup";
 
 interface Props {
+  detectors?: Detector[] | null;
+  editor?: Editor;
   setup?: SetupActions;
   registerTable?: (binding: string) => Promise<boolean>;
   rows: Source[] | null;
@@ -143,7 +147,14 @@ function RunDetail({ source, run }: { source: Source; run: Run }) {
         )}
         {summary.enumerated ? "" : " · total unknown"}
       </p>
-      {summary.columns && <ColumnResults columns={summary.columns} />}
+      {run.detector_labels && Object.keys(run.detector_labels).length > 0 && (
+        <p className="[overflow-wrap:anywhere]">
+          Custom detectors · {Object.values(run.detector_labels).join(", ")}
+        </p>
+      )}
+      {summary.columns && (
+        <ColumnResults columns={summary.columns} labels={run.detector_labels} />
+      )}
       {summary.usage?.calls !== undefined && (
         <p>
           {countLabel(summary.usage.calls, "source call")} ·{" "}
@@ -158,7 +169,7 @@ function RunDetail({ source, run }: { source: Source; run: Run }) {
       {!summary.columns &&
         Object.entries(summary.matches ?? {}).map(([key, val]) => (
           <p key={key}>
-            {entity(key)} · {val}
+            {entity(key, run.detector_labels)} · {val}
           </p>
         ))}
       <p>
@@ -225,6 +236,8 @@ function RunDetail({ source, run }: { source: Source; run: Run }) {
 }
 export function Discovery({
   rows,
+  detectors,
+  editor,
   asset,
   sourceFilter,
   manage,
@@ -236,6 +249,14 @@ export function Discovery({
   download,
 }: Props) {
   const router = useRouter();
+  const [published, setPublished] = useState<Detector[]>([]);
+  const library = detectors
+    ? [
+        ...detectors,
+        ...published.filter((item) => !detectors.some((d) => d.id === item.id)),
+      ]
+    : detectors;
+  const options = latest(library ?? []).filter((d) => d.enabled);
   const [tab, go] = useState(asset ? "Sources" : "Overview");
   const [account, setAccount] = useState("all");
   const [region, setRegion] = useState("all");
@@ -624,7 +645,11 @@ export function Discovery({
             <TabsContent value="Findings">
               <Findings
                 items={issues.filter(({ source, issue }) =>
-                  matches(source.attributes.scope, issue, entity(issue.entity)),
+                  matches(
+                    source.attributes.scope,
+                    issue,
+                    entity(issue.entity, issue.run.detector_labels),
+                  ),
                 )}
                 open={open}
               />
@@ -883,6 +908,18 @@ export function Discovery({
               value="Detectors & policies"
               className="flex flex-col gap-4 pt-4"
             >
+              {library !== undefined && (
+                <DetectorLibrary
+                  items={library}
+                  editor={connect ? editor : undefined}
+                  query={query}
+                  changed={(item) => {
+                    setPublished((prev) => [item, ...prev]);
+                    search("");
+                    router.refresh();
+                  }}
+                />
+              )}
               <Card variant="base">
                 <CardHeader>
                   <h2 className="font-semibold">
@@ -911,6 +948,9 @@ export function Discovery({
                       </h3>
                       <p>
                         {p.profile} · {p.parser} · {date(p.at)}
+                      </p>
+                      <p className="[overflow-wrap:anywhere]">
+                        {Object.values(p.detector_labels ?? {}).join(", ")}
                       </p>
                       <p>
                         {readable(p.mode)} · {countLabel(p.units, "unit")} ·{" "}
@@ -951,7 +991,10 @@ export function Discovery({
                   ? "Check source access"
                   : "New scan"
                 : finding
-                  ? entity(finding.issue.entity)
+                  ? entity(
+                      finding.issue.entity,
+                      finding.issue.run.detector_labels,
+                    )
                   : "Scan details"}
             </DialogTitle>
             <DialogDescription>
@@ -963,6 +1006,7 @@ export function Discovery({
           {scan && (
             <ScanForm
               rows={selected}
+              detectors={library === null ? null : options}
               recheck={recheck}
               submit={submit}
               busy={busy}

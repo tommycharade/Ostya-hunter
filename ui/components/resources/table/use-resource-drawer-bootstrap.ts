@@ -95,7 +95,9 @@ export function useResourceDrawerBootstrap({
                   date(latest.at),
                   readable(latest.coverage),
                   coverageLabel(latest.coverage, latest.summary.matches ?? {}),
-                  ...Object.keys(latest.summary.matches ?? {}).map(entity),
+                  ...Object.keys(latest.summary.matches ?? {}).map((key) =>
+                    entity(key, latest.detector_labels),
+                  ),
                 ].join(" · ")
               : "Unassessed",
           );

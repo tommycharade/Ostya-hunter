@@ -31,16 +31,19 @@ schema migrate --noinput --database admin --verbosity 0
 schema agent_database --install
 docker run "${base[@]}" -e POSTGRES_IDENTITY_PASSWORD "$API_IMAGE" /suite/acceptance.py
 
-# Only this disposable database is modified. A new grant on Discovery evidence
-# must prevent the identity login from passing the same startup check as workers.
-docker exec "$db" psql -v ON_ERROR_STOP=1 -U postgres -d isolation \
-  -c 'GRANT SELECT ON api_discoveryfinding TO tenant_identity;' >/dev/null
-if result=$(docker run "${base[@]}" -e POSTGRES_IDENTITY_PASSWORD "$API_IMAGE" manage.py agent_database 2>&1); then
-  echo "Unexpected identity access to Discovery findings went undetected" >&2
-  exit 1
-fi
-if [[ "$result" != *"Identity connection has access to customer evidence."* ]]; then
-  echo "Unexpected error while checking Discovery grants" >&2
-  exit 1
-fi
-echo "Discovery grant drift rejected"
+# Check each table separately so one failed grant cannot hide a missing check.
+for table in api_discoveryfinding api_discoverydetector; do
+  docker exec "$db" psql -v ON_ERROR_STOP=1 -U postgres -d isolation \
+    -c "GRANT SELECT ON $table TO tenant_identity" >/dev/null
+  if result=$(docker run "${base[@]}" -e POSTGRES_IDENTITY_PASSWORD "$API_IMAGE" manage.py agent_database 2>&1); then
+    echo "Unexpected identity access to $table went undetected" >&2
+    exit 1
+  fi
+  if [[ "$result" != *"Identity connection has access to customer evidence."* ]]; then
+    echo "Unexpected error while checking Discovery grants" >&2
+    exit 1
+  fi
+  docker exec "$db" psql -v ON_ERROR_STOP=1 -U postgres -d isolation \
+    -c "REVOKE SELECT ON $table FROM tenant_identity" >/dev/null
+  echo "Discovery grant drift rejected for $table"
+done

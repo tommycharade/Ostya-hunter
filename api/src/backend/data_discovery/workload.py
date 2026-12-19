@@ -17,6 +17,7 @@ from data_discovery.contract import (
     validate_manifest,
     validate_unit,
 )
+from data_discovery.detectors import worker_config
 from data_discovery.registry import current_runtime, permitted, routed_binding
 from data_discovery.service import create_run
 from django.core.exceptions import ObjectDoesNotExist
@@ -68,6 +69,7 @@ def submit(source, b, msg):
     require(task == attempt.task)
     if action == "claim":
         require(run.state != "FINALISING" and attempt.state != "FINALISING")
+        custom = worker_config(run, msg)
         attempt.state = run.state = "RUNNING"
         attempt.save()
         run.save()
@@ -78,6 +80,7 @@ def submit(source, b, msg):
         )
         return {
             **config,
+            **custom,
             **{
                 k: b.get(k, "")
                 for k in (

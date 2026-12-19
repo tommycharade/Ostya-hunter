@@ -52,7 +52,7 @@ export function Findings({
             )}
             <span className="flex min-w-0 flex-1 flex-col gap-1">
               <strong className="text-sm font-semibold">
-                {entity(issue.entity)}
+                {entity(issue.entity, issue.run.detector_labels)}
               </strong>
               <span className="text-text-neutral-tertiary truncate text-xs">
                 {source.attributes.scope.name} · {issue.owner || "Unassigned"}

@@ -16,6 +16,7 @@ from api.models import (
 from architecture_evidence.agent_access import policy_for
 from data_discovery.access import may_manage_scan
 from data_discovery.contract import require, validate_manifest, validate_unit
+from data_discovery.detectors import snapshot, supported
 from data_discovery.operations import admit
 from django.db import transaction
 from django.utils import timezone
@@ -185,6 +186,7 @@ def create_policy(source, actor, settings):
         actor=actor,
         settings={
             **settings,
+            **snapshot(source.tenant_id, settings),
             "profile": PROFILE,
             "parser": PARSER,
             "sample": "hmac-quarter-v1",
@@ -202,6 +204,7 @@ def current_profile(policy):
     return (
         policy.settings.get("profile") == PROFILE
         and policy.settings.get("parser") == PARSER
+        and supported(policy)
     )
 
 

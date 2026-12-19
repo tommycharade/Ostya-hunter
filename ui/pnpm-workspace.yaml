@@ -49,7 +49,8 @@ overrides:
   # GHSA-v6wh-96g9-6wx3 (launch-editor NTLMv2 hash disclosure). Dev-only tooling
   # (vitest/@vitejs/plugin-react); consumers allow ^7 but never resolve past 7.3.2
   # without a nudge.
-  "vite@>=7 <8": "7.3.7"
+  # GHSA-p4f5-76q4-ffq7 affects the Vite development server through 7.3.7.
+  "vite@>=7 <8": "7.3.8"
   # GHSA-96hv-2xvq-fx4p (memory exhaustion DoS from tiny fragments, high) +
   # GHSA-58qx-3vcg-4xpx (uninitialized memory disclosure), both fixed in 8.21.0.
   # Not 8.21.1: it is still inside StepSecurity's 7-day npm cooldown gate.
